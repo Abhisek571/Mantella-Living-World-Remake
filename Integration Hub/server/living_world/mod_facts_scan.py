@@ -62,7 +62,8 @@ def instance_dirs(instance: str) -> dict:
 
 def target(instance: str = '', data_dir: str = '', plugins_txt: str = '') -> dict:
     """Where to scan and write: {'kind': 'mo2' | 'data', 'out', 'sources' and 'folders' (functions;
-    folders: every enabled mod folder, highest priority first), 'where'} or {'error'}."""
+    folders: every enabled mod folder, highest priority first), 'game_data' (the game's Data folder
+    or None), 'where'} or {'error'}."""
     if instance:
         if not os.path.isfile(os.path.join(instance, 'ModOrganizer.ini')):
             return {'error': f"No ModOrganizer.ini in {instance}."}
@@ -77,7 +78,8 @@ def target(instance: str = '', data_dir: str = '', plugins_txt: str = '') -> dic
         def folders():
             _, mods = mod_facts_gen.mo2_plugins(instance, dirs['profile'], dirs['profiles'])
             return [os.path.join(dirs['mods'], mod) for mod in mods]
-        return {'kind': 'mo2', 'out': out, 'sources': sources, 'folders': folders, 'where': f"Mod Organizer 2 profile {dirs['profile']} in {instance}"}
+        return {'kind': 'mo2', 'out': out, 'sources': sources, 'folders': folders, 'game_data': _game_data(instance),
+                'where': f"Mod Organizer 2 profile {dirs['profile']} in {instance}"}
     if data_dir:
         plugins_txt = plugins_txt or os.path.join(os.environ.get('LOCALAPPDATA', ''), 'Skyrim Special Edition', 'plugins.txt')
         if not os.path.isdir(data_dir):
@@ -85,7 +87,8 @@ def target(instance: str = '', data_dir: str = '', plugins_txt: str = '') -> dic
         if not os.path.isfile(plugins_txt):
             return {'error': f"No plugins.txt at {plugins_txt}."}
         return {'kind': 'data', 'out': os.path.join(data_dir, RELATIVE, 'generated'),
-                'sources': lambda: mod_facts_gen.sources_data(data_dir, plugins_txt), 'folders': lambda: [data_dir], 'where': f"the Data folder {data_dir}"}
+                'sources': lambda: mod_facts_gen.sources_data(data_dir, plugins_txt), 'folders': lambda: [data_dir], 'game_data': data_dir,
+                'where': f"the Data folder {data_dir}"}
     return {'error': 'Set your Mod Organizer 2 folder (or, without Mod Organizer, your game\'s Data folder) first.'}
 
 

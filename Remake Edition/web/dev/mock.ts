@@ -52,6 +52,21 @@ export function createMock() {
     if (id === "tts_service") Object.assign(state.voice, { service: String(value), copies: /xtts/i.test(String(value)) ? "not needed" : "no" });
     return setting;
   };
+  const modNpcs = data.makeModNpcs();
+  const modOwn = new Map<string, { bio: string; voice: string }>(); // base_id -> the override saved for that one NPC
+  let modSearched = false;
+  /** As the server marks them: a name shared with another NPC (here or Mantella's) never opens a page of that name. */
+  const mantellaNames = new Set([...people, ...strangers].map(({ summary }) => summary.name)); // the made-up save's own NPCs stand in for Mantella's list
+  const modNpcsNow = () => {
+    const known = [...people, ...strangers];
+    const shared = (name: string) => modNpcs.filter((npc) => npc.name === name).length > 1 || mantellaNames.has(name);
+    const items = modNpcs.map((npc) => {
+      const own = modOwn.get(npc.base_id);
+      const page = shared(npc.name) ? undefined : known.find(({ summary }) => summary.name === npc.name);
+      return { ...npc, override: !!own, shared_name: shared(npc.name), person_id: own && page ? page.summary.id : null, ...(own && !page ? own : {}) };
+    });
+    return { running: false, searched: modSearched, done: 0, total: 0, plugin: "", error: "", seconds: modSearched ? 7.4 : null, plugins: modSearched ? 1249 : 0, unnamed_plugins: [], items: modSearched ? items : [] };
+  };
   const routes: [method: string, path: RegExp, handler: Handler][] = [
     ["GET", /^state$/, () => state],
     ["GET", /^today$/, () => data.makeToday()],
@@ -61,9 +76,17 @@ export function createMock() {
       const unmet = q ? strangers.filter(({ summary }) => summary.name.toLowerCase().includes(q)).map(({ summary }) => ({ ...summary, hit: null })) : [];
       return paged([...hits.filter((one) => one.hit || one.name.toLowerCase().includes(q)), ...unmet], query);
     }],
+    ["GET", /^mod-npcs$/, () => modNpcsNow()],
+    ["POST", /^mod-npcs\/search$/, () => { modSearched = true; return modNpcsNow(); }],
     ["POST", /^people$/, ({ body }) => {
       const name = String(body.name);
-      if ([...people, ...strangers].some(({ summary }) => summary.name.toLowerCase() === name.toLowerCase())) throw new Refused(`${name} is already there. Open their page and change them instead.`, 409);
+      const baseId = String(body.base_id ?? "");
+      if (baseId) { // as the server: one NPC from the mods, told apart by its id; picked again, saved over
+        modOwn.set(baseId, { bio: String(body.bio), voice: String(body.voice ?? "") });
+        const page = people.find(({ summary }) => summary.name.toLowerCase() === name.toLowerCase());
+        if (page) return page.summary;
+      }
+      if (!baseId && [...people, ...strangers].some(({ summary }) => summary.name.toLowerCase() === name.toLowerCase())) throw new Refused(`${name} is already there. Open their page and change them instead.`, 409);
       const id = `new${nextId++}`;
       const added = { ...structuredClone(people[0]!), facts: [], memories: [], own: { bio: String(body.bio), voice: String(body.voice ?? "") } };
       added.summary = { ...added.summary, id, name: String(body.name), who: null, memories: 0 };

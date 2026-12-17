@@ -102,7 +102,22 @@ export type Version = { id: string; name: string; mine: boolean; fields: Partial
 /** active: the one in use, null for a bio that was not kept under a name. */
 export type Versions = { items: Version[]; active: string | null };
 export type Filled = { fields: Partial<OwnText>; assumed: string | null };
-export type NewPerson = { name: string; race?: string; bio: string; voice?: string };
+/** base_id: from the list of NPCs in the player's mods, so the override is for that one NPC (others may share the name). */
+export type NewPerson = { name: string; race?: string; bio: string; voice?: string; base_id?: string };
+
+/**
+ * An NPC a mod adds, from the look through the player's plugins (server: living_world/mod_npcs.py). key: plugin and form id.
+ * race: as Mantella names it ("DarkElf"); race_label: to read. shared_name: another NPC has the name. person_id: their page,
+ * only when it is theirs alone. bio and voice: their override, when it has no page of its own.
+ */
+export type ModNpc = {
+  key: string; name: string; race: string; race_label: string; edid: string; plugin: string; mod: string; base_id: string;
+  override: boolean; shared_name: boolean; person_id: string | null; bio?: string; voice?: string;
+};
+export type ModNpcs = {
+  running: boolean; searched: boolean; done: number; total: number; plugin: string; error: string; seconds: number | null;
+  plugins: number; unnamed_plugins: string[]; items: ModNpc[];
+};
 
 /** needs: hunger, tiredness, cold or wounds the game reports. orders: what the player told them. Older servers send neither. */
 export type Companion = { id: string; name: string; state: string; fights: string | null; note: string | null; bad: boolean; needs?: string[]; orders?: string | null };

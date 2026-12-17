@@ -96,7 +96,16 @@ def _all_override_rows(overrides_dir) -> list[dict]:
 
 
 def _same(a, b):
-    return a.get('name', '').lower() == b.get('name', '').lower() and (not a.get('race') or not b.get('race') or a['race'].lower() == b['race'].lower())
+    """Whether two rows are one NPC: the same name, and the same race and id where both have one (two NPCs from
+    different mods may share a name and a race; the ids an override is saved with tell them apart)."""
+    return a.get('name', '').lower() == b.get('name', '').lower() and (not a.get('race') or not b.get('race') or a['race'].lower() == b['race'].lower()) \
+        and (not _full_id(a) or not _full_id(b) or _full_id(a)[-5:].lstrip('0') == _full_id(b)[-5:].lstrip('0'))
+
+
+def _full_id(row) -> str:
+    """An 8-digit id in lower case ('' for none or a shorter one: those are compared by name and race only)."""
+    found = str(row.get('base_id') or '').strip().lower()
+    return found if re.fullmatch(r'[0-9a-f]{8}', found) else ''
 
 
 def followers_seen(data_dir=None) -> set:
@@ -590,9 +599,10 @@ def reset_all(overrides_dir, backup_root=None) -> int:
     return len(files)
 
 
-def save_override(overrides_dir, current, changes, csv_path=DEFAULT_CSV, race='', gender=''):
+def save_override(overrides_dir, current, changes, csv_path=DEFAULT_CSV, race='', gender='', exact_id=False):
     """Writes <name>.json with the fields that differ from what Mantella has now; returns its path, or None when
-    nothing changed. base_id is written only for NPCs in Mantella's csv (mod NPCs match by name and race). race and
+    nothing changed. base_id is written only for NPCs in Mantella's csv (mod NPCs match by name and race), or with
+    exact_id: an id from mod_npcs.base_id_of, made so that Mantella's id-only match can never pick another NPC. race and
     gender (from Fill everything) are written only when Mantella has none for them: a mod NPC it has never seen."""
     changed = {k: v for k, v in changes.items() if k in FIELDS and isinstance(v, str) and v.strip() and v != current.get(k, '')}
     if not changed:
@@ -603,7 +613,7 @@ def save_override(overrides_dir, current, changes, csv_path=DEFAULT_CSV, race=''
     if not current.get('gender') and str(gender or '').strip():
         changed['gender'] = str(gender).strip().capitalize()
     in_csv = any(r.get('name') == current['name'] and r.get('base_id') == current.get('base_id') for r in _base_rows(csv_path))
-    if in_csv and current.get('base_id'):
+    if (in_csv or exact_id) and current.get('base_id'):
         keys['base_id'] = current['base_id']
     os.makedirs(overrides_dir, exist_ok=True)
     path, data = _own_file(overrides_dir, keys)

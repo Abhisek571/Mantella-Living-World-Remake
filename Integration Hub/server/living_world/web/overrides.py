@@ -59,11 +59,12 @@ def _write_csv(remake, path: str, row: dict, bio: str, voice: str) -> None:
         raise ApiError(409, str(e)) from e
 
 
-def _write_json(folder: str, csv_path: str, row: dict, bio: str, voice: str) -> None:
-    """The person's own file. An emptied text leaves the file, so the original is used again."""
+def _write_json(folder: str, csv_path: str, row: dict, bio: str, voice: str, exact_id: bool = False) -> None:
+    """The person's own file. An emptied text leaves the file, so the original is used again. exact_id: row's base_id
+    is from mod_npcs and is saved with it."""
     wanted = {'bio': bio, 'voice_model': voice}
     # compared with nothing, so that a text put back to the original replaces the one in the file
-    ui_overrides.save_override(folder, dict(row, bio='', voice_model=''), wanted, csv_path)
+    ui_overrides.save_override(folder, dict(row, bio='', voice_model=''), wanted, csv_path, exact_id=exact_id)
     for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
         path = os.path.join(folder, name)
         data = ui_overrides._preset_file(path) if name.endswith('.json') else {}
@@ -77,6 +78,9 @@ def _write_json(folder: str, csv_path: str, row: dict, bio: str, voice: str) -> 
 
 def save(folder: str, csv_path: str, row: dict, bio: str, voice: str) -> None:
     """bio and voice, as they are to be from now on ('': the original one)."""
+    if row.get('exact_id'):  # one NPC of a mod, told apart from others of that name by its id: a file of its own
+        _write_json(folder, csv_path, row, bio, voice, exact_id=True)
+        return
     remake, files, own_file = _remake(), _csv_files(folder, row), _has_json(folder, row)
     if remake is not None and (files or not own_file):
         for name in files or [BIO_EDITOR_FILE]:

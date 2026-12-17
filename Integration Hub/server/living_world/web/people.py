@@ -6,7 +6,7 @@ import sys
 
 from fastapi import Body
 
-from .. import action_filter, awareness, characters, memory, npc_page_ui, ui_overrides
+from .. import action_filter, awareness, characters, memory, mod_npcs, npc_page_ui, ui_overrides
 from . import overrides
 from .http import bad, has_words, not_possible, paged, text_of
 
@@ -195,11 +195,16 @@ def add_person(site, world: str, body: dict) -> dict:
     race, voice = text_of(body, 'race', '').strip(), text_of(body, 'voice', '').strip()
     if not bio:
         raise bad('Write a few words about them first.')
-    problem = ui_overrides.new_npc_problem(name, site.csv)
     if not name:
         raise bad('Type their name first, exactly as it shows in the game.')
-    row = {'name': name, 'race': race, 'base_id': '', 'bio': '', 'voice_model': ''}
-    if problem or overrides.own_cells(site.overrides, row):
+    base_id = text_of(body, 'base_id', '').strip()
+    if base_id and not mod_npcs.is_listed_id(base_id):
+        raise bad(f'{base_id} is not an id from the list of NPCs in your mods.')
+    row = {'name': name, 'race': race, 'base_id': base_id, 'bio': '', 'voice_model': '', 'exact_id': bool(base_id)}
+    # one NPC picked from the mods is told apart by its id, even when it shares a name with an NPC Mantella knows, and
+    # has no page of its own to change it on: picked again, its override is saved over
+    problem = '' if base_id else ui_overrides.new_npc_problem(name, site.csv)
+    if problem or (not base_id and overrides.own_cells(site.overrides, row)):
         raise not_possible(f'{name} is already there. Open their page and change them instead.')
     overrides.save(site.overrides, site.csv, row, bio, voice)
     site.forget_people()

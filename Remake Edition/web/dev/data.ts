@@ -1,4 +1,4 @@
-import type { Companions, Deals, Fact, Heard, Levels, Limits, Lore, Love, Memory, Moments, News, Own, Person, PersonSummary, Player, Setting, State, Switch, Today, Version, You } from "../src/api/types";
+import type { Companions, Deals, Fact, Heard, Levels, Limits, Lore, Love, Memory, ModNpc, Moments, News, Own, Person, PersonSummary, Player, Setting, State, Switch, Today, Version, You } from "../src/api/types";
 
 /** A made-up save, for working on the page without Mantella and for the tests. Never part of the build. */
 
@@ -82,6 +82,21 @@ export const makePeople = (): Save[] => [
 export const makeStrangers = (): Save[] => [
   person("serana", "Serana", "Vampire, Dimhollow Crypt", {}, [], []),
   person("ysolda", "Ysolda", "Merchant, Whiterun", {}, [], []),
+];
+
+/** NPCs the player's mods add, as the plugin reader finds them: two named Lucia, and a Lydia who is not the housecarl. */
+export type FoundModNpc = Omit<ModNpc, "override" | "shared_name" | "person_id" | "bio" | "voice">;
+const modNpc = (plugin: string, mod: string, id: string, name: string, edid: string, race: string, base_id: string): FoundModNpc =>
+  ({ key: `${plugin}|${id}`, name, race, race_label: race.replace(/(?<=[a-z])(?=[A-Z])/g, " "), edid, plugin, mod, base_id });
+export const MORE_MOD_NPCS = 40;
+export const makeModNpcs = (): FoundModNpc[] => [
+  modNpc("Lucia.esp", "Lucia - A Fully Voiced Follower", "012345", "Lucia", "LuciaFollower", "Imperial", "05012345"),
+  modNpc("Inigo.esp", "Inigo", "000D62", "Inigo", "Inigo", "Khajiit", "06000D62"),
+  modNpc("Interesting NPCs.esp", "Interesting NPCs", "0012F5", "Bjald", "Rongeir", "Nord", "070012F5"),
+  modNpc("LuciaTwin.esl", "Lucia Twin Sisters", "000801", "Lucia", "LuciaTwinSister", "Imperial", "FE000801"),
+  modNpc("Housecarls.esp", "Better Housecarls", "000802", "Lydia", "HousecarlsLydiaCopy", "Nord", "08000802"),
+  modNpc("Vilja.esp", "Vilja in Skyrim", "0A0B0C", "Vilja", "Vilja", "Nord", "090A0B0C"),
+  ...Array.from({ length: MORE_MOD_NPCS }, (_, at) => modNpc("Settlers.esp", "Skyrim Settlers", `000${900 + at}`, `Settler ${at + 1}`, `Settler${at + 1}`, "DarkElf", `0A000${900 + at}`)),
 ];
 
 const line = (id: string, name: string, text: string, tone: "good" | "bad" | null = null, person_id: string | null = null) => ({ id, name, text, tone, person_id });
