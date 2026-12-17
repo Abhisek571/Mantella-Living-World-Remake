@@ -8,7 +8,10 @@ import sys
 import threading
 import time
 
+from . import game_names
+
 BASE_ID = re.compile(r'^[0-9A-Fa-f]{1,8}\Z')
+FILE_ID = re.compile(r'^([0-9A-Fa-f]{1,8})(-[0-9A-Fa-f]{8})?\Z')  # an npc file's name: a base id, for the second of one kind in a talk "<base id>-<reference id>" (MLW_Channel.NewFileId)
 
 
 def default_data_dir() -> str:
@@ -57,6 +60,7 @@ def _read(name: str, retry: bool = True) -> dict:
         with _memo_lock:
             hit = _memo.get(path)
         if hit and hit[1] == stamp and now - hit[0] < READ_MEMO_SECONDS:
+            _unread_marks().discard(_key(path))
             return copy.deepcopy(hit[2])
     data = _read_file(path, retry)
     if data and stamp is not None:
@@ -66,6 +70,10 @@ def _read(name: str, retry: bool = True) -> dict:
 
 
 def _read_file(path: str, retry: bool = True) -> dict:
+    """The file, {} on any problem. One that exists but stays locked is not empty: this thread may not save over it until
+    it could read it (write_json)."""
+    marks, key = _unread_marks(), _key(path)
+    marks.discard(key)
     for _ in range(REPLACE_TRIES if retry else 1):
         try:
             with open(path, 'rb') as f:
@@ -78,8 +86,11 @@ def _read_file(path: str, retry: bool = True) -> dict:
                 time.sleep(0.05)
                 return _read_file(path, False)
             return {}
-        except (OSError, RecursionError):
+        except (FileNotFoundError, RecursionError):
             return {}
+        except OSError:
+            break
+    marks.add(key)
     return {}
 
 
@@ -103,9 +114,19 @@ def replace_file(temp, path) -> None:
                 try:
                     os.remove(temp)
                 except OSError:
-                    pass
+                    pass  # only a stray temp file stays; the real error is raised below
                 raise
             time.sleep(0.02)
+
+
+def save_json(path, data, indent: int | None = 1, ensure_ascii: bool = False) -> None:
+    """Writes a JSON file in one step, so a reader never sees half of it; every file of this package is saved with it.
+    path's folder must exist. A character that cannot be written (half a pair from a model reply) becomes "?". Callers
+    that add to what they read call guard_save first. Raises OSError."""
+    temp = temp_path(path)
+    with open(temp, 'w', encoding='utf-8', errors='replace') as f:
+        json.dump(data, f, ensure_ascii=ensure_ascii, indent=indent)
+    replace_file(temp, path)
 
 
 _unread = threading.local()  # this thread's store files that exist but could not be read: never saved over until read
@@ -188,6 +209,13 @@ def _rejected_once(text: str) -> None:
     contracts._rejected(text)
 
 
+def log_failed(what: str, error: Exception) -> None:
+    """A step that failed, when the talk goes on without its result: one log line per step and kind of error and session,
+    not one per reply."""
+    from . import contracts
+    contracts._rejected(f"{what} ({type(error).__name__}: {error})", key=(what, type(error).__name__))
+
+
 # npc file values about the NPC's standing with the player. The file is shared by every save and character: until the
 # game rewrites it at this talk's join (9 to 11 s after the greeting), values another character's save wrote are left
 # out, so every gate reading them stays shut (the file names that character in 'player').
@@ -220,9 +248,10 @@ def other_npc(data: dict, name=None, full_id=None) -> bool:
 
 
 def load_npc(base_id: str, name: str | None = None, full_id: str | None = None) -> dict:
-    """An NPC's file by base id (6 hex digits). name / full_id: the speaker's, when known; a file holding another NPC
+    """An NPC's file by base id (6 hex digits), or by file name for one with a file of their own (FILE_ID). name / full_id: the speaker's, when known; a file holding another NPC
     (other_npc) is then empty for this request, so a child never reads another plugin's adult (minor unknown)."""
-    if not base_id or not BASE_ID.match(base_id):
+    found = FILE_ID.match(base_id or '')
+    if not found:
         return {}
     data = _flatten(_read(os.path.join('npc', base_id.upper() + '.json')))
     if data and other_npc(data, name, full_id):
@@ -230,7 +259,7 @@ def load_npc(base_id: str, name: str | None = None, full_id: str | None = None) 
                        f"the same last digits); left out until the game rewrites it")
         return {}
     if data:
-        data['base_id'] = base_id.upper()
+        data['base_id'] = found[1].upper()
         owner = data.get('player')
         if isinstance(owner, str) and owner.strip():
             current = load_player_name()
@@ -242,7 +271,7 @@ def load_npc(base_id: str, name: str | None = None, full_id: str | None = None) 
 
 def load_world() -> dict:
     """World writes world.json as plain JSON (fame, bounty, events, ...); older files used JsonUtil's typed shape."""
-    data = _read('world.json')
+    data = _read(game_names.WORLD)
     plain = {k: v for k, v in data.items() if k not in ('int', 'float', 'string', 'form', 'stringList')}
     world = {**_flatten(data), **plain}
     return world if world_current(world, load_player_name(), load_today()) else {}
@@ -263,14 +292,14 @@ def world_current(world: dict, player: str, today: int | None) -> bool:
 
 
 def load_said_nearby() -> list[dict]:
-    lines = _read('said_nearby.json').get('lines')
+    lines = _read(game_names.SAID_NEARBY).get('lines')
     return [line for line in lines if isinstance(line, dict)] if isinstance(lines, list) else []
 
 
 def load_battles() -> list[dict]:
     """World's battle accounts (battles.json, written by its SKSE plugin), newest first; none while the file holds
     another character's fights."""
-    battles = _read('battles.json')
+    battles = _read(game_names.BATTLES)
     fights = battles.get('fights')
     if not isinstance(fights, list):
         return []
@@ -282,23 +311,23 @@ def load_battles() -> list[dict]:
 
 def load_banter() -> dict:
     """Why World's banter or initiative started the current talk: {seed, active}."""
-    return _flatten(_read('banter.json'))
+    return _flatten(_read(game_names.BANTER))
 
 
 def debug_log() -> bool:
     """The MCM's debug log switch (off by default), as the game wrote it into conversation.json at the talk's start."""
     from . import action_filter
-    return action_filter._int(_flatten(_read('conversation.json')).get('debug_log'), 0) == 1
+    return action_filter._int(_flatten(_read(game_names.CONVERSATION)).get('debug_log'), 0) == 1
 
 
 def load_children_near() -> list[str]:
     """Children near the player who are not in the talk (children_near.json, written by OStim Expansion while a talk
     with the player runs, emptied when it ends or a save loads): their names."""
-    names = _flatten(_read('children_near.json')).get('names')
+    names = _flatten(_read(game_names.CHILDREN_NEAR)).get('names')
     return [n.strip() for n in names.split(',') if n.strip()] if isinstance(names, str) else []
 
 
-PLAYER_FILES = ('world.json', 'battles.json')  # rewritten with the player's name right after every load
+PLAYER_FILES = (game_names.WORLD, game_names.BATTLES)  # rewritten with the player's name right after every load
 
 
 def _file_time(name: str) -> float | None:
@@ -321,13 +350,13 @@ def note_live_player(name) -> None:
 def load_player_name() -> str:
     """The current character's name: the freshest statement of it. conversation.json was once saved at the start of a
     talk (the talk counter) without its player line, so after loading another character's save its file was the newest
-    and still named the previous character (live test 6: "Prisonerdax" from an older session, while world.json and
+    and still named the previous character (seen: "Prisonerdax" from an older session, while world.json and
     battles.json named the current Player). Each source counts with its own time: conversation.json, World's world.json
     and battles.json (rewritten right after every load; one still marked loading 1 is skipped) and Mantella's own name
     for the player in the talk going on (note_live_player). '' when none names anyone."""
-    name = _flatten(_read('conversation.json')).get('player')
+    name = _flatten(_read(game_names.CONVERSATION)).get('player')
     name = name if isinstance(name, str) and name.strip() else ''
-    newest = _file_time('conversation.json') if name else None
+    newest = _file_time(game_names.CONVERSATION) if name else None
     for other in PLAYER_FILES:
         when = _file_time(other)
         if when is None or (newest is not None and when <= newest):
@@ -351,17 +380,18 @@ def other_character(found, expected) -> bool:
             and not _same_name(found, expected))
 
 
-def write_json(name: str, data: dict) -> None:
-    """Replaces a channel file in one step, so the game never reads half of it."""
+def write_json(name: str, data: dict, whole: bool = False) -> None:
+    """Replaces a channel file in one step, so the game never reads half of it. Raises OSError when this thread's last
+    read of it failed (a locked file): what was added to nothing would replace everything in it. whole: data is the
+    whole file, whatever it held before."""
     os.makedirs(DATA_DIR, exist_ok=True)
     path = os.path.join(DATA_DIR, name)
-    temp = temp_path(path)
-    with open(temp, 'w', encoding='utf-8', errors='replace') as f:
-        json.dump(data, f, ensure_ascii=False, indent=1)
-    replace_file(temp, path)
+    if not whole:
+        guard_save(path)
+    save_json(path, data)
 
 
-PROFILES = 'profiles.json'
+PROFILES = game_names.PROFILES
 _profiles_lock = threading.Lock()  # read, add, write back: two at once would drop one NPC's values
 
 
@@ -377,14 +407,14 @@ def write_profile(base_id: str, weights: dict) -> None:
             write_json(PROFILES, {'int': {**values, **new}})
 
 
-SCENE_ACK = 'scene_ack.json'  # "<name>|<scene time>" of kept scenes the Hub has stored (OStim Expansion clears them)
+SCENE_ACK = game_names.SCENE_ACK  # "<name>|<scene time>" of kept scenes the Hub has stored (OStim Expansion clears them)
 SCENE_ACK_MAX = 200
 _ack_lock = threading.Lock()
 
 
 def ack_scenes(keys) -> bool:
     """Tells OStim Expansion which kept scenes are in a memory now ("<NPC name>|<scene time as tagged>"), so it stops
-    sending them (live test 16: a talk that died after one reply took the scenes with it). Never raises."""
+    sending them (seen: a talk that died after one reply took the scenes with it). Never raises."""
     keys = [str(k) for k in keys or [] if k]
     if not keys:
         return False
@@ -397,24 +427,26 @@ def ack_scenes(keys) -> bool:
                 return True
             write_json(SCENE_ACK, {'stringList': {'stored': (stored + new)[-SCENE_ACK_MAX:]}})
         return True
-    except Exception:
+    except Exception as e:
+        log_failed("the scenes now in a memory could not be reported to the game; they are told again", e)
         return False
 
 
 def load_today() -> int | None:
     """Today's game day, written by the Hub's game side with the conversation; None if it isn't there."""
-    day = _flatten(_read('conversation.json')).get('day')
+    day = _flatten(_read(game_names.CONVERSATION)).get('day')
     return day if isinstance(day, int) and not isinstance(day, bool) and day >= 0 else None
 
 
 # Which module writes a fact key (by prefix). A removed module never clears its facts (they never expire), so with
 # installed given, a fact whose module is not installed is left out. New fact keys get an owner here.
-FACT_OWNERS = (('fact_surv_', 'Survival'), ('fact_maras_', 'Relationships'), ('fact_affection', 'OStim Expansion'),
-               ('fact_saved', 'World'), ('fact_fought', 'World'), ('fact_customer', 'World'), ('fact_defended', 'World'),
-               ('fact_dungeons', 'World'), ('fact_friendly_fire', 'World'), ('fact_healed', 'World'),
-               ('fact_kills', 'World'), ('fact_strongest', 'World'), ('fact_loan', 'World'), ('fact_lender', 'World'),
-               ('fact_debts', 'World'), ('fact_contracts', 'World'), ('fact_mlwf_', 'Followers'),
-               ('fact_mlwt_', 'Touch'), ('fact_mae_', 'OStim Expansion'))
+FACT_OWNERS = ((game_names.SURVIVAL_FACTS, 'Survival'), (game_names.MARAS_FACTS, 'Relationships'), (game_names.FACT_AFFECTION, 'OStim Expansion'),
+               (game_names.FACT_SAVED, 'World'), (game_names.FACT_FOUGHT, 'World'), (game_names.FACT_CUSTOMER, 'World'),
+               (game_names.FACT_DEFENDED, 'World'), (game_names.FACT_DUNGEONS, 'World'), (game_names.FACT_FRIENDLY_FIRE, 'World'),
+               (game_names.FACT_HEALED, 'World'), (game_names.FACT_KILLS, 'World'), (game_names.FACT_STRONGEST, 'World'),
+               (game_names.FACT_LOAN, 'World'), (game_names.FACT_LENDER, 'World'), (game_names.FACT_DEBTS, 'World'),
+               (game_names.FACT_SAFEKEEPING, 'World'), (game_names.FACT_CONTRACTS, 'World'), (game_names.FOLLOWERS_FACTS, 'Followers'),
+               (game_names.TOUCH_FACTS, 'Touch'), (game_names.OSTIM_FACTS, 'OStim Expansion'))
 
 
 def fact_owner(key: str) -> str | None:
@@ -461,8 +493,8 @@ def speaking_ids() -> list[str]:
 
 
 def speaking_names() -> dict:
-    """{base id number: name} of the NPCs Mantella is answering for (Direct AI Connect's speaking, the names in the
-    order of speaking_ids); {} when they do not line up one to one."""
+    """{base id number: [names]} of the NPCs Mantella is answering for (Direct AI Connect's speaking, the names in the
+    order of speaking_ids; two guards of one kind share a base id); {} when they do not line up one to one."""
     registry = getattr(sys.modules.get('src.extensions'), '_registry', None)
     ids, text = getattr(registry, 'speaking_ids', None), getattr(registry, 'speaking', None)
     if not isinstance(ids, (list, tuple)) or not isinstance(text, str) or not text.strip():
@@ -471,7 +503,25 @@ def speaking_names() -> dict:
     numbers = [_id_number(str(i).strip()) if isinstance(i, (str, int)) and BASE_ID.match(str(i).strip()) else None for i in ids]
     if len(names) != len(numbers) or None in numbers or not all(names):
         return {}
-    return dict(zip(numbers, names))
+    found: dict = {}
+    for number, name in zip(numbers, names):
+        found.setdefault(number, []).append(name)
+    return found
+
+
+def speaking_only() -> str:
+    """The base id of the one NPC who answers now, where Mantella lets one person answer at a time (its extension
+    registry's only_speaker); '' for everyone, also without that function or when it fails."""
+    registry = getattr(sys.modules.get('src.extensions'), '_registry', None)
+    ask = getattr(registry, 'only_speaker', None)
+    if not callable(ask):
+        return ''
+    try:
+        base_id = str(ask() or '').strip()
+    except Exception as e:  # Mantella's side, whatever it raises: everyone counts then, as without it
+        _rejected_once(f"who answers now could not be read ({type(e).__name__}: {e}); everyone in the talk counts")
+        return ''
+    return base_id.upper() if BASE_ID.match(base_id) else ''
 
 
 def _id_number(base_id: str) -> int | None:
@@ -486,18 +536,35 @@ def load_conversation() -> list[dict]:
     broken is kept with no state, so the action filter treats them as a stranger instead of forgetting them.
     The game writes the speakers into conversation.json only after Mantella's greeting request has gone out, so the
     NPCs Direct AI Connect says it is answering for (speaking_ids) come first, in its order, and the file adds anyone
-    else: the greeting and the turns after it then get the same speakers (same actions, same NPC facts, same cache)."""
+    else: the greeting and the turns after it then get the same speakers (same actions, same NPC facts, same cache).
+    While Mantella lets one of them answer (speaking_only), only that one."""
     from . import contracts
-    ids = contracts.game_lists(_read('conversation.json')).get('speakers')
-    from_file = [str(i) for i in ids if BASE_ID.match(str(i))] if isinstance(ids, list) else []
-    order, seen = [], set()
-    for base_id in speaking_ids() + from_file:
-        number = _id_number(base_id)
-        if number is not None and number not in seen:
-            seen.add(number)
-            order.append(base_id)
+    ids = contracts.game_lists(_read(game_names.CONVERSATION)).get('speakers')
+    files: dict = {}  # base id number -> the file names of the talk's NPCs with that base
+    for file_id in ids if isinstance(ids, list) else []:
+        found = FILE_ID.match(str(file_id))
+        if found and str(file_id).upper() not in files.setdefault(_id_number(found[1]), []):
+            files[_id_number(found[1])].append(str(file_id).upper())
+    order = dict.fromkeys([_id_number(i) for i in speaking_ids()] + list(files))
+    only = _id_number(speaking_only())
+    if only in order:
+        order = [only]  # two guards of one kind: both, the game side cannot tell which of them it is
+    bases = {_id_number(i): i for i in speaking_ids()}
     names = speaking_names()  # a file holding another plugin's NPC is left out (load_npc)
-    return [load_npc(base_id, names.get(_id_number(base_id))) or {'base_id': base_id.upper()} for base_id in order]
+    return [npc for number in order for npc in _load_speakers(files.get(number) or [bases[number]], names.get(number) or [])]
+
+
+def _load_speakers(file_ids: list[str], names: list[str]) -> list[dict]:
+    """The npc states of the speakers who share a base id; names: what Mantella calls them in this talk. Somebody whose
+    name no file has (the game wrote only the other one yet) is added with no state: never taken for the other."""
+    unknown = {'base_id': FILE_ID.match(file_ids[0])[1].upper()}
+    found = []
+    for file_id in file_ids:
+        states = (load_npc(file_id, name) for name in names or [None])
+        found.append(next((npc for npc in states if npc), None) or dict(unknown))
+    missing = [name for name in names if not any(npc.get('name') and _name_fits(npc['name'], name) for npc in found)]
+    nameless = sum(not npc.get('name') for npc in found)
+    return found + [dict(unknown) for _ in missing[nameless:]]
 
 
 def jobs_text(speakers: list[dict], installed=None) -> str:

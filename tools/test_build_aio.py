@@ -10,6 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build_aio as B
 
 FAILS = []
+HELPER = 'Scripts/Source/MLWK_Common.psc'
 
 
 def check(name, ok, detail=''):
@@ -42,6 +43,11 @@ with tempfile.TemporaryDirectory() as tmp:
     put(staged, 'SKSE/Plugins/MantellaSoftware/data/prompt_rules/99_old.txt', b'gone')            # removed from source
     put(staged, 'SKSE/Plugins/MantellaSoftware/data/living_world/versions/knowledge.json', b'{"version": "1"}')  # generated
     put(staged, 'SKSE/Plugins/X.dll', b'MZ old')                                                   # an older DLL
+    check('a copy of a shared script the archive lacks is stale',
+          dict(B.stale_files('knowledge', staged, repo)).get(HELPER) == 'in the source, not in the archive')
+    put(staged, HELPER, b'Scriptname MLWK_Common Hidden')
+    check('an older copy of a shared script is stale', dict(B.stale_files('knowledge', staged, repo)).get(HELPER) == 'differs from the source')
+    put(staged, HELPER, B.shared_scripts.copies('Knowledge')['MLWK_Common'].encode('utf-8'))
     rows = dict(B.stale_files('knowledge', staged, repo))
     check('a changed server file is stale', rows.get('SKSE/Plugins/MantellaSoftware/extensions/lw_knowledge/hookup.py') == 'differs from the source', rows)
     check('a file the source no longer has is stale', rows.get('SKSE/Plugins/MantellaSoftware/data/prompt_rules/99_old.txt') == 'not in the source any more', rows)

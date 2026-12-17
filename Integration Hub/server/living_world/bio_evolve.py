@@ -145,10 +145,7 @@ def save(store, name: str, ref_id: str, state: dict) -> None:
     path = _path(store, name, ref_id)
     lw_state.guard_save(path)
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = lw_state.temp_path(path)
-    with open(tmp, 'w', encoding='utf-8', errors='replace') as f:
-        json.dump(dict(state, now=True), f, ensure_ascii=False, indent=1)
-    lw_state.replace_file(tmp, path)
+    lw_state.save_json(path, dict(state, now=True))
 
 
 def _key(entry: dict) -> tuple[int, int]:
@@ -167,7 +164,7 @@ def _quick(store, name: str, ref_id: str) -> dict:
 
 def _shown(mem: dict, store=None) -> list[dict]:
     """The memories a paragraph may be written from: shown ones of the loaded save's timeline only, the same filter talks
-    use (live test 15: a Now was written from a memory of a later, set-aside timeline)."""
+    use (seen: a Now was written from a memory of a later, set-aside timeline)."""
     branch = timeline.current(store) if store is not None else None
     return [e for e in mem.get('recent', []) if not e.get('hidden') and not e.get('reload') and timeline.usable(branch, e)
             and (e.get('shared') or memory.entry_text(e, store))]
@@ -208,7 +205,7 @@ def clip(text: str, limit: int = MAX_CHARS) -> str:
 def parse_reply(reply: str) -> tuple[str, str | None, str | None]:
     """(paragraph, others note or None when not given ('' = NONE), values line or None). The parts are found whatever
     their order, case or place: a label at the start of a line, or one in capitals (or after a full stop) inside a line
-    (live test 7 stored "Now: Lydia is travelling ... VALUES: Fiercely loyal ..."); a leading "Now:" label is dropped."""
+    (one was stored as "Now: Lydia is travelling ... VALUES: Fiercely loyal ..."); a leading "Now:" label is dropped."""
     others = values = None
     text = str(reply or '')
     marks = [m for m in _PART.finditer(text)
@@ -258,77 +255,102 @@ def write(store, name: str, ref_id: str, bio: str, ask, language: str = 'English
             return None
         _running.add(key)
     try:
-        state = load(store, name, ref_id)
-        mem = _quick(store, name, ref_id)
-        if state['locked'] or not (force or due(state, mem, every, store)):
-            return None
-        new = new_memories(mem, state, store)
-        recent = _shown(mem, store)[-MAX_INPUT_MEMORIES:]
-        if not new and not state['due'] and not force:
-            return None
-        labels = context.get('labels') or {}
-        lines = '\n'.join(_label(e, labels) + memory._line(e, store) for e in recent) or '(none)'
-        player = context.get('player') or 'the player'
-        reasons = state['due'] + state['notes']
-        others_now = state['others'] if _stamp_fits(store, state['others_talk'], state['others_seq']) else ''
-        gaps = '\n'.join(f"- {g['text']}" for g in state['gaps'])
-        text = (f"Bio:\n{(bio or '(none)').strip()[:3000]}\n\n"
-                f"Background facts (from the game and the player's notes):\n{context.get('facts') or '(none)'}\n\n"
-                + (f"{context['events']}\n\n" if context.get('events') else '')  # custom events: true, never undone
-                + f"The paragraph so far:\n{_for_save(store, state) or '(none yet)'}\n\n"
-                + (f"Kept apart (sent anyway):\n{gaps}\n\n" if gaps else '')
-                + (f"Why it is due now:\n" + '\n'.join(f"- {r}" for r in reasons) + '\n\n' if reasons else '')
-                + (f"Absolute commands in force on them (they obey; unless a command says so they do not know it was "
-                   f"given):\n{context['commands']}\n\n" if context.get('commands') else '')
-                + (f"How others see them now (note for others):\n{others_now}\n\n" if others_now else '')
-                + f"Recent memories:\n{lines}")
-        ask_values = not context.get('values_given') and not state['values']
-        extra = OTHERS_ASK.format(name=name, others=MAX_OTHERS) + (VALUES_ASK.format(name=name, values=MAX_VALUES) if ask_values else '')
-        if context.get('hooded'):  # they have only met the player hooded and never learned the name
-            extra += HOODED_ASK.format(name=name, player=player)
-        prompt = PROMPT.format(name=name, chars=MAX_CHARS, language=language, player=player, extra=extra,
-                               lines=' and the extra lines asked for' if extra else '')
-        try:
-            reply = ask(text, prompt)
-        except Exception as e:
-            logger.warning(f"Living World: could not write {name}'s Now paragraph ({e}); tried again after a later talk")
-            return None
-        if not reply or not str(reply).strip():
-            return None
-        paragraph, others, values = parse_reply(reply)
-        if paragraph:
-            paragraph = memory.strip_relative(paragraph)  # stored for good: no "less than an hour ago" (live test 15)
-        if context.get('hooded') and paragraph:
-            paragraph = memory.mask_player(paragraph, player)
-        if context.get('hooded') and others:  # the note other NPCs get about them: no name they never learned either
-            others = memory.mask_player(others, player)
-        nothing = not paragraph or paragraph.upper().strip('. ') == 'NONE'
-        stamp = _now_stamp(store)
-        with file_lock(store, name, ref_id):
-            latest = load(store, name, ref_id)
-            if latest['locked'] or latest['version'] != state['version']:
-                return None  # the player locked or edited it meanwhile: theirs wins
-            if not nothing and (paragraph != latest['text'] or not _stamp_fits(store, latest['talk'], latest['seq'])):
-                _keep_old(latest)
-                latest.update(text=paragraph, auto=True, **stamp)
-            if others is not None and others != others_now:
-                latest.update(others=others, others_talk=stamp['talk'], others_seq=stamp['seq'])
-            if values and not latest['values']:
-                latest['values'] = values
-            last = new[-1] if new else (recent[-1] if recent else None)
-            done = set(state['due']) | set(state['notes'])
-            latest['due'] = [r for r in latest['due'] if r not in done]
-            latest['notes'] = [n for n in latest['notes'] if n not in done]
-            latest.update(talks=memory._int(mem.get('talks'), 0), version=latest['version'] + 1)
-            if last is not None:
-                latest.update(day=_key(last)[0], after=list(_key(last)), after_talk=stamp['talk'], after_seq=stamp['seq'])
-            save(store, name, ref_id, latest)
-        if not nothing:
-            logger.log(23, f"Living World: {name} now: {paragraph}")
-        return '' if nothing else paragraph
+        return _write_due(store, name, ref_id, bio, ask, language, every, force, context)
     finally:
         with _lock:
             _running.discard(key)
+
+
+def _write_due(store, name: str, ref_id: str, bio: str, ask, language: str, every: int, force: bool, context: dict) -> str | None:
+    """write()'s work, while no other thread is at this NPC's paragraph."""
+    state = load(store, name, ref_id)
+    mem = _quick(store, name, ref_id)
+    if state['locked'] or not (force or due(state, mem, every, store)):
+        return None
+    new = new_memories(mem, state, store)
+    recent = _shown(mem, store)[-MAX_INPUT_MEMORIES:]
+    if not new and not state['due'] and not force:
+        return None
+    player = context.get('player') or 'the player'
+    others_now = state['others'] if _stamp_fits(store, state['others_talk'], state['others_seq']) else ''
+    text = _request_text(store, bio, state, recent, others_now, context)
+    prompt = _request_prompt(name, player, language, not context.get('values_given') and not state['values'], context.get('hooded'))
+    try:
+        reply = ask(text, prompt)
+    except Exception as e:
+        logger.warning(f"Living World: could not write {name}'s Now paragraph ({e}); tried again after a later talk")
+        return None
+    if not reply or not str(reply).strip():
+        return None
+    paragraph, others, values = parse_reply(reply)
+    if paragraph:
+        paragraph = memory.strip_relative(paragraph)  # stored for good: no "less than an hour ago"
+    if context.get('hooded') and paragraph:
+        paragraph = memory.mask_player(paragraph, player)
+    if context.get('hooded') and others:  # the note other NPCs get about them: no name they never learned either
+        others = memory.mask_player(others, player)
+    nothing = not paragraph or paragraph.upper().strip('. ') == 'NONE'
+    last = new[-1] if new else (recent[-1] if recent else None)
+    if not _save_written(store, name, ref_id, state, '' if nothing else paragraph, None if others == others_now else others, values,
+                         last, memory._int(mem.get('talks'), 0)):
+        return None
+    if nothing:
+        return ''
+    logger.log(23, f"Living World: {name} now: {paragraph}")
+    return paragraph
+
+
+def _request_text(store, bio: str, state: dict, recent: list[dict], others_now: str, context: dict) -> str:
+    """What the model is given to write the paragraph from."""
+    labels = context.get('labels') or {}
+    lines = '\n'.join(_label(e, labels) + memory._line(e, store) for e in recent) or '(none)'
+    reasons = state['due'] + state['notes']
+    gaps = '\n'.join(f"- {g['text']}" for g in state['gaps'])
+    return (f"Bio:\n{(bio or '(none)').strip()[:3000]}\n\n"
+            f"Background facts (from the game and the player's notes):\n{context.get('facts') or '(none)'}\n\n"
+            + (f"{context['events']}\n\n" if context.get('events') else '')  # custom events: true, never undone
+            + f"The paragraph so far:\n{_for_save(store, state) or '(none yet)'}\n\n"
+            + (f"Kept apart (sent anyway):\n{gaps}\n\n" if gaps else '')
+            + (f"Why it is due now:\n" + '\n'.join(f"- {r}" for r in reasons) + '\n\n' if reasons else '')
+            + (f"Absolute commands in force on them (they obey; unless a command says so they do not know it was "
+               f"given):\n{context['commands']}\n\n" if context.get('commands') else '')
+            + (f"How others see them now (note for others):\n{others_now}\n\n" if others_now else '')
+            + f"Recent memories:\n{lines}")
+
+
+def _request_prompt(name: str, player: str, language: str, ask_values: bool, hooded) -> str:
+    """The instructions for the paragraph, and for the extra lines wanted with it."""
+    extra = OTHERS_ASK.format(name=name, others=MAX_OTHERS) + (VALUES_ASK.format(name=name, values=MAX_VALUES) if ask_values else '')
+    if hooded:  # they have only met the player hooded and never learned the name
+        extra += HOODED_ASK.format(name=name, player=player)
+    return PROMPT.format(name=name, chars=MAX_CHARS, language=language, player=player, extra=extra,
+                         lines=' and the extra lines asked for' if extra else '')
+
+
+def _save_written(store, name: str, ref_id: str, state: dict, paragraph: str, others: str | None, values, last, talks: int) -> bool:
+    """Saves what the model wrote: the paragraph ('' keeps the old one), the note for others (None keeps it) and the values.
+    state: what it was written from. last: the newest memory it has seen. False when the player locked or edited it
+    meanwhile: theirs wins."""
+    stamp = _now_stamp(store)
+    with file_lock(store, name, ref_id):
+        latest = load(store, name, ref_id)
+        if latest['locked'] or latest['version'] != state['version']:
+            return False
+        if paragraph and (paragraph != latest['text'] or not _stamp_fits(store, latest['talk'], latest['seq'])):
+            _keep_old(latest)
+            latest.update(text=paragraph, auto=True, **stamp)
+        if others is not None:
+            latest.update(others=others, others_talk=stamp['talk'], others_seq=stamp['seq'])
+        if values and not latest['values']:
+            latest['values'] = values
+        done = set(state['due']) | set(state['notes'])
+        latest['due'] = [r for r in latest['due'] if r not in done]
+        latest['notes'] = [n for n in latest['notes'] if n not in done]
+        latest.update(talks=talks, version=latest['version'] + 1)
+        if last is not None:
+            latest.update(day=_key(last)[0], after=list(_key(last)), after_talk=stamp['talk'], after_seq=stamp['seq'])
+        save(store, name, ref_id, latest)
+    return True
 
 
 def _now_stamp(store) -> dict:
@@ -336,7 +358,8 @@ def _now_stamp(store) -> dict:
     loaded save's line; {talk: '', seq: None} without the game's talk counter."""
     try:
         found = timeline.stamp_now(store)
-    except Exception:
+    except Exception as e:
+        lw_state.log_failed("the running talk could not be read; a changed-by-time note goes without it", e)
         found = {}
     return {'talk': found.get('talk') or '', 'seq': found.get('seq')}
 
@@ -369,7 +392,8 @@ def _for_save(store, state: dict) -> str:
         return text
     try:
         branch = timeline.current(store)
-    except Exception:
+    except Exception as e:
+        lw_state.log_failed("the loaded save's talks could not be read; the newest changed-by-time note is used", e)
         return text
     if timeline.usable(branch, state):
         return text
@@ -537,7 +561,8 @@ def now_text(store, name: str, ref_id: str, state: dict | None = None) -> str:
     """One NPC's Now paragraph with the lines kept apart after it, as sent; '' when there is none."""
     try:
         state = state or load(store, name, ref_id)
-    except Exception:
+    except Exception as e:
+        lw_state.log_failed(f"the changed-by-time note of {name} could not be read", e)
         return ''
     body = ' '.join(t for t in [_for_save(store, state)] + [g['text'] for g in state['gaps']] if t)
     return f"Now, as {name} sees it: {body}" if body else ''

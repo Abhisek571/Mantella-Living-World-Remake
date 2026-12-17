@@ -30,6 +30,8 @@ Import it from Living World > Settings > Import, ticking what you want. API keys
 
 @dataclass
 class Paths:
+    """The folders and files an export is made from and an import is written to."""
+
     user: str           # Mantella's user folder (Documents/My Games/Mantella)
     hub_settings: str   # extensions/living_world/settings.json
 

@@ -86,7 +86,7 @@ class Knows(unittest.TestCase):
     def test_quest_list_for_world(self):
         with open(self.quests_file, encoding="utf-8") as f:
             data = json.load(f)
-        self.assertEqual(data, {"stringList": {"quests": sorted(set(B.ALWAYS_TRACKED) | {"MS13"})}})
+        self.assertEqual(data, {"stringList": {"quests": sorted(set(B.ALWAYS_TRACKED) | {"MS13"} | B.moment_quests())}})
         # the Dragonborn line and the end of the war need their quests tracked too
         from lw_knowledge import dragonborn as D
         self.assertLessEqual(set(D.QUESTS) | {"CWFinale"}, set(data["stringList"]["quests"]))

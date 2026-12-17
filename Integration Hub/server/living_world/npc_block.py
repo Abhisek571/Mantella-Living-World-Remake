@@ -11,8 +11,8 @@ import re
 import threading
 import time
 
-from . import bio_evolve, characters, contracts, facts_history
-from . import mod_facts, sheet_talk
+from . import bio_evolve, characters, contracts, facts_history, game_names, lw_state
+from . import keeps, mod_facts, sheet_talk, timeline
 
 logger = logging.getLogger('Mantella')
 
@@ -104,7 +104,7 @@ def _people_ref(speaker: dict, people) -> tuple[str, str]:
 def npc_text(store, speaker: dict, people, player: str, world=None, chars=None, data=None, ties=None,
              bio_changes: bool = True, knows=None, today=None, speakers: int = 1, talk=None) -> str:
     """One NPC's Background and Now, as sent. knows(speaker) False: the NPC does not know who the hooded player is, so
-    the mod fact lines say "the hooded stranger" (live test 14). today, speakers: the talk's start day and how many
+    the mod fact lines say "the hooded stranger". today, speakers: the talk's start day and how many
     NPCs are in it (the sheet's module lines). talk: this save's sheet talk rows already read (sheet_talk.load)."""
     name = str(speaker.get('name') or '').strip()
     if not name:
@@ -117,6 +117,8 @@ def npc_text(store, speaker: dict, people, player: str, world=None, chars=None, 
     lines = facts_history.background_lines(store, speaker, player, entry, world, values=state['values'], data=data, ties=ties,
                                            memory_dict=remembered, today=today, speakers=speakers,
                                            known_as=player_word(speaker, remembered, world, player, stranger))
+    if not stranger:
+        lines += keeps.treat_lines(remembered, player, timeline.current(store))  # "be straight with me"
     lines += mod_facts.npc_lines(speaker, HOODED_WORD if stranger else player)  # what other mods record (MLW_ModFacts)
     parts = []
     if lines:
@@ -152,7 +154,8 @@ HOODED_WORD = 'the hooded stranger'  # the player, to an NPC who does not know w
 def _safe_knows(knows, speaker) -> bool:
     try:
         return bool(knows(speaker))
-    except Exception:
+    except Exception as e:
+        lw_state.log_failed(f"whether {getattr(speaker, 'name', None) or speaker} knows the player could not be read; they count as knowing them", e)
         return True
 
 
@@ -234,7 +237,7 @@ def preview(store, name: str, ref_id: str, bio: str = '', speaker: dict | None =
     try:
         character = type('NPC', (), {'name': name, 'ref_id': ref_id, 'bio': bio})()
         mem = memory.memory_text('', {'characters': [character], 'player': player, 'recall': False}, store) if store is not None else ''
-    except Exception as e:
+    except Exception as e:  # shown in the preview
         mem = f"(memories could not be read: {e})"
     sections.append(('Memories', mem))
     ref = lambda v: facts_history.short_ref(v) or None
@@ -245,7 +248,7 @@ def preview(store, name: str, ref_id: str, bio: str = '', speaker: dict | None =
 
 # --- recognition at the greeting (World's hood rule, known before the talk starts) ---------------------------------------
 
-RECOGNITION_FILE = 'recognition.json'  # World (MLWW_Recognition) keeps int face_hidden there, written when gear changes
+RECOGNITION_FILE = game_names.RECOGNITION  # World (MLWW_Recognition) keeps int face_hidden there, written when gear changes
 FAME_KNOWN = 3  # fame in the current hold at which a face under a hood is still known (as MLWW_Recognition)
 UNCANNY = 4  # observation at which someone sees through a hood
 KNOWN_TALKS = 3  # remembered talks with the player that make a face under a hood still known
@@ -349,7 +352,7 @@ def nameless(memory: dict | None, world: dict | None, player: str, knows_persona
 
 def nameless_line(names, player: str) -> str:
     """For NPCs who have never learned the player's name (nameless): they do not use it until the player gives it. The
-    name itself is never in this line (live test 15: a name in such a line got used)."""
+    name itself is never in this line (seen: a name in such a line got used)."""
     who = ' and '.join(names)
     return (f"(To {who}, the player is a stranger: {who} has never learned the player's name and does not use it unless "
             f"the player says it.)")
@@ -359,10 +362,11 @@ def stranger_line(names, player: str) -> str:
     """Said with "does not recognise": the name in the prompt is not theirs to use (Mantella's own prompt always says
     who the player is)."""
     who = ' and '.join(names)
-    # the player's name is never in a line for someone who does not know it (live test 15); Mantella's own prompt says
+    # the player's name is never in a line for someone who does not know it; Mantella's own prompt says
     # who the player is, so this line says plainly that the name is not theirs to use
     return (f"(To {who}, the player is {HOODED_WORD}: {who} does not know the player's name and never says it, and "
-            f"has met them before only as the hooded stranger their memories may mention.)")
+            f"has met them before only as the hooded stranger their memories may mention. Hoods and helmets are everyday wear: "
+            f"{who} says nothing about it and does not ask to see the face, unless the talk turns on who this is.)")
 
 
 def fix_recognition_events(events, knows_name, player: str) -> list:
@@ -382,7 +386,8 @@ def fix_recognition_events(events, knows_name, player: str) -> list:
             else:
                 out.append(event)
         return out
-    except Exception:
+    except Exception as e:
+        lw_state.log_failed("the lines on who recognises the player could not be checked", e)
         return events
 
 
@@ -426,7 +431,7 @@ WEAPON = re.compile(r"\b(?:dagger|sword|greatsword|claymore|katana|blade|rapier|
 def collapse_outfit_events(events) -> list:
     """Mantella's item events for one person in one batch ("Lydia equipped ...", "Lydia unequipped ...", "Lydia dropped/gave
     ..."): from OUTFIT_BURST such lines on (equip, unequip and drop lines all count; the name in any case), they are one
-    outfit change (live tests 6 and 7: about thirty lines for one follower's outfit swaps by Nether's Follower
+    outfit change (seen: about thirty lines for one follower's outfit swaps by Nether's Follower
     Framework) and become one short line, where the first of them was: "Lydia changed outfit, now wearing A, B and C."
     It names only what was newly put on (an item taken off and put back on did not change); a newly drawn weapon keeps
     its own line ("Lydia equipped Glass Dagger"). What they picked up stays, unless it was only part of the swap. A
@@ -441,46 +446,51 @@ def collapse_outfit_events(events) -> list:
         bursts = {who for who, n in counts.items() if n >= OUTFIT_BURST}
         if not bursts:
             return events
-        worn: dict = {who: {} for who in bursts}   # item -> worn at the end of the batch
-        before: dict = {who: {} for who in bursts}  # item -> worn before the batch (its first equip line took it off)
-        touched: dict = {who: set() for who in bursts}
-        shown: dict = {}
-        for i, m in found:
-            if m and key(m) in bursts and m.group(2) != 'picked up/took':
-                who, item = key(m), m.group(3).strip()
-                shown.setdefault(who, m.group(1).strip())
-                touched[who].add(item.lower())
-                if m.group(2) in ('equipped', 'unequipped'):
-                    before[who].setdefault(item, m.group(2) == 'unequipped')
-                if m.group(2) == 'equipped':
-                    worn[who][item] = True
-                else:
-                    worn[who].pop(item, None)
-        out, done, folded = [], set(), {}
+        changes = {who: _OutfitChange([m for _, m in found if m and key(m) == who and m.group(2) != 'picked up/took']) for who in bursts}
+        out, folded = [], {}
         for i, m in found:
             who = key(m) if m else ''
-            if who not in bursts:
+            if who not in bursts or (m.group(2) == 'picked up/took' and m.group(3).strip().lower() not in changes[who].touched):
                 out.append(events[i])
                 continue
-            if m.group(2) == 'picked up/took' and m.group(3).strip().lower() not in touched[who]:
-                out.append(events[i])
-                continue
+            if who not in folded:
+                out += changes[who].lines()
             folded[who] = folded.get(who, 0) + 1
-            if who in done:
-                continue
-            done.add(who)
-            new = [item for item in worn[who] if not before[who].get(item)]
-            names = [item for item in new if not WEAPON.search(item)]
-            if names:
-                listed = names[:MAX_WORN_NAMED]
-                more = f" and {len(names) - len(listed)} more" if len(names) > len(listed) else ''
-                text = ', '.join(listed) if more else listed[0] if len(listed) == 1 else                     ', '.join(listed[:-1]) + ' and ' + listed[-1]
-                out.append(f"{shown[who]} changed outfit, now wearing {text}{more}.")
-            else:
-                out.append(f"{shown[who]} changed outfit.")
-            out += [f"{shown[who]} equipped {item}" for item in new if WEAPON.search(item)]
         for who, n in folded.items():
-            logger.log(23, f"Living World: {n} outfit lines of {shown.get(who, who)} sent as one")
+            logger.log(23, f"Living World: {n} outfit lines of {changes[who].name} sent as one")
         return out
-    except Exception:
+    except Exception as e:
+        lw_state.log_failed("the outfit lines could not be put together", e)
         return events
+
+
+class _OutfitChange:
+    """What one person's equip, unequip and drop lines of a batch come to."""
+
+    def __init__(self, matches: list):
+        self.name = matches[0].group(1).strip()
+        self.touched = {m.group(3).strip().lower() for m in matches}
+        worn: dict = {}  # item -> worn at the end of the batch
+        before: dict = {}  # item -> worn before the batch (its first equip line took it off)
+        for m in matches:
+            done, item = m.group(2), m.group(3).strip()
+            if done in ('equipped', 'unequipped'):
+                before.setdefault(item, done == 'unequipped')
+            if done == 'equipped':
+                worn[item] = True
+            else:
+                worn.pop(item, None)
+        self.new = [item for item in worn if not before.get(item)]
+
+    def lines(self) -> list[str]:
+        """One line for the new clothes, one for each newly drawn weapon."""
+        names = [item for item in self.new if not WEAPON.search(item)]
+        weapons = [f"{self.name} equipped {item}" for item in self.new if WEAPON.search(item)]
+        if not names:
+            return [f"{self.name} changed outfit."] + weapons
+        listed = names[:MAX_WORN_NAMED]
+        if len(names) > len(listed):
+            text = f"{', '.join(listed)} and {len(names) - len(listed)} more"
+        else:
+            text = ', '.join(listed[:-1]) + ' and ' + listed[-1] if len(listed) > 1 else listed[0]
+        return [f"{self.name} changed outfit, now wearing {text}."] + weapons

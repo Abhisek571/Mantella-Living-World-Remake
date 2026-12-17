@@ -13,7 +13,6 @@ the player sneaks unseen. Switch: int undress_line in MantellaLivingWorld/world_
 
 MLWW_State Property World Auto
 
-string Property NPC_FOLDER = "MantellaLivingWorld/npc/" AutoReadOnly
 int Property OBSERVATION_DEFAULT = 2 AutoReadOnly
 int Property UNCANNY = 4 AutoReadOnly
 ; Fame in this hold at which a face under a hood is still known.
@@ -49,9 +48,7 @@ Function WriteFace()
 EndFunction
 
 Event OnNpcAdded(Form akActor)
-	If StorageUtil.GetIntValue(None, "MLW_TimingOn", 0) == 1  ; speed testing (off by default): one stage-time row
-		MiscUtil.WriteToFile("Data/SKSE/Plugins/StorageUtilData/MantellaLivingWorld/timing_game.csv", StorageUtil.GetIntValue(None, "MLW_TimingTalk", 0) + "," + Utility.GetCurrentRealTime() + ",MLWW_Recognition,OnNpcAdded_start,\n", true, false)
-	EndIf
+	MLWW_Common.TimingRow("MLWW_Recognition", "OnNpcAdded_start")
 	Actor npc = akActor as Actor
 	If !npc || npc == PlayerRef || npc.IsDead()
 		Return
@@ -70,9 +67,7 @@ Event OnNpcAdded(Form akActor)
 	If !(PlayerRef.IsSneaking() && Unrecognised(line))  ; unseen in the shadows: nothing of the player is seen
 		MLWW_Util.Send("recognition", UndressLine(npc))
 	EndIf
-	If StorageUtil.GetIntValue(None, "MLW_TimingOn", 0) == 1  ; speed testing (off by default): one stage-time row
-		MiscUtil.WriteToFile("Data/SKSE/Plugins/StorageUtilData/MantellaLivingWorld/timing_game.csv", StorageUtil.GetIntValue(None, "MLW_TimingTalk", 0) + "," + Utility.GetCurrentRealTime() + ",MLWW_Recognition,OnNpcAdded_end,\n", true, false)
-	EndIf
+	MLWW_Common.TimingRow("MLWW_Recognition", "OnNpcAdded_end")
 EndEvent
 
 ; ---------------------------------------------------------------------------
@@ -82,7 +77,7 @@ EndEvent
 ; 0 dressed, 1 smallclothes, 2 topless, 3 naked below the waist, 4 naked.
 int Function UndressLevel(Actor akActor)
 	string plugin = "Advanced Nudity Detection.esp"
-	If Game.GetModByName(plugin) == 255 && Game.GetLightModByName(plugin) == 65535
+	If !MLWW_Common.PluginLoaded(plugin)
 		Return (!akActor.GetWornForm(SLOT_BODY)) as int  ; no body clothing: the body's own smallclothes show
 	EndIf
 	bool topless = AND_ModEventListener.GetTopless(akActor)
@@ -148,17 +143,17 @@ string Function Verdict(Actor akNpc)
 	If seesThrough
 		Return npc + " sees through " + player + "'s hood and knows who they are."
 	EndIf
-	Return npc + " does not recognise the hooded stranger: a hood hides their face."  ; never the name (live test 15)
+	Return npc + " does not recognise the hooded stranger: a hood hides their face."  ; never the name: it would undo the disguise
 EndFunction
 
 int Function Observation(Actor akNpc)
 	; Knowledge ships every NPC's observation in one file; without Knowledge the NPC's own file is read
-	int known = JsonUtil.GetIntValue("MantellaLivingWorld/observation.json", MLWW_Util.BaseId(akNpc), -1)
+	int known = JsonUtil.GetIntValue("MantellaLivingWorld/observation.json", MLWW_Common.BaseId(akNpc), -1)
 	If known >= 0
 		Return known
 	EndIf
-	string file = NPC_FOLDER + MLWW_Util.BaseId(akNpc) + ".json"
-	If !JsonUtil.JsonExists(file)
+	string file = MLWW_Common.NpcFile(akNpc)
+	If !JsonUtil.JsonExists(file) || MLWW_Common.FileIsOthers(akNpc, file)
 		Return OBSERVATION_DEFAULT
 	EndIf
 	; an int field of the NPC's file (JsonUtil keeps it under "int"). The file is shared with the Hub, Relationships
@@ -168,7 +163,7 @@ EndFunction
 
 ; Something in the head slot (a helmet, a mask), or a hood in the hair slot. The hair slot alone counts only for a piece
 ; made to be worn over the head (the ArmorHelmet or ClothingHead keyword): wigs and hair pieces use that slot too, and
-; never hide the face (live test 18: a wig made every NPC see a hooded stranger). A piece named as a wig never counts.
+; never hide the face (or a wig makes every NPC see a hooded stranger). A piece named as a wig never counts.
 bool Function FaceHidden()
 	Armor head = PlayerRef.GetWornForm(SLOT_HEAD) as Armor
 	If head && !IsWig(head)

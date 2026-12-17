@@ -1,0 +1,21 @@
+{
+    "identifier": "mantella_mlww_fine_disrespect",
+    "name": "FineDisrespect",
+    "description": "As a Jarl or steward, put a small bounty on the player for insulting you in your own hall, only after you gave a clear last warning and they insulted you again.",
+    "note": "Needs Mantella Living World - World and Advanced Actions on in Mantella. Jarls and stewards only, never guards: a 20 gold bounty after a clear warning, at most once per talk and once a day per hold. Off with the Annoyances switch for debts and bounties.",
+    "key": "FineDisrespect",
+    "enabled": true,
+    "lw_gate": "authority",
+    "parameters": {},
+    "required": [],
+    "prompt": "If you are a Jarl or steward and fine the player for insulting you after your last warning, begin your response with '{key}:'",
+    "allowed_games": [
+        "skyrim"
+    ],
+    "requires_response": true,
+    "is-interrupting": false,
+    "allow_repeat": false,
+    "one-on-one": true,
+    "multi-npc": true,
+    "radiant": false
+}

@@ -11,8 +11,8 @@ from pathlib import Path
 SERVER = Path(sys.argv[1]).resolve()
 sys.path.insert(0, str(SERVER))
 import living_world as LW
-from living_world import action_filter, annoyances, embed, lw_state, memory, news as N, npc_page_ui, sheet, worldlog as W
-memory.SUMMARY_RETRY_SECONDS = 0
+from living_world import action_filter, annoyances, embed, lw_state, memory, memory_reply, news as N, npc_page_ui, sheet, worldlog as W
+memory_reply.SUMMARY_RETRY_SECONDS = 0
 embed.use(None)
 
 FAILS = []
@@ -141,7 +141,7 @@ with tempfile.TemporaryDirectory() as tmp:
     check('debts off: the debt is left out, other promises stay', '50 gold' not in off_text and 'sword' in off_text, off_text)
     check('debts off: the debt is still stored', any('owes' in f['text'] for f in owed['facts']))
     check('memory_text passes the debt switch', "debts = annoyances.allowed('debt_lines')" in
-          (SERVER / 'living_world' / 'memory.py').read_text(encoding='utf-8'))
+          (SERVER / 'living_world' / 'memory_recall.py').read_text(encoding='utf-8'))
 
     # --- the Characters page says which rows a switch keeps out of the prompt -------------------------------------------
     switches(debt_lines=0)
@@ -170,6 +170,10 @@ with tempfile.TemporaryDirectory() as tmp:
     check('own_leave off: "you can go home now" lets the leave run', leave('Thanks, Lydia, you can go home now.') == ['leave', 'wait'])
     check('own_leave off: "we part ways here" lets it run', leave('I think we should part ways here.') == ['leave', 'wait'])
     check('own_leave off: a plain "leave this cave" is no dismissal', leave("Let us leave this cave.") == ['wait'])
+    LW._filter_tools([], {'messages': [{'role': 'user', 'content': 'Lydia, go home.'}]})
+    asked_for = LW._player_line['text']
+    LW._filter_tools([], {'keyword_actions': True})
+    check('the question about keywords, which comes second on Remake, keeps the player\'s line', asked_for and LW._player_line['text'] == asked_for)
     followers(own_leave=1)
     check('own_leave on: the leave runs', leave('Nice weather today.') == ['leave', 'wait'])
     followers()

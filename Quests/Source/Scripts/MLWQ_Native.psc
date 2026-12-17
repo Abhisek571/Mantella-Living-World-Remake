@@ -4,8 +4,9 @@ Scriptname MLWQ_Native Hidden
 ; The dialogue lines the player could pick with this NPC right now (top-level player dialogue of running quests whose
 ; conditions pass with the NPC as speaker and the player as target), as a JSON array:
 ; [{"n":1,"id":"0001A2B3","prompt":"...","response":"...","quest":"MQ101","quest_name":"...","quest_type":"Main Quest",
-;   "kind":"quest|other|service","say_once":false,"continues":false}]
-; Service lines (trade, rooms, training, goodbye) only while MLWQ_AllowService is on. "[]" for children and the dead.
+;   "kind":"quest|work|other|service","say_once":false,"continues":false}]
+; Work lines (a room, training, a carriage) only while MLWQ_AllowWork is on, service lines (trade, goodbye) only while
+; MLWQ_AllowService is. "[]" for children and the dead.
 string Function GetAvailableLines(Actor akNpc) global native
 
 ; Lists the NPC's lines into StorageUtilData/MantellaLivingWorld/quest_lines.json for Mantella's side; returns how many.
@@ -16,6 +17,9 @@ int Function ListedLine(Actor akNpc, int aiNumber) global native
 
 ; What the player would say for this info (its topic's text).
 string Function LinePrompt(int aiInfo) global native
+
+; "room", "training" or "carriage" when the line is the NPC's work, else "".
+string Function LineWork(int aiInfo) global native
 
 ; The info belongs to a quest with a journal type, so firing it may move that quest on.
 bool Function IsQuestLine(int aiInfo) global native

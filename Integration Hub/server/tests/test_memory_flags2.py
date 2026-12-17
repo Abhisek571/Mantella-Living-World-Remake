@@ -78,7 +78,7 @@ def part_recognised_broken(tmp: Path):
     mem['recent'].append(e1)
     memory.apply_talk_flags(mem, e2, {}, 6, recognised=True)
     check('9. the talk in which the hooded stranger turned out to be the player: recognised, once', e1.get('flags') == ['recognised'] and not e2.get('flags'))
-    src = (SERVER / 'living_world' / 'memory.py').read_text(encoding='utf-8')
+    src = (SERVER / 'living_world' / 'memory_talk.py').read_text(encoding='utf-8')
     check('...set at the end of a talk where they knew the player and had hooded-stranger memories before',
           "recognised=known_before and not added.get('unrecognised')" in src)
     promises = memory.empty()

@@ -10,7 +10,7 @@ from subprocess import Popen
 import platform
 import time
 from src.tts.synthesization_options import SynthesizationOptions
-from src import utils
+from src import extensions, own_voices, utils
 from threading import Thread
 from src.config.definitions.game_definitions import GameEnum
 
@@ -28,6 +28,7 @@ def _warn_accent_risk(accent: str, language: str):
 
 
 
+SPEAKERS_RECHECK_SECONDS = 60  # a missing voice asks the server for its speakers again, at most this often
 SYNTHESIZE_TIMEOUT = (10, 120)  # seconds to connect, and to wait for the voiced line
 
 class TTSServiceFailure(Exception):
@@ -39,6 +40,7 @@ class XTTS(TTSable):
     @utils.time_it
     def __init__(self, config: ConfigLoader, game) -> None:
         super().__init__(config)
+        self.unreachable = False  # whether the last line failed because of the server (src.tts.backup reads it)
         self.__xtts_default_model = config.xtts_default_model
         self.__xtts_deepspeed = config.xtts_deepspeed
         self.__xtts_lowvram = config.xtts_lowvram
@@ -65,10 +67,19 @@ class XTTS(TTSable):
             self.__available_models = ['v2.0.2']
         else:
             self.__available_models = self._get_available_models()
-        self.__available_speakers = self._get_available_speakers()
-        self.__available_speakers = [self._sanitize_voice_name(speaker) for speaker in self.__available_speakers]
+        self.__user_folder = getattr(config, 'save_folder', '')
+        self._read_speakers()
         self.__last_model = self._get_first_available_official_model()
         self._set_xtts_settings()
+
+
+    @utils.time_it
+    def synthesize(self, voice, voiceline, in_game_voice, csv_in_game_voice, voice_accent, synth_options, advanced_voice_model=None):
+        # stock keeps the last voice when it has the generic voice's name: an NPC with an own voice must still change it
+        own_voice = own_voices.pick(self.__user_folder, in_game_voice, advanced_voice_model)
+        if own_voice and self._last_voice != own_voice:
+            self._last_voice = ''
+        return super().synthesize(voice, voiceline, in_game_voice, csv_in_game_voice, voice_accent, synth_options, advanced_voice_model)
 
 
     @utils.time_it
@@ -188,8 +199,25 @@ class XTTS(TTSable):
         sf.write(output_file, data_16bit, samplerate, subtype='PCM_16')
 
 
+    def _read_speakers(self):
+        self.__speakers_read_at = time.monotonic()
+        speakers = [self._sanitize_voice_name(speaker) for speaker in self._get_available_speakers()]
+        if speakers or not hasattr(self, '_XTTS__available_speakers'):  # a server that does not answer keeps the known ones
+            self.__available_speakers = speakers
+
+
+    def _has_speaker(self, name: str) -> bool:
+        """Whether the server has this voice. A missing one is looked for again: it may have been added since."""
+        if name not in self.__available_speakers and time.monotonic() - self.__speakers_read_at >= SPEAKERS_RECHECK_SECONDS:
+            self._read_speakers()
+        return name in self.__available_speakers
+
+
     @utils.time_it
     def _select_voice_type(self, voice: str, in_game_voice: str | None, csv_in_game_voice: str | None, advanced_voice_model: str | None):
+        own_voice = own_voices.pick(self.__user_folder, in_game_voice, advanced_voice_model)
+        if own_voice and self._has_speaker(own_voice):
+            return own_voice
         # check if model name in each CSV column exists, with advanced_voice_model taking precedence over other columns
         for voice_type in [advanced_voice_model, voice, in_game_voice, csv_in_game_voice]:
             if voice_type:
@@ -212,17 +240,23 @@ class XTTS(TTSable):
             # a time limit: a stalled XTTS server must not hold the talk (and its end) forever
             return requests.post(self.__xtts_synthesize_url, json=data, timeout=SYNTHESIZE_TIMEOUT)
 
+        self.unreachable = not self.__available_speakers
         if not self._last_voice:
             logger.error('XTTS: no voice model was found for this NPC; the line is not voiced')
+            return
+        if not extensions.registry().filter('voice_allowed', True, {'voice': self._last_voice}):
+            own_voices.write_silence(save_path, line)
             return
         try:
             response = get_voiceline(self._last_voice.lower())
         except requests.RequestException as e:
+            self.unreachable = True
             logger.error(f"XTTS did not voice the line with '{self._last_voice}' ({e})")
             return
         if response.status_code == 200:  # a Response with an error status is falsy: compare the status itself
             self._convert_to_16bit(io.BytesIO(response.content), save_path)
         else:
+            self.unreachable = True
             logger.error(f"Failed with '{self._last_voice}'. HTTP Error: {response.status_code}")
 
 

@@ -46,7 +46,6 @@ string Property ACTION_GIFT = "mantella_mlww_take_gift" AutoReadOnly
 string Property ACTION_TRADE = "mantella_mlww_trade" AutoReadOnly  ; the one action that carries every kind
 string Property KEY_CREDIT = "MLWW_TradeCredit" AutoReadOnly   ; gold value the player handed this NPC in this talk, not paid back
 string Property KEY_TALK = "MLWW_TradeTalk" AutoReadOnly       ; on this quest: the NPCs holding credit
-string Property DIR = "MantellaLivingWorld/npc/" AutoReadOnly
 string Property CUSTOM_ANSWER = "Custom answer" AutoReadOnly
 float Property PRICE_MIN = 0.5 AutoReadOnly
 float Property PRICE_MAX = 1.5 AutoReadOnly
@@ -96,13 +95,13 @@ EndFunction
 
 Event OnTrade(Form akSpeaker, Form akConversation, int aiArguments)
 	Trade(akSpeaker as Actor, SKSE_HTTP.getString(aiArguments, "kind", ""), SKSE_HTTP.getString(aiArguments, "item", ""), Amount(aiArguments, "amount"), Amount(aiArguments, "count", COUNT_MAX), Amount(aiArguments, "price"), Amount(aiArguments, "loan_days", LOAN_DAYS_MAX), Amount(aiArguments, "interest"))
-	MLWW_Util.ActionDone(ACTION_TRADE)
+	MLWW_Common.ActionDone(ACTION_TRADE)
 EndEvent
 
 ; No arguments (Mantella's Advanced Actions off): the gift menu is the one kind that needs none, as TakeGift was.
 Event OnTradeLegacy(Form akSpeaker)
 	TakeGift(akSpeaker as Actor)
-	MLWW_Util.ActionDone(ACTION_TRADE)
+	MLWW_Common.ActionDone(ACTION_TRADE)
 EndEvent
 
 ; The kind of trade -> the function that does it, with the asking box on. Returns the event line, for tests.
@@ -119,6 +118,12 @@ string Function Trade(Actor akNpc, string asKind, string asItem, int aiAmount, i
 		Return AskGold(akNpc, aiAmount, true, aiLoanDays)
 	ElseIf asKind == "take_gift"
 		Return TakeGift(akNpc)
+	ElseIf asKind == "keep_safe"
+		MLWW_Services services = Game.GetFormFromFile(0x00080B, "Mantella Living World - World.esp") as MLWW_Services
+		If !services || Unusable(akNpc) != ""
+			Return Fail("Nothing can be kept safe now", "nothing could be handed over for safekeeping")
+		EndIf
+		Return services.KeepSafe(akNpc)
 	ElseIf asKind == "more_time"
 		Return MoreTime(akNpc, aiLoanDays, aiInterest, aiAmount)
 	ElseIf asKind != "give_item" && asKind != "ask_item" && asKind != "offer_trade"
@@ -204,12 +209,14 @@ string Function GiveGold(Actor akNpc, int aiAmount, int aiLoanDays = 0, bool abA
 	If aiLoanDays > 0 && abAsk && SkyMessage.Show("Loan from " + who + ": borrow " + aiAmount + " gold" + atRate + ", " + cost + "?", "Borrow " + aiAmount + " gold", "Not now") != "Borrow " + aiAmount + " gold"
 		Return Fail("You did not take the loan", player + " chose not to borrow " + aiAmount + " gold from " + who)
 	EndIf
-	int had = PlayerRef.GetItemCount(Gold())
 	If fetched > 0
 		akNpc.AddItem(Gold(), fetched, true)
 	EndIf
-	akNpc.RemoveItem(Gold(), aiAmount, true, PlayerRef)
-	If PlayerRef.GetItemCount(Gold()) - had < aiAmount
+	If !MoveGold(akNpc, PlayerRef, aiAmount)
+		If fetched > 0
+			int back = akNpc.GetItemCount(Gold()) - purse
+			akNpc.RemoveItem(Gold(), back, true)  ; into the strongbox again
+		EndIf
 		Return Fail("Nothing given: the gold did not arrive", "the " + aiAmount + " gold did not reach " + player)
 	EndIf
 	MLWW_Purse.Take(akNpc, aiAmount)
@@ -219,13 +226,12 @@ string Function GiveGold(Actor akNpc, int aiAmount, int aiLoanDays = 0, bool abA
 		MLWW_Facts.Sync(akNpc)
 		Return Done(who + " lent you " + aiAmount + " gold", who + " lent " + player + " " + aiAmount + " gold" + atRate + ", " + cost + "; it was handed over")
 	EndIf
-	string repaid = MLWW_Loans.Repay(akNpc, -aiAmount)
-	If repaid != ""
+	int repaid = MLWW_Loans.Repay(akNpc, -aiAmount)
+	If repaid > 0
 		MLWW_Facts.Sync(akNpc)
-	Else
-		UseCredit(akNpc, aiAmount)
 	EndIf
-	Return Done(who + " gave you " + aiAmount + " gold", who + " handed " + player + " " + aiAmount + " gold; it was handed over" + repaid)
+	UseCredit(akNpc, aiAmount - repaid)
+	Return Done(who + " gave you " + aiAmount + " gold", who + " handed " + player + " " + aiAmount + " gold; it was handed over" + MLWW_Loans.RepaidText(akNpc, -aiAmount, repaid))
 EndFunction
 
 ; The speaker gives the player longer to repay (3 days when none are named).
@@ -291,18 +297,28 @@ string Function AskGold(Actor akNpc, int aiAmount, bool abAsk = false, int aiLoa
 		loan = " as a loan, to be repaid within " + aiLoanDays + " days"
 		MLWW_Facts.Sync(akNpc)
 	Else
-		loan = MLWW_Loans.Repay(akNpc, amount)
-		If loan != ""
-			UseCredit(akNpc, amount)  ; paying a debt back buys nothing
-			MLWW_Facts.Sync(akNpc)
-		ElseIf abAsk
-			loan = MLWW_Settle.OfferGold(akNpc, amount)
-			If loan != ""
-				UseCredit(akNpc, amount)
-			EndIf
-		EndIf
+		loan = TowardsDebt(akNpc, amount, abAsk)
 	EndIf
 	Return Done("You gave " + who + " " + amount + " gold", player + " handed " + who + " " + amount + " gold" + all + Instead(chose, amount, aiAmount, aiAmount + " gold") + "; it was handed over" + loan)
+EndFunction
+
+; Gold the player just paid akNpc goes into a debt first: their own to akNpc, else (asked with abAsk) what somebody else owes
+; akNpc. Only that part buys nothing; the rest stays credit. Returns the clause for the result line, "" when there is no debt.
+string Function TowardsDebt(Actor akNpc, int aiAmount, bool abAsk)
+	int repaid = MLWW_Loans.Repay(akNpc, aiAmount)
+	If repaid > 0
+		UseCredit(akNpc, repaid)
+		MLWW_Facts.Sync(akNpc)
+		Return MLWW_Loans.RepaidText(akNpc, aiAmount, repaid)
+	ElseIf !abAsk
+		Return ""
+	EndIf
+	int forOther = MLWW_Loans.Smaller(aiAmount, MLWW_Debts.Left(MLWW_Debts.OldestOwedTo(akNpc)))
+	string clause = MLWW_Settle.OfferGold(akNpc, aiAmount)
+	If clause != ""
+		UseCredit(akNpc, forOther)
+	EndIf
+	Return clause
 EndFunction
 
 ; The player's gold to the NPC (MoveGold: added to them first, then taken from the player without a destination, as
@@ -359,7 +375,7 @@ string Function GiveItem(Actor akNpc, string asItem, int aiCount)
 	If !Free(akNpc)
 		int credit = Credit(akNpc)
 		; a price the player paid through the game stands down to half the barter price, the floor OfferTrade holds a
-		; merchant's price to (live test 20: Hod sold Cooked Beef, worth 16, for the 10 gold the player paid; refused)
+		; merchant's price to (Hod may sell Cooked Beef, worth 16, for the 10 gold the player paid)
 		int least = Math.Ceiling(value * PRICE_MIN)
 		If least > credit
 			Return Fail(who + " will not give a stranger goods", StrangerPays(who, player, credit) + ", and " + Pieces(item, count) + " is worth " + value + " gold; " + who + " hands it over for " + least + " gold or more")
@@ -406,7 +422,8 @@ string Function AskItem(Actor akNpc, string asItem, int aiCount, bool abAsk = fa
 				Return Fail("Nothing given: the gold could not be handed over", "the gold could not be handed over to " + who + "; " + player + " kept it")
 			EndIf
 			WriteCarry(akNpc)
-			Return Done("You gave " + who + " " + coins + " gold", player + " handed " + who + " " + coins + " gold instead of the " + Pieces(item, asked) + " asked for; it was handed over")
+			string debt = TowardsDebt(akNpc, coins, abAsk)
+			Return Done("You gave " + who + " " + coins + " gold", player + " handed " + who + " " + coins + " gold instead of the " + Pieces(item, asked) + " asked for; it was handed over" + debt)
 		ElseIf answer > 0
 			chose = true
 			count = answer
@@ -644,7 +661,7 @@ Event OnBarterDone(string asEvent, string asText, float afPlayerGold, Form akSen
 	EndIf
 	Actor npc = akSender as Actor
 	string[] parts = StringUtil.Split(asText, "|")
-	If !npc || parts.Length != 3 || !InTalk(npc)
+	If !npc || parts.Length != 3 || !MLWW_Talk.InTalk(npc)
 		Return
 	EndIf
 	string player = MLWW_Util.PlayerName()
@@ -660,31 +677,23 @@ Event OnBarterDone(string asEvent, string asText, float afPlayerGold, Form akSen
 EndEvent
 
 Event OnTalkStarted()
-	If StorageUtil.GetIntValue(None, "MLW_TimingOn", 0) == 1  ; speed testing (off by default): one stage-time row
-		MiscUtil.WriteToFile("Data/SKSE/Plugins/StorageUtilData/MantellaLivingWorld/timing_game.csv", StorageUtil.GetIntValue(None, "MLW_TimingTalk", 0) + "," + Utility.GetCurrentRealTime() + ",MLWW_Trade,OnTalkStarted_start,\n", true, false)
-	EndIf
+	MLWW_Common.TimingRow("MLWW_Trade", "OnTalkStarted_start")
 	int i = StorageUtil.FormListCount(self, KEY_TALK)
 	While i > 0
 		i -= 1
 		StorageUtil.UnsetIntValue(StorageUtil.FormListGet(self, KEY_TALK, i), KEY_CREDIT)
 	EndWhile
 	StorageUtil.FormListClear(self, KEY_TALK)
-	If StorageUtil.GetIntValue(None, "MLW_TimingOn", 0) == 1  ; speed testing (off by default): one stage-time row
-		MiscUtil.WriteToFile("Data/SKSE/Plugins/StorageUtilData/MantellaLivingWorld/timing_game.csv", StorageUtil.GetIntValue(None, "MLW_TimingTalk", 0) + "," + Utility.GetCurrentRealTime() + ",MLWW_Trade,OnTalkStarted_end,\n", true, false)
-	EndIf
+	MLWW_Common.TimingRow("MLWW_Trade", "OnTalkStarted_end")
 EndEvent
 
 Event OnNpcAdded(Form akActor)
-	If StorageUtil.GetIntValue(None, "MLW_TimingOn", 0) == 1  ; speed testing (off by default): one stage-time row
-		MiscUtil.WriteToFile("Data/SKSE/Plugins/StorageUtilData/MantellaLivingWorld/timing_game.csv", StorageUtil.GetIntValue(None, "MLW_TimingTalk", 0) + "," + Utility.GetCurrentRealTime() + ",MLWW_Trade,OnNpcAdded_start,\n", true, false)
-	EndIf
+	MLWW_Common.TimingRow("MLWW_Trade", "OnNpcAdded_start")
 	Actor npc = akActor as Actor
 	If npc && npc != PlayerRef
 		WriteCarry(npc)
 	EndIf
-	If StorageUtil.GetIntValue(None, "MLW_TimingOn", 0) == 1  ; speed testing (off by default): one stage-time row
-		MiscUtil.WriteToFile("Data/SKSE/Plugins/StorageUtilData/MantellaLivingWorld/timing_game.csv", StorageUtil.GetIntValue(None, "MLW_TimingTalk", 0) + "," + Utility.GetCurrentRealTime() + ",MLWW_Trade,OnNpcAdded_end,\n", true, false)
-	EndIf
+	MLWW_Common.TimingRow("MLWW_Trade", "OnNpcAdded_end")
 EndEvent
 
 int Function Credit(Actor akNpc)
@@ -720,8 +729,8 @@ Function WriteCarry(Actor akNpc)
 	If !akNpc || akNpc == PlayerRef || !akNpc.GetActorBase().IsUnique()
 		Return  ; a generic NPC shares the per-base file with others of its kind (as MLWW_Facts.Sync): never written
 	EndIf
-	string path = DIR + MLWW_Util.BaseId(akNpc) + ".json"
-	If MLWW_Util.FileIsOthers(akNpc, path)
+	string path = MLWW_Common.NpcFile(akNpc)
+	If MLWW_Common.FileIsOthers(akNpc, path)
 		Return
 	EndIf
 	JsonUtil.SetIntValue(path, "carry_gold", akNpc.GetItemCount(Gold()))
@@ -733,7 +742,7 @@ Function WriteCarry(Actor akNpc)
 EndFunction
 
 ; Every ware in the merchant's chest as "kind|count|price|name" (list "wares"), so the Hub can name a few of each kind and
-; count the rest: with only the dearest five (stock), Lucan denied having the Oakflesh tome his chest held (live test 9).
+; count the rest: with only the dearest five (stock), Lucan denies having the Oakflesh tome his chest holds.
 ; Cleared for anyone who is not a merchant. Returns the dearest MAX_STOCK with their barter prices (stock, as Best would),
 ; from the same pass: each item's count is asked once (each count waits for the game's frame).
 ; wares_complete is 1 only when the pass reached the chest's last entry: a bigger chest stops at MAX_SCAN, and the Hub
@@ -995,7 +1004,7 @@ EndFunction
 ; Gives and takes freely: in the party, close (the Hub's standing in the NPC's file), a vanilla friend or better, or
 ; under an absolute command. Never a child: they count as strangers.
 bool Function Free(Actor akNpc)
-	If akNpc.IsChild()
+	If MLWW_Common.IsMinor(akNpc)
 		Return false
 	EndIf
 	If akNpc.IsPlayerTeammate() || akNpc.GetRelationshipRank(PlayerRef) >= 1
@@ -1004,7 +1013,10 @@ bool Function Free(Actor akNpc)
 	If StorageUtil.GetFloatValue(akNpc, "MLW_CommandUntil", 0.0) > Utility.GetCurrentGameTime()
 		Return true
 	EndIf
-	string path = DIR + MLWW_Util.BaseId(akNpc) + ".json"
+	string path = MLWW_Common.NpcFile(akNpc)
+	If MLWW_Common.FileIsOthers(akNpc, path)
+		Return false
+	EndIf
 	Return JsonUtil.GetIntValue(path, "close", 0) > 0 || JsonUtil.GetIntValue(path, "follower", 0) > 0
 EndFunction
 
@@ -1014,7 +1026,10 @@ bool Function TradesFree(Actor akNpc)
 	If StorageUtil.GetIntValue(akNpc, "MLW_TradesFree", 0) > 0 || StorageUtil.GetIntValue(akNpc.GetActorBase(), "MLW_TradesFree", 0) > 0
 		Return true
 	EndIf
-	string path = DIR + MLWW_Util.BaseId(akNpc) + ".json"
+	string path = MLWW_Common.NpcFile(akNpc)
+	If MLWW_Common.FileIsOthers(akNpc, path)
+		Return false
+	EndIf
 	If JsonUtil.GetIntValue(path, "trades_free", 0) > 0 || JsonUtil.GetIntValue(path, "trades_without_asking", 0) > 0
 		Return true
 	EndIf
@@ -1066,7 +1081,7 @@ EndFunction
 
 ; The UIExtensions text box (the one the Hub's Absolute Command uses) is installed. Without it there is no Custom answer.
 bool Function TextBox()
-	Return Game.GetModByName("UIExtensions.esp") != 255 || Game.GetLightModByName("UIExtensions.esp") != 65535
+	Return MLWW_Common.PluginLoaded("UIExtensions.esp")
 EndFunction
 
 string Function TypedText()
@@ -1120,22 +1135,6 @@ string Function Instead(bool abChose, int aiMoved, int aiAsked, string asAsked)
 		Return ""
 	EndIf
 	Return " instead of the " + asAsked + " asked for"
-EndFunction
-
-; True while akNpc is in the running Mantella conversation.
-bool Function InTalk(Actor akNpc)
-	MantellaConversation talk = Game.GetFormFromFile(0x03D41A, "Mantella.esp") as MantellaConversation
-	If !talk || !talk.IsRunning()
-		Return false
-	EndIf
-	int i = talk.CountActorsInConversation()
-	While i > 0
-		i -= 1
-		If talk.GetActorInConversationByIndex(i) == akNpc
-			Return true
-		EndIf
-	EndWhile
-	Return false
 EndFunction
 
 string Function Done(string asHud, string asFact)

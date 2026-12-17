@@ -12,8 +12,11 @@ Every function here returns a safe default instead of raising: bad or missing
 profile data gives level 1, never an exception inside Mantella.
 """
 import json
+import logging
 import os
 import re
+
+_log = logging.getLogger('Mantella')
 
 MIN_LEVEL, MAX_LEVEL, MAX_WITHOUT_INSIDE = 1, 5, 4
 
@@ -145,6 +148,18 @@ _PLACES = None
 _DATA_DIR = None
 
 
+_told = set()  # (what, kind of error) already in the log this session
+
+
+def log_failed(what, error):
+    """A lookup that failed, when the reply goes on without it: one log line per lookup and kind of error, since these
+    run at every reply."""
+    key = (what, type(error).__name__)
+    if key not in _told:
+        _told.add(key)
+        _log.warning(f"Knowledge: {what} ({type(error).__name__}: {error})")
+
+
 def data_dir():
     """Shipped layout: extensions/lw_knowledge/data; repo layout: <repo>/data."""
     global _DATA_DIR
@@ -244,7 +259,8 @@ def place_level(profile, place):
     """1-5 knowledge of a place for this profile. Never raises."""
     try:
         return _place_level(profile if isinstance(profile, dict) else {}, place)
-    except Exception:  # noqa: BLE001 - Mantella must never crash on bad data
+    except Exception as e:  # noqa: BLE001 - Mantella must never crash on bad data
+        log_failed("how well someone knows a place could not be worked out; they know the least", e)
         return MIN_LEVEL
 
 
@@ -303,7 +319,8 @@ def topic_level(profile, topic):
     """1-5 knowledge of a topic for this profile. Never raises."""
     try:
         return _topic_level(profile if isinstance(profile, dict) else {}, topic)
-    except Exception:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001
+        log_failed("how well someone knows a topic could not be worked out; they know the least", e)
         return MIN_LEVEL
 
 
@@ -389,7 +406,8 @@ def knows_secret(name, secret, world):
             if target == "all" or who in _names(target if isinstance(target, list) else []):
                 return True
         return False
-    except Exception:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001
+        log_failed("who knows a secret could not be read; nobody is told", e)
         return False
 
 
@@ -460,7 +478,8 @@ def profile_for(name, race="", base_id=""):
             other = len(same) == 1 and bid and same[0].get("base_id") and not exact
             p = exact[0] if exact else (same[0] if len(same) == 1 and not other else None)
         return dict(p) if p else None
-    except Exception:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001
+        log_failed(f"the profile of {name} could not be read", e)
         return None
 
 
@@ -487,7 +506,8 @@ def with_visits(profile, visited):
         if changed:
             out["lines"] = None
         return out
-    except Exception:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001
+        log_failed("the places someone has been to could not be added to their profile", e)
         return profile
 
 # ---------------------------------------------------------------- profiles from game data
@@ -605,7 +625,8 @@ def game_profile(name, base_id, npc):
                 "standing": WORK_STANDING.get(work, "common"),
                 "travel": _game_travel(npc, profession), "era": "current", "ties": [],
                 "education": EDUCATION.get(profession, 2), "source": GAME_SOURCE}
-    except Exception:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001
+        log_failed(f"a profile for {name} could not be made from the game's file", e)
         return None
 
 
@@ -663,7 +684,8 @@ def people_named(text, speaker=""):
             seen.add(base)
             out.append((found, base))
         return out
-    except Exception:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001
+        log_failed("the people named in a line could not be looked up", e)
         return []
 
 

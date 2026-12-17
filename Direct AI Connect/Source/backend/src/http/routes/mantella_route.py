@@ -13,7 +13,7 @@ from src.game_manager import GameStateManager
 from src.http.routes.routeable import routeable
 from src.http.communication_constants import communication_constants as comm_consts
 from src.tts.ttsable import TTSable
-from src.tts.tts_factory import create_tts
+from src.tts import backup as voice_backup
 from src import utils
 from src.config.definitions.game_definitions import GameEnum
 from src.config.definitions.tts_definitions import TTSEnum
@@ -65,7 +65,7 @@ class mantella_route(routeable):
         else:
             game = Skyrim(self._config)
 
-        tts: TTSable = create_tts(self._config.tts_service, self._config, game)
+        tts: TTSable = voice_backup.create(self._config, game)
 
         from src.llm import anthropic_native
         try:

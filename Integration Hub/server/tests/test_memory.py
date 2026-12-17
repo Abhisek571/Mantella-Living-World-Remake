@@ -1,12 +1,13 @@
 """Offline tests for the memory system (server/living_world/memory.py), with stand-ins for Mantella's classes.
 Run with a Python 3.11: test_memory.py <repo server dir>"""
-import json, os, sys, tempfile
+import json, os, shutil, sqlite3, sys, tempfile
+from unittest import mock
 from pathlib import Path
 
 SERVER = Path(sys.argv[1])
 sys.path.insert(0, str(SERVER))
-from living_world import memory
-memory.SUMMARY_RETRY_SECONDS = 0  # retried summary calls without the real wait
+from living_world import memory, memory_reply, memory_talk, memory_store, arcs
+memory_reply.SUMMARY_RETRY_SECONDS = 0  # retried summary calls without the real wait
 
 FAILS = []
 def check(name, cond, detail=''):
@@ -125,18 +126,18 @@ with tempfile.TemporaryDirectory() as tmp:
         store, [('Mjoll', 'Alvor', '013482')], {'Mjoll': 'Mjoll kissed Player and they slept with each other.'}, 9, 9, grown) == 0)
     # the intimate mark of a talk's menu lines is read before the groups run: saving her menu memory drops those lines
     from living_world import menu_dialogue
-    real_group = memory._summarize_group
+    real_group = memory_talk._summarize_group
     def group_drops_menu(*args, **kwargs):
         menu_dialogue._talk_pending.pop(memory.file_name('Mjoll'), None)  # as finish_menu does once it is saved
         return real_group(*args, **kwargs)
     calm = json.dumps({'memory': 'Mjoll and Player talked late in her room.', 'feelings': {'Mjoll': 'Warm.'}})
     menu_dialogue._talk_pending[memory.file_name('Mjoll')] = {'intimate': True, 'knows': True, 'lines': [], 'events': []}
-    memory._summarize_group = group_drops_menu
+    memory_talk._summarize_group = group_drops_menu
     try:
         memory.summarize(dict(ctx, npcs_to_summarize=[mjoll], summaries=FakeSummaries({'Mjoll': Params(long_talk, [mjoll])}, calm),
                               end_timestamp=9.5, pending_shares=[('Mjoll', 'Alvor', '013482')], share_adult=grown), store)
     finally:
-        memory._summarize_group = real_group
+        memory_talk._summarize_group = real_group
         menu_dialogue._talk_pending.pop(memory.file_name('Mjoll'), None)
     check('share: a talk with intimate menu lines is not passed on, though her menu memory was saved first',
           not [e for e in store.load('Alvor', '013482')['recent'] if 'late in her room' in str(e.get('text'))])
@@ -175,19 +176,28 @@ with tempfile.TemporaryDirectory() as tmp:
     # to leave load() and read as "memory locked" to every caller, so that NPC never got a memory
     jen_dir = root / 'Player1' / 'Jenassa - 0B9984'; jen_dir.mkdir(parents=True)
     (jen_dir / 'Jenassa_summary_1.txt').write_text('Jenassa agreed to follow Player for 500 gold.\n', encoding='utf-8')
-    real_copy = memory.shutil.copy2
+    real_copy = shutil.copy2
     def no_copy(*a, **k):
         raise PermissionError('read-only backup')
-    memory.shutil.copy2 = no_copy
+    shutil.copy2 = no_copy
     try:
         try:
             jmem = store.load('Jenassa', '0B9984')
         except OSError as e:
             jmem = e
     finally:
-        memory.shutil.copy2 = real_copy
+        shutil.copy2 = real_copy
     check('legacy conversion without its backup copy: converted, not "locked"', isinstance(jmem, dict) and '500 gold' in jmem['long_term'].get('earlier', ''), jmem)
     check('legacy conversion without its backup copy: saved', '500 gold' in store.load('Jenassa', '0B9984')['long_term'].get('earlier', ''))
+    # a summary file edited by hand and saved in another encoding: its error used to leave load() at every talk
+    ysolda_dir = root / 'Player1' / 'Ysolda - 013BAB'; ysolda_dir.mkdir(parents=True)
+    (ysolda_dir / 'Ysolda_summary_1.txt').write_bytes('Ysolda wants a mammoth tusk \u2013 badly.'.encode('cp1252'))
+    try:
+        ymem = store.load('Ysolda', '013BAB')
+    except ValueError as e:
+        ymem = e
+    check('legacy conversion of a file in another encoding: the readable text is kept',
+          isinstance(ymem, dict) and 'mammoth tusk' in ymem['long_term'].get('earlier', ''), ymem)
 
     # memory_text: our memory when we have one, Mantella's text otherwise
     text = memory.memory_text('stock text', {'characters': [mjoll], 'world_id': 'Player1'}, store)
@@ -498,6 +508,15 @@ with tempfile.TemporaryDirectory() as tmp:
     check('long-known NPC stays under the hard cap', memory.tokens(out) <= 2000 + 20, memory.tokens(out))
     check('long-known NPC gets past the old budget', memory.tokens(out) > 1500, memory.tokens(out))
     check('facts come first', out.index('What you know for certain') < out.index('Day 2'), out[:200])
+    from living_world import settings
+    with mock.patch.object(settings, 'load', return_value=dict(settings.DEFAULTS, memory_hard_cap=2600, memory_facts_tokens=50)):
+        wider = memory.memory_text('stock', ctx, store, 2000, lambda c: 2000)
+        ctx_many = dict(ctx, facts_for=lambda c: many)
+        short = memory.memory_text('stock', ctx_many, store, 100, lambda c: 100)
+    check('the most set to 2600: a close NPC may go past 2000', 2000 + 20 < memory.tokens(wider) <= 2600 + 20, memory.tokens(wider))
+    usual = memory.memory_text('stock', ctx_many, store, 100, lambda c: 100)
+    check('the facts set to 50: fewer of them', 0 < short.count('Fact number') < usual.count('Fact number'),
+          (short.count('Fact number'), usual.count('Fact number')))
     stranger = memory.memory_text('stock', ctx, store, 1500, lambda c: 400)
     check('strangers get no bonus', memory.tokens(stranger) <= 400 + memory.FACT_TOKENS + 20, memory.tokens(stranger))
     check('works without the new context', 'Day 29' in memory.memory_text('stock', {'characters': [lydia], 'world_id': 'Player1'}, store))
@@ -589,7 +608,7 @@ with tempfile.TemporaryDirectory() as tmp:
 # a talk that cannot be written into an NPC's memory file (locked by sync or antivirus) is not lost: they are named in ctx
 # failed like a failed summary request, nothing half-written stays, and the talk saved again later is there once
 from living_world import lw_state, npc_block, timeline
-real_read, real_replace = memory._read_text, lw_state.replace_file
+real_read, real_replace = memory_store._read_text, lw_state.replace_file
 
 
 def refuse(real, part, at):
@@ -600,7 +619,7 @@ def refuse(real, part, at):
     return call
 
 
-for what, module, attribute, real, at in (('opened', memory, '_read_text', real_read, 0), ('written', lw_state, 'replace_file', real_replace, 1)):
+for what, module, attribute, real, at in (('opened', memory_store, '_read_text', real_read, 0), ('written', lw_state, 'replace_file', real_replace, 1)):
     with tempfile.TemporaryDirectory() as tmp:
         store = memory.MemoryStore(str(Path(tmp) / 'conversations'), 'Player1')
         old = [{'day': 1, 'hour': 1, 'text': f'Old memory {i}.', 'witnesses': ['Mjoll']} for i in range(memory.MAX_RECENT)]
@@ -649,7 +668,7 @@ for locked_read in (1, 2):
         def locked_once(self):
             reads.append(1)
             if len(reads) == locked_read:
-                raise memory.sqlite3.OperationalError('database is locked')
+                raise sqlite3.OperationalError('database is locked')
             return real_ids(self)
         archive_class.ids = locked_once
         lw_state.replace_file = refuse(real_replace, store._path('Mjoll', mjoll.ref_id).name, 1)
@@ -668,13 +687,13 @@ with tempfile.TemporaryDirectory() as tmp:
     store = memory.MemoryStore(str(Path(tmp) / 'conversations'), 'Player1')
     failed = []
     summaries = FakeSummaries({'Mjoll': Params(long_talk, [mjoll])}, json.dumps({'memory': 'We talked.'}))
-    real_prompts = memory.arcs.prompt_list
-    memory.arcs.prompt_list = lambda *a: 1 / 0
+    real_prompts = arcs.prompt_list
+    arcs.prompt_list = lambda *a: 1 / 0
     try:
         memory.summarize({'messages': [], 'npcs_to_summarize': [mjoll], 'npcs_in_conversation': People(), 'world_id': 'Player1', 'is_reload': False,
                           'end_timestamp': 5.5, 'is_radiant': False, 'summaries': summaries, 'failed': failed}, store)
     finally:
-        memory.arcs.prompt_list = real_prompts
+        arcs.prompt_list = real_prompts
     check('any other error before the talk is written: kept for later too', failed == ['Mjoll'], failed)
 
 # what an NPC knows follows the loaded save: the player's name, and the days their diary already had
@@ -736,7 +755,8 @@ try:
 
         def write(mem, line, day):
             diary = Diary()
-            memory.write_diary(store, 'Lydia', '0A2C94', mem, diary, day, stamp=line.stamp(), branch=line)
+            due = memory.diary_due(store, 'Lydia', '0A2C94', mem, day, line.stamp(), line)
+            memory.write_diary(store, 'Lydia', '0A2C94', due, diary, stamp=line.stamp())
             return diary.asked
 
         later = running('B', 'A', 2, 12)
@@ -755,9 +775,74 @@ try:
         check('...and each entry belongs to its save', sorted(rows) == [(12, 'C'), (13, 'B')], rows)
         old_file = dict(memory.empty(), diary_day=12, recent=[{'day': 12, 'hour': 9, 'text': 'We ate.', 'witnesses': ['Lydia']}])
         check('a file from before the diary knew its save: its day counts as written',
-              memory.write_diary(store, 'Faendal', '013480', old_file, Diary(), 14, branch=older) == '')
+              memory.diary_due(store, 'Faendal', '013480', old_file, 14, branch=older) is None)
 finally:
     lw_state.DATA_DIR = real_data_dir
+
+# a caller that sends each NPC a prompt of their own (Mantella Remake) gets their part by itself, with the whole budget
+with tempfile.TemporaryDirectory() as tmp:
+    store = memory.MemoryStore(str(Path(tmp) / 'conversations'), 'Player1')
+    for c in (mjoll, jenassa):
+        store.save(c.name, c.ref_id, dict(memory.empty(), recent=[
+            {'day': i, 'hour': 1, 'text': f'{c.name} memory {i}. ' + 'word ' * 60, 'witnesses': [c.name]} for i in range(20)]))
+    people = {'characters': [mjoll, jenassa, alvor], 'world_id': 'Player1', 'recall': False}
+    together = memory.memory_text('stock', dict(people), store, 900)
+    pieces = {}
+    memory.memory_text('stock', dict(people, pieces=pieces), store, 900)
+    alone = memory.memory_text('stock', dict(people, characters=[mjoll]), store, 900)
+    check('pieces: one for each NPC with memories', set(pieces) == {('Mjoll', mjoll.ref_id), ('jenassa', jenassa.ref_id)}, list(pieces))
+    check('pieces: only their own, without the wrapper', all(name in text and 'This is the beginning' not in text and other not in text
+          for (name, _), text, other in zip(pieces, pieces.values(), ('jenassa memory', 'Mjoll memory'))))
+    check('pieces: as much as in a talk alone', alone.endswith(pieces['Mjoll', mjoll.ref_id]) and len(pieces['Mjoll', mjoll.ref_id]) > len(together) / 2)
+    check('without pieces nothing changed', memory.memory_text('stock', dict(people), store, 900) == together and 'This is the beginning' in together)
+
+# a talk is still being written down (its model calls take long): a new talk with the same NPC starts at once, and what both
+# left is in the file in the end, in order
+import threading, time
+
+
+class HeldSummaries(FakeSummaries):
+    """The talk's own summary comes at once; the diary and the shortening of older memories wait for go."""
+    def __init__(self, threads, reply):
+        super().__init__(threads, reply)
+        self.asked, self.go = threading.Event(), threading.Event()
+    def summarize_conversation(self, text, prompt):
+        if 'line 1' in text:
+            return self.reply
+        self.asked.set()
+        self.go.wait(20)
+        return 'Shorter.'
+
+
+for what, diary in (('the diary', True), ('older memories made shorter', False)):
+    with tempfile.TemporaryDirectory() as tmp:
+        store = memory.MemoryStore(str(Path(tmp) / 'conversations'), 'Player1')
+        old = [{'day': 1, 'hour': 1, 'text': f'Old memory {i}. ' + 'x' * 300, 'witnesses': ['Mjoll']} for i in range(memory.MAX_RECENT)]
+        store.save('Mjoll', mjoll.ref_id, dict(memory.empty(), recent=old[:3] if diary else old))
+        held = HeldSummaries({'Mjoll': Params(long_talk, [mjoll])}, json.dumps({'memory': 'We shared a sweetroll.'}))
+        saving = threading.Thread(target=memory.summarize, args=({
+            'messages': [], 'npcs_to_summarize': [mjoll], 'npcs_in_conversation': People(), 'world_id': 'Player1', 'is_reload': False,
+            'end_timestamp': 5.5, 'is_radiant': False, 'summaries': held, 'diary_for': lambda npc: diary}, store))
+        saving.start()
+        check(f'({what}) the last talk is being written down', held.asked.wait(10))
+        done = threading.Event()
+
+        def new_talk():  # what a talk start reads and writes for them
+            memory.memory_text('', {'characters': [mjoll], 'world_id': 'Player1'}, store)
+            memory.add_memory(store, 'Mjoll', mjoll.ref_id, 'A dragon burned Helgen.', source='rumour', day=6, hour=1)
+            done.set()
+        starting = threading.Thread(target=new_talk)
+        starting.start()
+        check(f'({what}) a new talk with them does not wait for it', done.wait(5))
+        held.go.set()
+        saving.join(20)
+        starting.join(20)
+        after = store.load('Mjoll', mjoll.ref_id)
+        check(f'({what}) both memories are there, in order', [e['text'] for e in after['recent']][-2:] == ['We shared a sweetroll.', 'A dragon burned Helgen.'], after['recent'][-2:])
+        if diary:
+            check('...and the diary entry', [r['text'] for r in store.archive_for('Mjoll', mjoll.ref_id).rows() if r.get('type') == 'diary'] == ['Shorter.'])
+        else:
+            check('...and the shorter text', after['long_term']['earlier'] == 'Shorter.', after['long_term'])
 
 print('RESULT: ' + ('ALL PASS' if not FAILS else f'{len(FAILS)} FAILED: {FAILS}'))
 sys.exit(1 if FAILS else 0)

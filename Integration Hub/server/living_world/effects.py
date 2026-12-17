@@ -28,12 +28,12 @@ import logging
 import os
 import re
 
-from . import deals, lw_state, memory, worldlog
+from . import deals, game_names, lw_state, memory, worldlog
 from .deals import parse_deal
 
 logger = logging.getLogger('Mantella')
 
-COVER_FILE = 'cover.json'  # in the game channel: {string: {id, location, town, hold}, int: {hold_form}, float: {from, until}}
+COVER_FILE = game_names.COVER  # in the game channel: {string: {id, location, town, hold}, int: {hold_form}, float: {from, until}}
 DEFAULT_MINUTES = 60
 MAX_MINUTES = 180
 MINUTE = 1 / 1440  # of a game day
@@ -162,7 +162,7 @@ def _write_cover(event_id: str, state: dict) -> None:
     lw_state.write_json(COVER_FILE, {'string': {'id': event_id, 'location': state['location'], 'town': state['town'],
                                                 'hold': state['hold']},
                                      'int': {'hold_form': hold_form},
-                                     'float': {'from': state['from'], 'until': state['until']}})
+                                     'float': {'from': state['from'], 'until': state['until']}}, whole=True)
 
 
 def _channel_cover() -> dict:
@@ -182,7 +182,7 @@ def _remove_cover(event_id: str) -> None:
     try:
         os.remove(os.path.join(lw_state.DATA_DIR, COVER_FILE))
     except OSError:
-        pass
+        pass  # gone already, or locked: the cover still ends by its own "until"
 
 
 def _same_place(cover: dict, place: dict) -> bool:
@@ -486,7 +486,8 @@ def cover_at(store, place, day) -> str:
             return ''
         channel = _channel_cover()
         return next((event_id for event_id, state in covers if _covers(event_id, state, place, day, channel)), '')
-    except Exception:
+    except Exception as e:
+        lw_state.log_failed("whether a custom event hides what happens could not be read", e)
         return ''
 
 

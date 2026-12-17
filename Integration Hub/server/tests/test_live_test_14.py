@@ -10,8 +10,8 @@ from types import SimpleNamespace
 SERVER = Path(sys.argv[1]).resolve()
 REPO = SERVER.parent
 sys.path.insert(0, str(SERVER))
-from living_world import archive, lw_state, memory, menu_dialogue as MD, mod_facts_gen as G, mod_facts_scan, npc_block, settings
-memory.SUMMARY_RETRY_SECONDS = 0
+from living_world import archive, lw_state, memory, memory_reply, menu_dialogue as MD, mod_facts_gen as G, mod_facts_scan, npc_block, settings
+memory_reply.SUMMARY_RETRY_SECONDS = 0
 
 LIVE14 = os.path.join(os.environ.get('MLW_EVIDENCE', ''), r'lw-live-test-14-2026-11-16')
 CREATED = os.path.join(LIVE14, 'session-created')
@@ -198,9 +198,8 @@ def part_short():
     memory.apply_talk_flags({'recent': [entry]}, entry, found, 1)
     check('a flagged gift is in the memory text and carries the 0.8 floor even in a stub',
           '600 gold' in entry['text'] and entry['importance'] >= archive.FLAG_FLOORS['gift'] == 0.8 and entry['gift_gold'] == 600, entry)
-    src = (SERVER / 'living_world' / 'memory.py').read_text(encoding='utf-8')
-    check('the short-talk branch asks short_but_important first', 'not \\\n                short_but_important(' in src
-          or 'short_but_important(_thread_texts(params.messages)' in src)
+    src = (SERVER / 'living_world' / 'memory_talk.py').read_text(encoding='utf-8')
+    check('the short-talk branch asks short_but_important first', 'not _short_but_important(talk, group)' in src)
 
 
 # --- 8. the hooded stranger, the same words everywhere --------------------------------------------------------------------

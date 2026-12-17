@@ -48,12 +48,12 @@ logger = logging.getLogger('Mantella')
 FORMAT_VERSION = 6  # 2: rules carried verbatim, quoted lines checked, more sample lines; 3: lines on how they treat
 #                      the player are rules, nickname lines kept word for word, author notes on sample lines kept;
 #                      4: instruction lines found that are not word for word a known heading (Serana, Adrianne,
-#                      Valerica), tolerant quote matching ("milk drinkers"), the lost-reason check (live test 8: still
+#                      Valerica), tolerant quote matching ("milk drinkers"), the lost-reason check (seen: still
 #                      at 3, so nothing was redone and these never ran on the stored entries); 5: family and spouse
-#                      stated in the bio are never left out ("the mother of Serana": live test 9, Valerica), the
+#                      stated in the bio are never left out ("the mother of Serana": Valerica), the
 #                      sentence a rule refers back to goes with it ("what she feels": Serana), fewer false refusals of
 #                      quoted words and place names (Aela, Sylgja); 6: a carried sentence that starts by pointing
-#                      back ("To such a person") takes the sentence it points at with it (live test 10: Adrianne), a
+#                      back ("To such a person") takes the sentence it points at with it (seen: Adrianne), a
 #                      line on how they react in a situation is kept whole (Elisif's surprise at the Embassy). Between
 #                      bumps, CHECKER below re-checks stored entries when the check code changes.
 PATH = os.path.join(user_folder(), 'data', 'Skyrim', 'living_world_bios.json')
@@ -182,7 +182,7 @@ _YOU = re.compile(r"\b(?:you|your)\b", re.I)  # second person counts outside a d
 _SPEAKER = re.compile(r"^\s*[A-Z][\w'’ .-]{0,40}:\s")
 _ATTITUDE = re.compile(r"\b(?:owes?|owed|trusts?|distrusts?|treats?|judges?|respects?|obeys?|worships?|wary|loyal|"
                        r"refuses?|expects?|demands?|resents?|forgives?|admits?|admitting|acts? on)\b", re.I)
-# sentences that bound what they know or how they behave toward the player (live test 7: Serana's "this is her
+# sentences that bound what they know or how they behave toward the player (seen: Serana's "this is her
 # interpretation ... not confirmed knowledge", "Her initial knowledge does not include", "supersede this initial
 # uncertainty", "does not constantly bring up his aura"; Adrianne's "will not pretend someone is legendary", "Until she
 # has reason to believe the player is the Dragonborn ..., they are just another customer")
@@ -198,7 +198,7 @@ _BACKREF = re.compile(r"\bbeyond (?:that|this)\b|\bthis (?:\w+ )?(?:uncertainty|
                       r"\bwhat (?:she|he|they) (?:feels?|felt|senses?|sensed)\b",  # Serana: "her interpretation of what she feels"
                       re.I)
 # a sentence that starts by pointing back ("To such a person she drops her shop manner"): carried as a rule, the sentence
-# before it goes too, word for word, or "such a person" points at nothing (live test 10: Adrianne lost "stirs her like
+# before it goes too, word for word, or "such a person" points at nothing (seen: Adrianne lost "stirs her like
 # nothing else")
 _LEAD_BACKREF = re.compile(r"^\W*(?:to such (?:a|an) \w+|such (?:a|an)\b|that kind of\b|in that case\b|then\b)", re.I)
 _QUOTED = re.compile(r'"([^"\n]+)"|“([^”\n]+)”')
@@ -347,7 +347,7 @@ def terms_missing(original: str, result: str) -> list[str]:
 
 def explained_terms(original: str, result: str) -> list[str]:
     """Quoted terms the result attaches to someone outside its sample lines while the bio only uses them inside a spoken
-    line (live test 6: "calls those who sit out the war 'snowberries'", where the bio's line says the snowberries are
+    line (seen: "calls those who sit out the war 'snowberries'", where the bio's line says the snowberries are
     the ones out earning glory). Fine when that spoken line is kept word for word among the sample lines."""
     defined = {_flat(t) for line in term_lines(original) for t in _terms(line)}
     samples = _flat(' '.join(l for l in (result or '').splitlines() if re.match(r"\s*Sample lines\s*:", l, re.I)))
@@ -355,7 +355,7 @@ def explained_terms(original: str, result: str) -> list[str]:
     spoken += [_flat(l.split(':', 1)[1]) for l in (original or '').splitlines() if re.match(r"\s*[A-Z][\w' ]{0,40}:\s*\S", l)]
     # a term counts when the sheet itself puts it in quotes (Faralda's 'advisor', Aela's "into the pack") or the result
     # names someone or something with it ("calls Kodlak \"the old man\""); a plain word from a spoken line that the
-    # result only lists ("speaks of \"the hunt\", \"glory\"": live test 9) says who it is for no more than the line does
+    # result only lists ("speaks of \"the hunt\", \"glory\"") says who it is for no more than the line does
     marked = [_flat(t).strip(' .,!?') for t in _terms(original)]
     out = []
     for line in _body(result).splitlines():
@@ -365,7 +365,7 @@ def explained_terms(original: str, result: str) -> list[str]:
         for m in _TERM.finditer(line):
             term = next(g for g in m.groups() if g is not None).strip()
             clause, last = line[last:m.start()], m.end()
-            # a list of terms after one naming word ("Calls the unproven "milk drinker", "snowberries"": live test 11,
+            # a list of terms after one naming word ("Calls the unproven "milk drinker", "snowberries"",
             # Aela): the word names each of them
             naming = bool(_NAMING.search(re.split(r"[.!?;]\s", clause)[-1][-NAMING_REACH:])) or (
                 naming and not re.sub(r"\b(?:and|or)\b|[\s,/'\"“”]", '', clause))
@@ -500,7 +500,7 @@ def _reasons(rest: str, name: str = '') -> list[tuple[str, list[str], list[str]]
 
 def lost_reasons(original: str, result: str, name: str = '') -> list[str]:
     """Sentences of the bio whose fact the result keeps without the reason the bio gives for it in the same sentence
-    (live test 7: kept "alert to coercion", dropped "because of a slaver past"). The reason counts as kept when the
+    (seen: kept "alert to coercion", dropped "because of a slaver past"). The reason counts as kept when the
     result's sentence with the fact says why (because, since, after, ...) or its line carries most of the reason's words."""
     lines = [l for l in _body(result).splitlines() if l.strip() and not re.match(r"\s*Sample lines\s*:", l, re.I)]
     sentences = []
@@ -521,7 +521,7 @@ def lost_reasons(original: str, result: str, name: str = '') -> list[str]:
     return out
 
 
-# family and spouse ties the bio states are never left out (live test 9: Valerica lost "the mother of Serana, and the
+# family and spouse ties the bio states are never left out (seen: Valerica lost "the mother of Serana, and the
 # estranged wife of Lord Harkon (his widow, if he has since been killed)"; Background states a tie only when the game's
 # ties data lists it, never an estranged or dead spouse or a mod-added character's family)
 _RELATION = re.compile(r"\b(mother|father|daughter|son|sister|brother|wife|husband|widow|widower|lover|betrothed|married)"
@@ -623,7 +623,7 @@ def relations_missing(original: str, result: str) -> list[str]:
 
 # a line on how they react in a situation ("If approached at the Thalmor Embassy: "I admit, I'm surprised to see you
 # here ..."") keeps the situation and the reaction together: the situation's names (or most of its words) and a reaction
-# word of the line in one sentence of the result (live tests 8 to 10: Elisif's surprise at the Embassy dropped every run)
+# word of the line in one sentence of the result (seen: Elisif's surprise at the Embassy dropped every run)
 _SITUATION = re.compile(r"^\W*(?:if (?:asked|approached|greeted|met|visited|spoken to|the player|you|\{player_name\})\b|"
                         r"when (?:at|in|approached|asked|greeted|meeting|seeing|the player|you)\b|at the (?-i:[A-Z])|"
                         r"upon (?:seeing|meeting|being)\b|on (?:seeing|meeting)\b)", re.I)
@@ -687,7 +687,7 @@ def situations_missing(original: str, result: str) -> list[str]:
 
 
 def placeholders_added(original: str, result: str) -> list[str]:
-    """{placeholders} the result has and the original does not (live test 11: Lydia and Lily got {player_name} where the
+    """{placeholders} the result has and the original does not (seen: Lydia and Lily got {player_name} where the
     bio said "the player", once with broken grammar)."""
     have = set(_BRACES.findall(original or ''))
     return [p for p in dict.fromkeys(_BRACES.findall(result or '')) if p not in have]
@@ -695,7 +695,7 @@ def placeholders_added(original: str, result: str) -> list[str]:
 
 # a fact the bio gives only as rumour ("rumours tell of a tall red woman living in the old Alchemist's Shack") stays a
 # rumour: a sentence of the result with two or more words found only in such a sentence of the bio carries a hedge too
-# (live test 11: Zeljka's "Looks: tall, red")
+# (seen: Zeljka's "Looks: tall, red")
 _HEDGE = re.compile(r"\b(?:rumou?r(?:s|ed)?|said to|some say|supposedly|allegedly|reportedly|it is said|legend has it)\b", re.I)
 
 
@@ -897,7 +897,7 @@ def missing(original: str, result: str, covered: str = '', name: str = '') -> li
 
 
 # a place word that is only ever the second part of a name whose own word the result keeps ("River" of "Darkwater
-# River" when "Darkwater" is kept, live test 9: Sylgja); never alone, after an ordinary word ("White River") or a title
+# River" when "Darkwater" is kept, seen: Sylgja); never alone, after an ordinary word ("White River") or a title
 PLACE_WORDS = set("""
 river rivers lake creek falls crossing ford bridge pass road mine mines cave caves hill hills mountain mountains peak
 forest woods wood marsh valley bay coast shore isle island
@@ -1084,7 +1084,7 @@ def optimise_detail(bio: str, background_lines, name: str, ask) -> dict:
     for attempt in (1, 2):
         try:
             reply = clean_reply(ask(prompt if attempt == 1 else prompt + RETRY.format(problems='; '.join(why_list)), text))
-        except Exception as e:
+        except Exception as e:  # the AI model's side, whatever it raises: the result says why the original is kept
             return {'text': original, 'status': 'kept', 'why': f"the helper model could not be asked ({e})", 'tries': attempt, 'error': True}
         if not reply:
             return {'text': original, 'status': 'kept', 'why': 'the helper model gave no answer', 'tries': attempt, 'error': True}
@@ -1109,7 +1109,7 @@ STABLE = ('- Race:', '- Sex:')  # Background lines a short bio may leave out: th
 def stable_lines(lines) -> list[str]:
     """The Background lines a short bio may leave out: race and sex only. Family and spouse are never covered: the
     Background states them only when the game's ties data lists them (never an estranged or dead spouse, nor a mod-added
-    character's family; live test 9: Valerica lost "the mother of Serana"), and a spouse line can differ between saves.
+    character's family; seen: Valerica lost "the mother of Serana"), and a spouse line can differ between saves.
     Home, partner, follower, role, groups, religion, values and anything a save or the player changed are never treated
     as covered either: the bio is shared by every save."""
     if isinstance(lines, str):
@@ -1220,7 +1220,7 @@ def load(path=None) -> dict:
         if isinstance(data, dict):
             if isinstance(data.get('bios'), dict):
                 # an entry of an older format is never used (the original is sent until a current one exists) and
-                # is dropped here, so the next write leaves it out of the file (live test 7: format-1 short bios of
+                # is dropped here, so the next write leaves it out of the file (seen: format-1 short bios of
                 # Breval and Nia still marked done). Kept from any format: the mark that an override file already
                 # holds its short bio (written into it), which no format change makes long again.
                 out['bios'] = {k: v for k, v in data['bios'].items() if isinstance(k, str) and isinstance(v, dict)
@@ -1239,10 +1239,7 @@ def _write(path, data) -> None:
     if len(data['bios']) > MAX_ENTRIES:  # oldest first out
         keep = sorted(data['bios'].items(), key=lambda kv: kv[1].get('at', 0))[-MAX_ENTRIES:]
         data['bios'] = dict(keep)
-    tmp = lw_state.temp_path(path)
-    with open(tmp, 'w', encoding='utf-8') as f:
-        json.dump(data, f, ensure_ascii=False, indent=1)
-    lw_state.replace_file(tmp, path)
+    lw_state.save_json(path, data)
     _cache.update(path=None, stamp=None, data=None)
 
 
@@ -1513,11 +1510,7 @@ def optimise_overrides(overrides_dir, ask_for, background_for=None, progress=Non
               'opted_out': 0, 'failed': []}
     for i, row in enumerate(rows):
         name, original = row['name'], row['bio'].strip()
-        if progress is not None:
-            try:
-                progress(i, len(rows), name)
-            except Exception:
-                pass  # only the page's progress bar; the bios are written without it
+        _show_progress(progress, i, len(rows), name)
         if uses_original(name, path):
             result['opted_out'] += 1
             continue
@@ -1541,7 +1534,8 @@ def optimise_overrides(overrides_dir, ask_for, background_for=None, progress=Non
         if background_for is not None:
             try:
                 lines = background_for(row) or []
-            except Exception:
+            except Exception as e:
+                lw_state.log_failed(f"the game background of {name} could not be read; their sheet is made without it", e)
                 lines = []
         detail = optimise_detail(original, lines, name, ask)
         if detail.get('error'):
@@ -1558,12 +1552,17 @@ def optimise_overrides(overrides_dir, ask_for, background_for=None, progress=Non
             result['after'] += len(detail['text'])
         else:
             result['kept'].append((name, detail['why']))
-    if progress is not None:
-        try:
-            progress(len(rows), len(rows), '')
-        except Exception:
-            pass  # only the page's progress bar; the bios are written without it
+    _show_progress(progress, len(rows), len(rows), '')
     return result
+
+
+def _show_progress(progress, done: int, total: int, name: str) -> None:
+    if progress is None:
+        return
+    try:
+        progress(done, total, name)
+    except Exception as e:  # only the page's progress bar; the bios are written without it
+        lw_state.log_failed("how far the short bios are could not be shown", e)
 
 
 def summary_text(r: dict) -> str:
@@ -1628,11 +1627,8 @@ def write_into_overrides(overrides_dir, path=None, backup_root=None) -> dict:
                 changed = True
                 changed_bios += 1
         if changed:
-            tmp = full + '.tmp'
             # ASCII only, as save_override writes them: Mantella reads override files with the system codepage
-            with open(tmp, 'w', encoding='ascii') as fh:
-                json.dump(data, fh, ensure_ascii=True, indent=2)
-            os.replace(tmp, full)
+            lw_state.save_json(full, data, indent=2, ensure_ascii=True)
             changed_files += 1
     return {'backup': folder, 'files': changed_files, 'bios': changed_bios}
 

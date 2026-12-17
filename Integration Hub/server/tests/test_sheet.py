@@ -1074,6 +1074,7 @@ routes = [
      '- Intimacy: Intimate with the player 6 times in all, the last time (4 days ago)'),
     ('fact_maras_standing', '-1|-1|1|You are engaged to Inga.', '- Partner: You are engaged to Inga.'),
     ('fact_maras_kin_013bab', '38|-1|2|Ysolda, their daughter, married Inga', '- Ysolda, their daughter, married Inga (2 days ago)'),
+    ('fact_maras_outing', '38|41|3|Ysolda is out with Kai right now', '- Ysolda is out with Kai right now (2 days ago)'),
     ('fact_mlwf_together', "-1|-1|2|You have traveled in Inga's party for 12 days.",
      "- Together: You have traveled in Inga's party for 12 days."),
     ('fact_mlwf_orders', '-1|-1|1|Standing orders from Inga: stay out of fights.', '- Standing orders from Inga: stay out of fights.'),

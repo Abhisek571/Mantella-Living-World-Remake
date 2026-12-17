@@ -151,6 +151,19 @@
           }
         },
         {
+          "text": "Talk box",
+          "type": "header"
+        },
+        {
+          "text": "Talk box hotkey",
+          "type": "keymap",
+          "help": "During a Mantella conversation: tap it for a box with everything you can do in this talk (interrupt, whisper, shout, look around, bring your companions, commands, end it). Hold it to interrupt the NPC at once. No key by default. Needs Mantella - Direct AI Connect for most buttons.",
+          "valueOptions": {
+            "sourceType": "GlobalValue",
+            "sourceForm": "Mantella Living World - Integration Hub.esp|81B"
+          }
+        },
+        {
           "text": "Absolute Command",
           "type": "header"
         },
@@ -389,7 +402,7 @@
         {
           "text": "Reminders and repeated remarks",
           "type": "toggle",
-          "help": "NPCs remark on how you are dressed, the hour of your visit, powers you used in town, your nights at the inn, goods you carry, your hunger, cold, wounds or illness, what changed since you last met, and how often you were intimate.",
+          "help": "NPCs remark on how you are dressed, the hour of your visit, powers you used in town, your nights at the inn, goods you carry, your hunger, cold, wounds or illness, what changed since you last met, how often you were intimate, what you brought up before, old moments, and talk overheard nearby.",
           "valueOptions": {
             "sourceType": "GlobalValue",
             "sourceForm": "Mantella Living World - Integration Hub.esp|816"
@@ -415,7 +428,7 @@
         {
           "text": "Grudges",
           "type": "toggle",
-          "help": "Off stops NPCs bringing up the worst thing you did to them, a promise you broke, a recent death or a hit in their family, or that you struck them, stole from them, woke them or slept in their bed.",
+          "help": "Off stops NPCs bringing up the worst thing you did to them, a promise you broke, a recent death or a hit in their family, or that you struck them, stole from them, woke them or slept in their bed, and a bad mood left from your last talk.",
           "valueOptions": {
             "sourceType": "GlobalValue",
             "sourceForm": "Mantella Living World - Integration Hub.esp|81A"
@@ -666,13 +679,22 @@
           "help": "You are asked before an NPC's quest dialogue line is used in a talk."
         },
         {
+          "text": "Rooms, training and carriages",
+          "type": "toggle",
+          "valueOptions": {
+            "sourceType": "GlobalValue",
+            "sourceForm": "Mantella Living World - Quests.esp|817"
+          },
+          "help": "Rent a room, train or take a carriage by asking in a talk. You are always asked Yes or No first."
+        },
+        {
           "text": "Service lines too",
           "type": "toggle",
           "valueOptions": {
             "sourceType": "GlobalValue",
             "sourceForm": "Mantella Living World - Quests.esp|812"
           },
-          "help": "Also trade, rooms, training and goodbye lines, not only quest lines. Off by default."
+          "help": "Also trade and goodbye lines, not only quest lines. Off by default."
         },
         {
           "text": "Journal facts",

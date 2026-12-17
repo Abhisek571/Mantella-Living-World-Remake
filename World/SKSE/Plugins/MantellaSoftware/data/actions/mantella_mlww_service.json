@@ -1,0 +1,41 @@
+{
+    "identifier": "mantella_mlww_service",
+    "name": "Service",
+    "description": "Do your work for the player: a priest's blessing, a smith's tempering, a wizard's recharging.",
+    "note": "Needs Mantella Living World - World and Advanced Actions on in Mantella. Only offered to priests, smiths, court wizards and spell merchants. Tempering and recharging ask you Yes/No with the price first; a blessing is free, as at the shrine.",
+    "key": "Service",
+    "enabled": true,
+    "lw_gate": "service=1",
+    "parameters": {
+        "kind": {
+            "type": "string",
+            "enum": [
+                "bless",
+                "temper",
+                "recharge"
+            ],
+            "description": "bless: at your shrine; temper: what the player wears or holds; recharge: the enchanted weapon in their hand."
+        },
+        "item": {
+            "type": "string",
+            "description": "temper: the item, if named."
+        },
+        "god": {
+            "type": "string",
+            "description": "bless: the god, if named."
+        }
+    },
+    "required": [
+        "kind"
+    ],
+    "prompt": "If you agree to do your work for the player, begin your response with '{key}:'",
+    "allowed_games": [
+        "skyrim"
+    ],
+    "requires_response": true,
+    "is-interrupting": false,
+    "allow_repeat": true,
+    "one-on-one": true,
+    "multi-npc": true,
+    "radiant": false
+}

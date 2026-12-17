@@ -197,7 +197,7 @@ EndEvent
 ; Mantella continue (the action is marked requires_response).
 Function SendSpouses()
 	If !MarasLoaded()
-		Completed(ACTION_SPOUSES)
+		MRB_Common.ActionDone(ACTION_SPOUSES)
 		Return
 	EndIf
 	string married = NameList(MARAS.GetNPCsByStatus("married"), None)
@@ -215,12 +215,8 @@ Function SendSpouses()
 	If line == ""
 		line = "The player is not married or engaged to anyone."
 	EndIf
-	AddMantellaEvent(line)
-	int handle = ModEvent.Create("Mantella_ActionResponseCompleted")
-	If handle
-		ModEvent.PushString(handle, ACTION_SPOUSES)
-		ModEvent.Send(handle)
-	EndIf
+	MRB_Common.AddEvent(line)
+	MRB_Common.ActionDone(ACTION_SPOUSES)
 EndFunction
 
 ; "A", "A and B", "A, B and C". Skips dead or missing actors and akSkip.
@@ -251,9 +247,8 @@ string Function NameList(Actor[] akActors, Actor akSkip)
 	Return result
 EndFunction
 
-; M.A.R.A.S is a light plugin: GetModByName is 255 for it, GetLightModByName 65535 when it is not loaded.
 bool Function MarasLoaded()
-	Return Game.GetModByName(MARAS_ESP) != 255 || Game.GetLightModByName(MARAS_ESP) != 65535
+	Return MRB_Common.PluginLoaded(MARAS_ESP)
 EndFunction
 
 ; Only M.A.R.A.S 2.x ships this script.
@@ -285,9 +280,7 @@ bool Function Tracked(Actor akNpc)
 EndFunction
 
 Event OnNpcAdded(Form akActor)
-	If StorageUtil.GetIntValue(None, "MLW_TimingOn", 0) == 1  ; speed testing (off by default): one stage-time row
-		MiscUtil.WriteToFile("Data/SKSE/Plugins/StorageUtilData/MantellaLivingWorld/timing_game.csv", StorageUtil.GetIntValue(None, "MLW_TimingTalk", 0) + "," + Utility.GetCurrentRealTime() + ",MRB_MARAS,OnNpcAdded_start,\n", true, false)
-	EndIf
+	MRB_Common.TimingRow("MRB_MARAS", "OnNpcAdded_start")
 	If registeredVersion != REGISTER_VERSION
 		Register()  ; saves made before these actions existed only registered this event
 	EndIf
@@ -296,7 +289,10 @@ Event OnNpcAdded(Form akActor)
 		Return
 	ElseIf !MarasLoaded()
 		; The NPC's file is shared by every save: drop the gates and wedding fact another save wrote.
-		string path = DIR + BaseId(npc) + ".json"
+		string path = MRB_Common.NpcFile(npc)
+		If MRB_Common.FileIsOthers(npc, path)
+			Return
+		EndIf
 		If JsonUtil.HasStringValue(path, FACT_WEDDING) || JsonUtil.GetIntValue(path, "maras") != 0 \
 			|| JsonUtil.GetIntValue(path, "maras_tracked") != 0 || JsonUtil.GetIntValue(path, "maras_on") != 0 			|| JsonUtil.HasStringValue(path, "maras_status") || JsonUtil.HasStringValue(path, "marriage_note") || HasAnyFact(path)
 			JsonUtil.UnsetStringValue(path, FACT_WEDDING)
@@ -315,9 +311,12 @@ Event OnNpcAdded(Form akActor)
 		EndIf
 		WriteOStimLoverOnly(npc, path)  ; also drops an MRB_Close left from before M.A.R.A.S was removed
 		Return
-	ElseIf !PlayerInTalk()
+	ElseIf !MRB_Talk.PlayerInTalk()
 		; No lines in a talk between NPCs, but the shared file may hold another save's facts: written anew.
-		string file = DIR + BaseId(npc) + ".json"
+		string file = MRB_Common.NpcFile(npc)
+		If MRB_Common.FileIsOthers(npc, file)
+			Return
+		EndIf
 		string before = GateSnapshot(file)
 		WriteWeddingFact(npc, file)
 		WriteMarasFacts(npc, file, MARAS.GetNpcStatusName(npc), npc.GetActorBase().IsUnique())
@@ -350,17 +349,15 @@ Event OnNpcAdded(Form akActor)
 	line = Join(line, CrisisLine(npc, name))
 	line = Join(line, SameSexLine(npc, name))
 	If line != ""
-		AddMantellaEvent(line)
+		MRB_Common.AddEvent(line)
 	EndIf
 	WriteGate(npc)
 	; MARAS's chance reads several game stats and is slow: sent on its own, after the status line.
 	string odds = OddsLine(npc, name)
 	If odds != ""
-		AddMantellaEvent(odds)
+		MRB_Common.AddEvent(odds)
 	EndIf
-	If StorageUtil.GetIntValue(None, "MLW_TimingOn", 0) == 1  ; speed testing (off by default): one stage-time row
-		MiscUtil.WriteToFile("Data/SKSE/Plugins/StorageUtilData/MantellaLivingWorld/timing_game.csv", StorageUtil.GetIntValue(None, "MLW_TimingTalk", 0) + "," + Utility.GetCurrentRealTime() + ",MRB_MARAS,OnNpcAdded_end,\n", true, false)
-	EndIf
+	MRB_Common.TimingRow("MRB_MARAS", "OnNpcAdded_end")
 EndEvent
 
 ; M.A.R.A.S 0.11.1 offers courtship only to the opposite sex by default (MCM: Show start dialogue to genders, global
@@ -369,9 +366,12 @@ EndEvent
 ; Integration Hub adds it only when the player speaks of marrying or proposing, so it is not noise in every talk.
 ; 2.x keeps that setting in its own settings file: not read there (the README says where to change it). Returns "".
 string Function SameSexLine(Actor akNpc, string asName)
-	string path = DIR + BaseId(akNpc) + ".json"
+	string path = MRB_Common.NpcFile(akNpc)
+	If MRB_Common.FileIsOthers(akNpc, path)
+		Return ""
+	EndIf
 	string note = ""
-	If !maras2x && !Tracked(akNpc) && akNpc.GetRelationshipRank(PlayerRef) >= 1 		&& akNpc.GetActorBase().GetSex() == PlayerRef.GetActorBase().GetSex() && !IsMinor(akNpc)
+	If !maras2x && !Tracked(akNpc) && akNpc.GetRelationshipRank(PlayerRef) >= 1 		&& akNpc.GetActorBase().GetSex() == PlayerRef.GetActorBase().GetSex() && !MRB_Common.IsMinor(akNpc)
 		GlobalVariable genders = Game.GetFormFromFile(0x4B, MARAS_ESP) as GlobalVariable  ; TTM_MCM_StartDialGender
 		If genders && genders.GetValueInt() == 0
 			; Only marriage courting: worded so a friend's hug or other affection is not read as forbidden too.
@@ -387,12 +387,6 @@ string Function SameSexLine(Actor akNpc, string asName)
 		JsonUtil.Save(path)
 	EndIf
 	Return ""
-EndFunction
-
-; Mantella also sends NPC_Added for radiant talks between NPCs; those get no lines and count no talk.
-bool Function PlayerInTalk()
-	MantellaConversation talk = Game.GetFormFromFile(0x03D41A, "Mantella.esp") as MantellaConversation
-	Return talk && talk.IsRunning() && talk.IsPlayerInConversation()
 EndFunction
 
 string Function Join(string asA, string asB)
@@ -585,10 +579,10 @@ EndFunction
 ; A generic (non-unique) NPC shares its file with every actor of that base (two Whiterun Guards): such a spouse gets no
 ; marriage actions, or a stranger of the same base would be offered them too. MRB_Close stays on the reference.
 Function WriteGate(Actor akNpc)
-	string path = DIR + BaseId(akNpc) + ".json"
+	string path = MRB_Common.NpcFile(akNpc)
 	int gate = GateValue(akNpc)
 	string status = MARAS.GetNpcStatusName(akNpc)
-	If !MRB_Text.FileIsOthers(akNpc.GetActorBase(), path)  ; a status change can come for an NPC who is in no talk
+	If !MRB_Common.FileIsOthers(akNpc, path)  ; a status change can come for an NPC who is in no talk
 		WriteGateFile(akNpc, path, gate, status)
 	EndIf
 	int close = (gate >= 2 || status == "Dating" || status == "Lover" || OStimLover(akNpc)) as int
@@ -699,7 +693,7 @@ EndFunction
 ; like a M.A.R.A.S lover, and is told they are the player's lover.
 bool Function OStimLover(Actor akNpc)
 	Faction lovers = Game.GetFormFromFile(0x03B3CF, "OStim Lovers.esp") as Faction  ; LoverDialogueFaction
-	Return lovers && akNpc.IsInFaction(lovers) && !IsMinor(akNpc)
+	Return lovers && akNpc.IsInFaction(lovers) && !MRB_Common.IsMinor(akNpc)
 EndFunction
 
 string Function OStimLoverFact(Actor akNpc)
@@ -998,10 +992,10 @@ Function TellLeftBehind(Actor akNpc, string asStatus)
 	int i = 0
 	While i < partners.Length
 		If partners[i] && partners[i] != PlayerRef.GetActorBase() && partners[i].IsUnique()
-			string path = DIR + Hex6(partners[i].GetFormID(), "0123456789ABCDEF") + ".json"
+			string path = DIR + MRB_Common.Hex(partners[i].GetFormID(), 6) + ".json"
 			string fact = dates + akNpc.GetDisplayName() + " left " + partners[i].GetName() + " " + what + "."
 			StorageUtil.SetStringValue(partners[i], KEY_LEFT_FACT, fact)
-			If !MRB_Text.FileIsOthers(partners[i], path)
+			If !MRB_Common.BaseFileIsOthers(partners[i], path)
 				JsonUtil.SetStringValue(path, FACT_PREFIX + FACT_LEFT_BEHIND, fact)
 				JsonUtil.Save(path)
 			EndIf
@@ -1140,24 +1134,9 @@ string Function AnniversaryLine(int aiDay, int aiToday, string asWhat, string as
 	If aiDay < 0 || days <= 0 || days % DAYS_PER_YEAR != 0
 		Return ""
 	EndIf
-	Return "Today is the " + Ordinal(days / DAYS_PER_YEAR) + " " + asWhat + " of " + asName + " and the player."
+	Return "Today is the " + MRB_Common.Ordinal(days / DAYS_PER_YEAR) + " " + asWhat + " of " + asName + " and the player."
 EndFunction
 
-; 1st, 2nd, 3rd, 4th ... 11th, 12th, 13th, 21st.
-string Function Ordinal(int aiNumber)
-	int lastTwo = aiNumber % 100
-	int last = aiNumber % 10
-	If lastTwo >= 11 && lastTwo <= 13
-		Return aiNumber + "th"
-	ElseIf last == 1
-		Return aiNumber + "st"
-	ElseIf last == 2
-		Return aiNumber + "nd"
-	ElseIf last == 3
-		Return aiNumber + "rd"
-	EndIf
-	Return aiNumber + "th"
-EndFunction
 ; The wedding date of a spouse whose wedding this script saw. The Hub adds "(N days ago)" after the text, so the last
 ; sentence is the one about the wedding day. No countdown: the file is shared by every save and may be read days later.
 Function WriteWeddingFact(Actor akNpc, string asPath)
@@ -1208,7 +1187,7 @@ EndEvent
 ; absolute command from the Integration Hub was in force on the NPC at that moment.
 Function LogMarriage(Actor akNpc, string asStatus)
 	float now = Utility.GetCurrentGameTime()
-	string raw = "{\"base\":\"" + BaseId(akNpc) + "\",\"name\":" + MRB_Text.Quote(akNpc.GetDisplayName()) \
+	string raw = "{\"base\":\"" + MRB_Common.BaseId(akNpc) + "\",\"name\":" + MRB_Text.Quote(akNpc.GetDisplayName()) \
 		+ ",\"status\":" + MRB_Text.Quote(asStatus) + ",\"day\":" + now + ",\"commanded\":" + (Commanded(akNpc) as int) \
 		+ ",\"player\":" + MRB_Text.Quote(PlayerRef.GetDisplayName()) + "}"
 	int tries = 0
@@ -1240,17 +1219,13 @@ EndFunction
 ; ---- Requests from the Integration Hub's server (requests.json -> request_results.json) ----
 
 Event OnTalkStarted()
-	If StorageUtil.GetIntValue(None, "MLW_TimingOn", 0) == 1  ; speed testing (off by default): one stage-time row
-		MiscUtil.WriteToFile("Data/SKSE/Plugins/StorageUtilData/MantellaLivingWorld/timing_game.csv", StorageUtil.GetIntValue(None, "MLW_TimingTalk", 0) + "," + Utility.GetCurrentRealTime() + ",MRB_MARAS,OnTalkStarted_start,\n", true, false)
-	EndIf
+	MRB_Common.TimingRow("MRB_MARAS", "OnTalkStarted_start")
 	HandleRequests()
 	; once per talk, not per join: the Hub may have rated someone since the last talk (Load alone keeps the old copy);
 	; the ratings are read by score events (OnScoreEvent)
 	JsonUtil.Unload(PROFILES, false, false)
 	JsonUtil.Load(PROFILES)
-	If StorageUtil.GetIntValue(None, "MLW_TimingOn", 0) == 1  ; speed testing (off by default): one stage-time row
-		MiscUtil.WriteToFile("Data/SKSE/Plugins/StorageUtilData/MantellaLivingWorld/timing_game.csv", StorageUtil.GetIntValue(None, "MLW_TimingTalk", 0) + "," + Utility.GetCurrentRealTime() + ",MRB_MARAS,OnTalkStarted_end,\n", true, false)
-	EndIf
+	MRB_Common.TimingRow("MRB_MARAS", "OnTalkStarted_end")
 EndEvent
 
 Event OnTalkEnded()
@@ -1404,8 +1379,8 @@ string Function EndMarriage(string asBase, string asName, string asWhy)
 		Return "not_possible"
 	EndIf
 	WriteGate(npc)
-	If PlayerInTalk()
-		AddMantellaEvent("The player ended their marriage to " + name + ".")
+	If MRB_Talk.PlayerInTalk()
+		MRB_Common.AddEvent("The player ended their marriage to " + name + ".")
 	EndIf
 	Return "done"
 EndFunction
@@ -1420,7 +1395,7 @@ Actor Function SpouseByBase(string asBase)
 	Actor[] spouses = MARAS.GetNPCsByStatus("married")
 	int i = 0
 	While spouses && i < spouses.Length
-		If spouses[i] && BaseId(spouses[i]) == id
+		If spouses[i] && MRB_Common.BaseId(spouses[i]) == id
 			Return spouses[i]
 		EndIf
 		i += 1
@@ -1452,37 +1427,37 @@ EndFunction
 
 Event OnAccept(Form akSpeaker)
 	Accept(Target(akSpeaker as Actor, "accept"))
-	Completed(ACTION_ACCEPT)
+	MRB_Common.ActionDone(ACTION_ACCEPT)
 EndEvent
 
 Event OnAcceptAdvanced(Form akSpeaker, Form akConversation, int aiArguments)
 	Accept(Target(akSpeaker as Actor, "accept"))
-	Completed(ACTION_ACCEPT)
+	MRB_Common.ActionDone(ACTION_ACCEPT)
 EndEvent
 
 Event OnBreak(Form akSpeaker)
 	Break(Target(akSpeaker as Actor, "break"))
-	Completed(ACTION_BREAK)
+	MRB_Common.ActionDone(ACTION_BREAK)
 EndEvent
 
 Event OnBreakAdvanced(Form akSpeaker, Form akConversation, int aiArguments)
 	Break(Target(akSpeaker as Actor, "break"))
-	Completed(ACTION_BREAK)
+	MRB_Common.ActionDone(ACTION_BREAK)
 EndEvent
 
 Event OnDivorce(Form akSpeaker)
 	Divorce(Target(akSpeaker as Actor, "divorce"))
-	Completed(ACTION_DIVORCE)
+	MRB_Common.ActionDone(ACTION_DIVORCE)
 EndEvent
 
 Event OnDivorceAdvanced(Form akSpeaker, Form akConversation, int aiArguments)
 	Divorce(Target(akSpeaker as Actor, "divorce"))
-	Completed(ACTION_DIVORCE)
+	MRB_Common.ActionDone(ACTION_DIVORCE)
 EndEvent
 
 Event OnCrisis(Form akSpeaker, Form akConversation, int aiArguments)
 	ResolveCrisis(Target(akSpeaker as Actor, "crisis"), SKSE_HTTP.getString(aiArguments, "decision", "undecided"))
-	Completed(ACTION_CRISIS)
+	MRB_Common.ActionDone(ACTION_CRISIS)
 EndEvent
 
 ; requires_response is false for this action: never send Completed here, a stray one cancels the next action's wait.
@@ -1512,10 +1487,10 @@ Function ChangeAffection(Actor akNpc, string asChange, string asAmount)
 	scoring = false
 	string name = akNpc.GetDisplayName()
 	If applied == LIMIT_REACHED
-		AddMantellaEvent(name + "'s affection for the player will not change any further today.")
+		MRB_Common.AddEvent(name + "'s affection for the player will not change any further today.")
 		Return
 	ElseIf applied == 0
-		AddMantellaEvent(name + "'s affection for the player did not change.")
+		MRB_Common.AddEvent(name + "'s affection for the player did not change.")
 		Return
 	EndIf
 	string size = "a little"
@@ -1523,9 +1498,9 @@ Function ChangeAffection(Actor akNpc, string asChange, string asAmount)
 		size = "a lot"
 	EndIf
 	If applied > 0
-		AddMantellaEvent(name + "'s affection for the player rose " + size + ".")
+		MRB_Common.AddEvent(name + "'s affection for the player rose " + size + ".")
 	Else
-		AddMantellaEvent(name + "'s affection for the player fell " + size + ".")
+		MRB_Common.AddEvent(name + "'s affection for the player fell " + size + ".")
 	EndIf
 EndFunction
 
@@ -1604,7 +1579,7 @@ Function ScoreFrom(Actor npc, string asKind, float afWeight)
 	If asKind == "physical" && (maras2x || SKSE.GetPluginVersion("LoversLedger") >= 0)
 		Return  ; M.A.R.A.S adds intimacy affection itself when a scene ends: 2.x always, 0.11.1 from Lover's Ledger threads
 	EndIf
-	int rating = JsonUtil.GetIntValue(PROFILES, ProfileId(npc) + "_" + asKind, 2)
+	int rating = JsonUtil.GetIntValue(PROFILES, MRB_Common.BaseId(npc) + "_" + asKind, 2)
 	If rating < 1 || rating > 3
 		rating = 2
 	EndIf
@@ -1638,12 +1613,12 @@ EndFunction
 ; NPC, the daily limit, the floor at 25). With the Touch module installed this is left to it: it sends the same moods
 ; as care score events itself, and the hourly limit would drop one of the two anyway.
 Event OnTouchSceneEnded(string asEventName, string asSummary, float afNum, Form akSender)
-	If Game.GetModByName(TOUCH_ESP) != 255 || Game.GetLightModByName(TOUCH_ESP) != 65535
+	If MRB_Common.PluginLoaded(TOUCH_ESP)
 		Return
 	EndIf
 	Actor npc = TouchPartner(akSender)
-	float weight = TouchMoodWeight(SummaryField(asSummary, "mood"))
-	If !npc || weight == 0.0 || IsMinor(npc) || (weight < 0.0 && !MRB_Text.LossesOn())  ; angry ends lower it only with MRB_Losses on
+	float weight = TouchMoodWeight(MRB_Common.SummaryField(asSummary, "mood"))
+	If !npc || weight == 0.0 || MRB_Common.IsMinor(npc) || (weight < 0.0 && !MRB_Text.LossesOn())  ; angry ends lower it only with MRB_Losses on
 		Return
 	EndIf
 	ScoreFrom(npc, "care", weight)
@@ -1689,18 +1664,6 @@ float Function TouchMoodWeight(string asMood)
 	Return 0.0
 EndFunction
 
-; The value after "<key>=" in a "k=v;k=v" summary; "" when it is not there.
-string Function SummaryField(string asSummary, string asKey)
-	string text = ";" + asSummary + ";"
-	string token = ";" + asKey + "="
-	int at = StringUtil.Find(text, token)
-	If at < 0
-		Return ""
-	EndIf
-	int start = at + StringUtil.GetLength(token)
-	Return StringUtil.Substring(text, start, StringUtil.Find(text, ";", start) - start)
-EndFunction
-
 ; The last ten score events (MRB_ScoreLog), for troubleshooting, like MRB_Sent for event lines.
 Function ScoreLog(string asText)
 	StorageUtil.StringListAdd(None, "MRB_ScoreLog", asText)
@@ -1716,7 +1679,7 @@ EndFunction
 Actor Function Target(Actor akSpeaker, string asKind)
 	If !MarasLoaded() || (akSpeaker && Fits(akSpeaker, asKind))
 		Return akSpeaker
-	ElseIf akSpeaker && (IsMinor(akSpeaker) || Tracked(akSpeaker))
+	ElseIf akSpeaker && (MRB_Common.IsMinor(akSpeaker) || Tracked(akSpeaker))
 		Return akSpeaker
 	EndIf
 	MantellaConversation talk = Game.GetFormFromFile(0x03D41A, "Mantella.esp") as MantellaConversation
@@ -1742,15 +1705,6 @@ Actor Function Target(Actor akSpeaker, string asKind)
 	Return akSpeaker
 EndFunction
 
-; A child, as the Integration Hub tells them apart: the child flag or a child race.
-bool Function IsMinor(Actor akActor)
-	If akActor.IsChild()
-		Return true
-	EndIf
-	Race actorRace = akActor.GetRace()
-	Return actorRace && StringUtil.Find(MiscUtil.GetRaceEditorID(actorRace), "Child") >= 0
-EndFunction
-
 bool Function Fits(Actor akNpc, string asKind)
 	If asKind == "accept"
 		Return CanAccept(akNpc)
@@ -1764,7 +1718,7 @@ EndFunction
 
 ; The model named the action but gave no decision: nothing to do, but Mantella still waits for the answer.
 Event OnCrisisNoDecision(Form akSpeaker)
-	Completed(ACTION_CRISIS)
+	MRB_Common.ActionDone(ACTION_CRISIS)
 EndEvent
 
 Function ResolveCrisis(Actor npc, string decision)
@@ -1814,7 +1768,7 @@ Function Accept(Actor akNpc)
 		StorageUtil.SetIntValue(akNpc, "MRB_ProposalRoll", (chance >= 1.0 || Utility.RandomFloat() < chance) as int)
 	EndIf
 	If chance != NO_CHANCE && StorageUtil.GetIntValue(akNpc, "MRB_ProposalRoll") == 0
-		AddMantellaEvent(akNpc.GetDisplayName() + " is not ready to say yes to a proposal today.")
+		MRB_Common.AddEvent(akNpc.GetDisplayName() + " is not ready to say yes to a proposal today.")
 		Return
 	ElseIf !Confirm("accept", akNpc, "Engagement (M.A.R.A.S): " + akNpc.GetDisplayName() + " accepted your proposal. Get engaged?")
 		Return
@@ -1868,7 +1822,7 @@ EndFunction
 
 ; The NPC may already have said it aloud; the talk should know it did not happen.
 Function NothingChanged(Actor akNpc)
-	AddMantellaEvent("Nothing has changed between " + akNpc.GetDisplayName() + " and the player.")
+	MRB_Common.AddEvent("Nothing has changed between " + akNpc.GetDisplayName() + " and the player.")
 EndFunction
 
 ; Yes/No box, at most once a game day per NPC and kind, like MARAS's own actions.
@@ -1876,58 +1830,19 @@ bool Function Confirm(string asKind, Actor akNpc, string asText)
 	string asked = "MRB_MARAS_Asked_" + asKind
 	If Utility.GetCurrentGameTime() < StorageUtil.GetFloatValue(akNpc, asked, -1.0) + 1.0
 		; the NPC may already have said it aloud; the talk should know it did not happen yet
-		AddMantellaEvent("Nothing has changed between " + akNpc.GetDisplayName() + " and the player yet; such a decision can wait until tomorrow.")
+		MRB_Common.AddEvent("Nothing has changed between " + akNpc.GetDisplayName() + " and the player yet; such a decision can wait until tomorrow.")
 		Return false
 	EndIf
 	StorageUtil.SetFloatValue(akNpc, asked, Utility.GetCurrentGameTime())
 	bool yes = SkyMessage.Show(asText, "Yes", "No") == "Yes"
 	If !yes
-		AddMantellaEvent("The player said no: nothing has changed between " + akNpc.GetDisplayName() + " and the player.")
+		MRB_Common.AddEvent("The player said no: nothing has changed between " + akNpc.GetDisplayName() + " and the player.")
 	EndIf
 	Return yes
 EndFunction
 
-; The action files set requires_response: Mantella waits (up to 5 s of unpaused time) for this before the NPC
-; speaks, so the reply knows what happened. Sent on every path, also when nothing was done.
-Function Completed(string asAction)
-	int handle = ModEvent.Create("Mantella_ActionResponseCompleted")
-	If handle
-		ModEvent.PushString(handle, asAction)
-		ModEvent.Send(handle)
-	EndIf
-EndFunction
-
 Function Done(Actor akNpc, string asLine)
 	WriteGate(akNpc)
-	AddMantellaEvent(asLine)
+	MRB_Common.AddEvent(asLine)
 EndFunction
 
-; The base record's FormID as its last 6 hex digits, like the Integration Hub's file channel.
-string Function BaseId(Actor akNpc)
-	Return Hex6(akNpc.GetActorBase().GetFormID(), "0123456789ABCDEF")
-EndFunction
-
-; The same id in lowercase, as the Hub writes the profile keys.
-string Function ProfileId(Actor akNpc)
-	Return Hex6(akNpc.GetActorBase().GetFormID(), "0123456789abcdef")
-EndFunction
-
-string Function Hex6(int aiValue, string asDigits)
-	int v = aiValue
-	string out = ""
-	int i = 0
-	While i < 6
-		out = StringUtil.GetNthChar(asDigits, Math.LogicalAnd(v, 15)) + out
-		v = Math.RightShift(v, 4)
-		i += 1
-	EndWhile
-	Return out
-EndFunction
-
-Function AddMantellaEvent(string asText)
-	int handle = ModEvent.Create("MantellaAddEvent")
-	If handle
-		ModEvent.PushString(handle, asText)
-		ModEvent.Send(handle)
-	EndIf
-EndFunction

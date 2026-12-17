@@ -1,14 +1,14 @@
 """Offline tests: a file that is locked or a step that fails is written to Mantella's log with whom it was about, and the
 talk goes on with the fallback value. These steps used to hide the error.
 Run with a Python 3.11: test_errors_logged.py <repo server dir>"""
-import logging, sys, tempfile
+import logging, os, sys, tempfile
 from pathlib import Path
 from unittest import mock
 
 SERVER = Path(sys.argv[1]).resolve()
 sys.path.insert(0, str(SERVER))
 import living_world as LW
-from living_world import bio_evolve, characters, command, contracts, events, lw_state, memory, memory_ui, news, stage_timing, worldlog
+from living_world import bio_evolve, characters, command, console, contracts, events, facts_history, lw_state, memory, memory_ui, news, stage_timing, ui_overrides, worldlog
 
 FAILS = []
 def check(name, cond, detail=''):
@@ -78,6 +78,55 @@ with tempfile.TemporaryDirectory() as tmp, mock.patch.object(lw_state, 'DATA_DIR
 with mock.patch.object(stage_timing, '_patch_voice', side_effect=LOCKED):
     logged('speed test timers', lambda: stage_timing.apply(True), None)
 stage_timing.apply(False)
+
+# steps that run at every reply say it once a session, not once a reply
+contracts._told.clear()
+with mock.patch.object(characters, 'entry_for', side_effect=LOCKED):
+    logged('a flag that cannot be read', lambda: characters.flag(lydia, 'no_gifts'), False, 'no_gifts')
+    characters.flag(lydia, 'no_gifts')
+    check('...the second time nothing more is logged', len(logs.lines) == 1, logs.lines)
+    characters.flag(lydia, 'other_flag')
+    check('...another one is', len(logs.lines) == 2 and 'other_flag' in logs.lines[1], logs.lines)
+with mock.patch.object(lw_state, 'load_battles', side_effect=LOCKED):
+    logged('the fights for the news', lambda: worldlog.from_battles(object(), player='Kai'), 0, 'battles.json')
+with mock.patch.object(lw_state, 'load_conversation', side_effect=LOCKED):
+    logged("the Console without knowing who is a child gives nobody's reference id",
+           lambda: console._refs_text({'names': ['Lydia'], 'refs': ['000A2C94']}), '', 'children')
+
+# half a character pair in a model's reply: the file is saved with "?" for it, as memory files always were
+class Saved:
+    """Only what the per-save files need of a memory store."""
+    def __init__(self, root):
+        self.root = root
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    store = Saved(tmp)
+    path = Path(facts_history.path(store))
+    try:
+        facts_history.save(store, {'version': 1, 'npcs': {'Lydia|1': {'lines': [{'text': 'owes \ud83d gold'}]}}, 'mismatches': []})
+        saved = path.read_text(encoding='utf-8')
+    except UnicodeEncodeError as e:
+        saved = str(e)
+    check('half a character pair does not stop a save', 'owes ? gold' in saved, saved)
+
+# a file a reader holds open for a moment is replaced as soon as it is free, also an NPC's override file
+with tempfile.TemporaryDirectory() as tmp:
+    path = Path(tmp) / 'presets.json'
+    real_replace, refusals = os.replace, [LOCKED, LOCKED]
+
+    def busy_at_first(source, target):
+        if refusals:
+            raise refusals.pop()
+        real_replace(source, target)
+    with mock.patch.object(os, 'replace', busy_at_first):
+        try:
+            ui_overrides._write_presets(str(path), {'Guard': {'bio': 'Gruff.'}})
+            written = path.read_text(encoding='ascii')
+        except PermissionError as e:
+            written = str(e)
+    check('an override file in use for a moment is still written', 'Gruff.' in written, written)
+    check('...and no temp file stays', [p.name for p in Path(tmp).iterdir()] == ['presets.json'], list(Path(tmp).iterdir()))
 
 # the same steps with nothing wrong log nothing
 logs.lines.clear()

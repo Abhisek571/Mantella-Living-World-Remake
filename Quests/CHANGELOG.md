@@ -2,6 +2,15 @@
 
 Every change to Mantella Living World - Quests. The Nexus page lists only the main changes for each version.
 
+## Unreleased
+
+### New
+- Rent a room, train or take a carriage by asking for it in a talk. You are always asked Yes or No first. Switch: "Rooms, training and carriages" in the MCM (on). For a carriage, the driver's own list of towns opens.
+
+### Fixed
+- Two people of one kind in a talk (two guards), or of different mods whose ids end in the same digits, each keep their own dialogue lines.
+- When an NPC picks a line that is not in the list, they can still use the right one in the same reply. Before, it was refused as a second line.
+
 ## 1.0.1 (2026-12-04)
 
 ### Fixed

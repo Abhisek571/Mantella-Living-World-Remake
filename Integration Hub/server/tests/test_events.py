@@ -8,8 +8,8 @@ from types import SimpleNamespace
 SERVER = Path(sys.argv[1])
 sys.path.insert(0, str(SERVER))
 import living_world
-from living_world import embed, events as E, lw_state, memory
-memory.SUMMARY_RETRY_SECONDS = 0
+from living_world import embed, events as E, lw_state, memory, memory_reply
+memory_reply.SUMMARY_RETRY_SECONDS = 0
 embed.use(None)
 
 FAILS = []

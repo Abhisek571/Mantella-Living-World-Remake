@@ -3,8 +3,8 @@
 Arousal asks for an NPC's appetite rating, and OStim Expansion for their favourite positions, with an event line:
 "Lydia's sexual appetite has not been rated yet. Give the rating only as the number in the RateAppetite action: ...".
 As an event in parentheses it reads as something that happened in the scene, which Mantella's own rules say to react
-to, and it comes in the same newest message as the player's words, so the model answers both (live test 10: asked to
-lend 30 gold, the reply spoken was "I'll rate her appetite silently and hand over the gold."; live test 5: "I'm rating
+to, and it comes in the same newest message as the player's words, so the model answers both (seen: asked to
+lend 30 gold, the reply spoken was "I'll rate her appetite silently and hand over the gold."; another was "I'm rating
 her appetite quietly as a succubus, very high."; "never say this" wording in the line and the action did not stop it).
 
 The Hub takes such lines out of the events (dialogue_events hook) and adds one note after the player's words for that

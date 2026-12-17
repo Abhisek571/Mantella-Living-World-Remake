@@ -8,9 +8,9 @@ from pathlib import Path
 SERVER = Path(sys.argv[1])
 sys.path.insert(0, str(SERVER))
 import living_world
-from living_world import bio_optimise as O, memory, npc_block, preview, settings
+from living_world import bio_optimise as O, memory, memory_reply, npc_block, preview, settings
 
-memory.SUMMARY_RETRY_SECONDS = 0
+memory_reply.SUMMARY_RETRY_SECONDS = 0
 
 FAILS = []
 def check(name, cond, detail=''):

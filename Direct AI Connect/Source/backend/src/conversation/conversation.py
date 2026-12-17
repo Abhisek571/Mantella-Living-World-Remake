@@ -37,6 +37,7 @@ import src.utils as utils
 from src.actions.function_manager import FunctionManager, SPEAKER_ARGUMENT
 from src.conversation.earshot import hearing, parse_whisper, told_words, whisper_reminder, marker as earshot_marker
 from src.conversation.annoyances import setting_on
+from src.conversation.talk_control import TalkControl
 
 logger = utils.get_logger()
 
@@ -136,15 +137,32 @@ def named_addressee(text: str, npcs: list):
 
 
 # the player asks the NPC to look: "look at this", "see these", "check out my armor", "what do you think of this"
-LOOK_REQUEST = re.compile(r"\b(?:look|see|watch|check)\b(?:\W+(?:out|over|closely|carefully))?\W+(?:at|this|that|these|those|here|my)\b"
+LOOK_REQUEST = re.compile(r"\b(?:look|see|watch|check)\b(?:\W+(?:out|over|closely|carefully))?\W+(?:at|this|that|these|those|here|my|around|there)\b"
                           r"|\bwhat do you (?:think|make) of (?:this|that|these|those|my)\b", re.IGNORECASE)
 
 
-def image_reason(location: str, image_location: str | None, player_text: str) -> str:
+LOOK_SETTING = 'vision_when'  # "When NPCs See Your Screen"
+LOOK_WHEN_ASKED, LOOK_EVERY_REPLY = 'Only when I ask', 'Every reply'
+
+
+def look_setting(config) -> str:
+    """The "When NPCs See Your Screen" setting; '' (as before this setting) when it cannot be read."""
+    try:
+        return str(config.definitions.get_string_value(LOOK_SETTING))
+    except Exception:
+        return ''
+
+
+def image_reason(location: str, image_location: str | None, player_text: str, picked: bool = False, when: str = '') -> str:
     """Vision on request (the Look action enabled): why the next reply should still get an image, or ''. An image
     goes with the first reply in a place (the talk's start, or after the place changed) and when the player asks
-    the NPC to look."""
-    if location != image_location:
+    the NPC to look: in words, or picked: with the talk box's Look around. when: the "When NPCs See Your Screen"
+    setting, which can take the new places away (LOOK_WHEN_ASKED) or add every reply (LOOK_EVERY_REPLY)."""
+    if picked:
+        return 'asked to look'
+    if when == LOOK_EVERY_REPLY:
+        return 'every reply'
+    if location != image_location and when != LOOK_WHEN_ASKED:
         return 'new place'
     if player_text and LOOK_REQUEST.search(player_text):
         return 'asked to look'
@@ -206,7 +224,14 @@ def _hearing_facts(npc) -> dict | None:
     return facts if isinstance(facts, dict) else None
 
 
-def hear_player(text: str, npcs: list, multiple_npcs: bool, earshot_on: bool) -> dict:
+def whispered_line(text: str, line: dict, npcs: list) -> str:
+    """The player's line as "whisper to <name>: ..." when they picked Whisper for it (talk_control) in a group."""
+    if line['voice'] != 'whisper' or len(npcs) < 2 or line['to'] not in {npc.name for npc in npcs}:
+        return text
+    return f"whisper to {line['to']}: {text}"
+
+
+def hear_player(text: str, npcs: list, multiple_npcs: bool, earshot_on: bool, shout: bool = False) -> dict:
     """The player's line in a talk: {'words': what was said, 'told': what the model is given of it, 'addressee': the NPC named or
     whispered to (or None), 'marker': the earshot event for the stored message ('' for none), 'hearing': the
     earshot.hearing result (None outside group talks or with the setting off)}."""
@@ -217,7 +242,7 @@ def hear_player(text: str, npcs: list, multiple_npcs: bool, earshot_on: bool) ->
     whisper = parse_whisper(text, [npc.name for npc in npcs])
     if whisper:
         heard['addressee'], heard['words'] = whisper
-    heard['hearing'] = hearing({npc.name: _hearing_facts(npc) for npc in npcs}, heard['addressee'], whisper is not None)
+    heard['hearing'] = hearing({npc.name: _hearing_facts(npc) for npc in npcs}, heard['addressee'], whisper is not None, shout)
     heard['told'] = told_words(heard['words'], heard['hearing'])
     heard['marker'] = earshot_marker(heard['hearing'])
     return heard
@@ -681,6 +706,8 @@ class Conversation:
         self.__reply_sentence_counts: dict[str, int] = {}  # spoken sentences per NPC in the current reply
         self.__busy_cap_on: bool = True  # short replies in a fight, read when each reply starts
         self.__journal_started: str = datetime.now(timezone.utc).isoformat(timespec='seconds')  # for unfinished_talk.json
+        self.__control = TalkControl(vision=getattr(context_for_conversation.config, 'vision_enabled', False) is True)  # the talk box's picks: interrupt, whisper, shout, look, walked away
+        self.__cut_off: str | None = None  # the NPC the player interrupted, until their next line
         self.__first_reply_finished: bool = False  # an NPC reply of this talk has ended (game_manager saves a cut-off talk then)
 
     @property
@@ -764,6 +791,11 @@ class Conversation:
             self.__is_player_interrupting = True
             return comm_consts.KEY_REQUESTTYPE_TTS, None
         
+        self.__control.poll()
+        if self.__control.take_leave():
+            self.initiate_end_sequence()
+            return comm_consts.KEY_REPLYTYPE_NPCTALK, None
+
         # restart mic listening as soon as NPC's first sentence is processed
         if not self.__dual_input and self.__mic_input and self.__allow_interruption and not self.__mic_ptt and not self.__stt.is_listening and self.__allow_mic_input and not isinstance(self.__conversation_type, radiant):
             mic_prompt = self.__get_mic_prompt()
@@ -771,6 +803,8 @@ class Conversation:
         
         #Grab the next sentence from the queue
         next_sentence: Sentence | None = self.retrieve_sentence_from_queue()
+        if not next_sentence or next_sentence.actions or not next_sentence.text:
+            self.__note_sentence(next_sentence)  # a spoken line without an action is noted once it is sure to be said
         
         # Check if this is an action-only sentence (no text, but has actions)
         if next_sentence and len(next_sentence.text.strip()) == 0 and len(next_sentence.actions) > 0:
@@ -800,7 +834,13 @@ class Conversation:
                     self.__sentences.clear()
                     self.__is_player_interrupting = True
                     return comm_consts.KEY_REQUESTTYPE_TTS, None
+                if not next_sentence.actions and self.__cut_rest(next_sentence):
+                    return comm_consts.KEY_REPLYTYPE_PLAYERTALK, None
                 time.sleep(0.01)
+            if not next_sentence.actions:
+                if self.__cut_rest(next_sentence):
+                    return comm_consts.KEY_REPLYTYPE_PLAYERTALK, None
+                self.__note_sentence(next_sentence)
             self.last_sentence_audio_length = next_sentence.voice_line_duration + self.__context.config.wait_time_buffer
             self.last_sentence_start_time = time.time()
             return comm_consts.KEY_REPLYTYPE_NPCTALK, next_sentence
@@ -830,6 +870,25 @@ class Conversation:
                 else:
                     self.__awaiting_player_input = True
                     return comm_consts.KEY_REPLYTYPE_PLAYERTALK, None
+
+    def __cut_rest(self, next_sentence: Sentence) -> bool:
+        """Drops next_sentence and the rest of the reply when the player interrupted or a fight broke out: they never
+        enter the talk's history. The line being spoken plays to its end. Never in a goodbye."""
+        if next_sentence.is_system_generated_sentence:
+            return False
+        self.__control.poll()
+        cut = self.__control.take_cut()
+        if not cut:
+            return False
+        self.__stop_generation()
+        self.__sentences.clear()
+        logger.log(23, f"The rest of the reply was dropped ({cut})")
+        if cut == 'interrupt':
+            self.__cut_off = next_sentence.speaker.name
+        self.__first_reply_finished = True
+        self.__write_journal()
+        self.__awaiting_player_input = True
+        return True
 
     @utils.time_it
     def process_player_input(self, player_text: str) -> tuple[str, bool, Sentence|None]:
@@ -929,19 +988,27 @@ class Conversation:
                     return player_text, events_need_updating, None
 
             npcs = self.__context.npcs_in_conversation
-            heard = hear_player(player_text, npcs.get_non_player_characters(), npcs.contains_multiple_npcs(),
-                                earshot_enabled(self.__context.config))
+            line = self.__control.take_line()
+            spoken = whispered_line(player_text, line, npcs.get_non_player_characters())
+            heard = hear_player(spoken, npcs.get_non_player_characters(), npcs.contains_multiple_npcs(),
+                                earshot_enabled(self.__context.config), line['voice'] == 'shout')
+            text = heard['words']
             new_message: UserMessage = UserMessage(self.__context.config, heard['told'], player_character.name, False)
             new_message.is_multi_npc_message = npcs.contains_multiple_npcs()
             new_message = self.update_game_events(new_message)
             if heard['marker']:
                 new_message.add_event([heard['marker']])
                 logger.log(23, f"Earshot: {heard['marker']}")
+            if line['voice'] == 'shout':
+                new_message.add_event(["The player shouts this."])
+                self.__control.shouted(text)
+            if self.__cut_off:
+                new_message.add_event([f"The player cut {self.__cut_off} off."])
+                self.__cut_off = None
             self.__add_whisper_reminder(new_message, heard)
             self.__messages.add_message(new_message)
             self.__write_journal()
-            player_voiceline = self.__get_player_voiceline(player_character, heard['words'])
-            text = heard['words']
+            player_voiceline = self.__get_player_voiceline(player_character, text)
             logger.log(23, f"Text passed to NPC: {new_message.text}")
             self.__addressee = heard['addressee']
             _publish_hearing(heard['hearing'])
@@ -955,7 +1022,7 @@ class Conversation:
             new_message.is_system_generated_message = True # Flag message containing goodbye as a system message to exclude from summary
             self.initiate_end_sequence()
         else:
-            self.__request_image_when_useful(text)
+            self.__request_image_when_useful(text, line['look'])
             self.__start_generating_npc_sentences()
 
         return player_text, events_need_updating, player_voiceline
@@ -970,15 +1037,20 @@ class Conversation:
         if self.__whispered_to:
             message.add_event([whisper_reminder(self.__whispered_to)])
 
-    def __request_image_when_useful(self, player_text: str):
+    def __request_image_when_useful(self, player_text: str, picked: bool = False):
         """Vision on request (Mantella's on-demand mode, with the Look action enabled): asks for an image on the next
-        reply when image_reason gives one. Other vision modes are left as they are."""
+        reply when image_reason gives one. An image on every reply (the Look action off) stays as it is, unless the
+        setting says only when asked."""
         try:
             client = reply_client(self.__output_manager, self.__context.npcs_in_conversation, self.__llm_client)
-            if getattr(getattr(client, '_vision_mode', None), 'value', '') != 'on_demand':
+            when = look_setting(self.__context.config)
+            mode = getattr(client, '_vision_mode', None)
+            if when == LOOK_WHEN_ASKED and getattr(mode, 'value', '') == 'always_on':
+                client._vision_mode = mode = type(mode)('on_demand')
+            if getattr(mode, 'value', '') != 'on_demand':
                 return
             location = self.__context.location
-            reason = image_reason(location, self.__image_location, player_text)
+            reason = image_reason(location, self.__image_location, player_text, picked, when)
             if not reason:
                 return
             self.__image_location = location
@@ -1132,6 +1204,8 @@ class Conversation:
 
         self.__sentences.clear()
         self.__awaiting_action_result = False
+        if self.__control.take_look():  # the talk box's Remember this moment
+            self.__request_image_when_useful('', True)
         # Do not allow the LLM to use tools a second time in a row (can cause an endless loop)
         self.__start_generating_npc_sentences(allow_tool_use=False)
         
@@ -1139,9 +1213,7 @@ class Conversation:
 
     @utils.time_it
     def retrieve_sentence_from_queue(self) -> Sentence | None:
-        """Retrieves the next sentence from the queue.
-        If there is a sentence, adds the sentence to the last assistant_message of the message_thread.
-        If the last message is not an assistant_message, a new one will be added.
+        """Retrieves the next sentence from the queue. __note_sentence puts it in the talk's history.
 
         Returns:
             sentence | None: The next sentence from the queue or None if the queue is empty
@@ -1151,9 +1223,13 @@ class Conversation:
             # in a fight: clipped lines, not three polished sentences (the end of the reply still comes, never cut)
             logger.log(23, f"In a fight: {next_sentence.speaker.name} keeps it short; left out: {next_sentence.text.strip()}")
             next_sentence = self.__sentences.get_next_sentence()
+        return next_sentence
+
+    def __note_sentence(self, next_sentence: Sentence | None):
+        """Adds a sentence to the last assistant_message of the message_thread; a new one is made when the last message is
+        not an assistant_message."""
         if not next_sentence:
-            return None
-        
+            return
         if not next_sentence.is_system_generated_sentence and not next_sentence.speaker.is_player_character:
             last_message = self.__messages.get_last_message()
             if not isinstance(last_message, AssistantMessage):
@@ -1164,7 +1240,6 @@ class Conversation:
         elif next_sentence.is_system_generated_sentence and not next_sentence.text.strip():
             self.__first_reply_finished = True  # the empty end of the reply: the NPC reply is finished
             self.__write_journal()
-        return next_sentence
 
     def __write_journal(self):
         """Rewrites unfinished_talk.json with the talk so far; a failure is logged and never stops the talk."""

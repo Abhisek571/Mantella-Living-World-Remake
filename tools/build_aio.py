@@ -11,6 +11,8 @@ usage: py -3 tools/build_aio.py [--version 1.0.0] [--keep] [--allow-stale]
 import argparse, glob, json, os, re, shutil, subprocess, sys
 from xml.sax.saxutils import escape
 
+import shared_scripts
+
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HUB_DIST = os.path.join(HERE, 'Integration Hub', 'dist')
 DAC_RELEASE = os.path.join(HERE, 'Direct AI Connect', 'release')
@@ -120,13 +122,29 @@ def source_of(key, rel):
     return None
 
 
+def stale_helpers(key, staged):
+    """The module's copies of Shared/Scripts in an unpacked release archive that are missing or differ. [(path, why)]."""
+    out = []
+    for name, text in shared_scripts.copies(MIRRORS[key]).items():
+        rel = f'Scripts/Source/{name}.psc'
+        path = os.path.join(staged, rel)
+        if not os.path.isfile(path):
+            out.append((rel, 'in the source, not in the archive'))
+            continue
+        with open(path, encoding='utf-8') as f:
+            if f.read() != text:
+                out.append((rel, 'differs from the source'))
+    return out
+
+
 def stale_files(key, staged, repo):
     """Files of an unpacked release archive that differ from the current source, plus scripts, server code and data
     files (the SKSE and MCM folders the build copies whole) the source has and the archive lacks. [(path, why)]."""
-    out, seen = [], set()
+    out, seen = [] if key == 'dac' else stale_helpers(key, staged), set()
+    helpers = set() if key == 'dac' else {f'Scripts/Source/{name}.psc' for name in shared_scripts.copies(MIRRORS[key])}
     for rel in _rel_files(staged):
         src = source_of(key, rel)
-        if src is None:
+        if src is None or rel in helpers:
             continue
         extra = src.replace('Source/Scripts/', 'Source/Scripts2x/', 1)  # Relationships' own extra compile step
         if src.startswith('Source/Scripts/') and not os.path.isfile(os.path.join(repo, src)) and os.path.isfile(os.path.join(repo, extra)):

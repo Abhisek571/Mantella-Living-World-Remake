@@ -13,7 +13,6 @@ GlobalVariable Property MRB_StandingDown Auto  ; 1 = LowerStanding is offered to
 
 string Property ACTION_RAISE = "mantella_relationships_raise_standing" AutoReadOnly
 string Property ACTION_LOWER = "mantella_relationships_lower_standing" AutoReadOnly
-string Property DIR = "MantellaLivingWorld/npc/" AutoReadOnly
 string Property FACT_STANDING = "fact_maras_standing" AutoReadOnly  ; fact_maras_ is this module's prefix in the Hub
 string Property CHANGES_FILE = "Data/SKSE/Plugins/StorageUtilData/MantellaLivingWorld/standing_changes.txt" AutoReadOnly
 string Property KEY_DAY = "MRB_StandingDay" AutoReadOnly  ; game day of the last change
@@ -44,13 +43,16 @@ Event OnNpcAdded(Form akActor)
 	EndIf
 	; in a talk between NPCs the gates stay as they are (the player may join it later, which sends no new event), but the
 	; fact is still this save's (the file is shared by all)
-	WriteStanding(npc, MRB_Text.PlayerInTalk())
+	WriteStanding(npc, MRB_Talk.PlayerInTalk())
 EndEvent
 
 ; The NPC file's mrb_standing / mrb_standing_down (the actions' gates) and the deeds fact, saved only when changed.
 ; A generic NPC shares its file with every actor of that base: theirs stay 0.
 Function WriteStanding(Actor akNpc, bool abSetGates = true)
-	string path = DIR + MRB_Text.Id6(akNpc.GetActorBase().GetFormID()) + ".json"
+	string path = MRB_Common.NpcFile(akNpc)
+	If MRB_Common.FileIsOthers(akNpc, path)
+		Return
+	EndIf
 	int up = JsonUtil.GetIntValue(path, "mrb_standing", 0)
 	int down = JsonUtil.GetIntValue(path, "mrb_standing_down", 0)
 	If abSetGates
@@ -88,7 +90,7 @@ bool Function CanMove(Actor akNpc, int aiStep)
 	int goal = rank + aiStep
 	If rank < LOWEST || rank > HIGHEST || goal < LOWEST || goal > HIGHEST
 		Return false
-	ElseIf akNpc.IsDead() || MRB_Text.IsMinor(akNpc) || HasMarasStatus(akNpc)
+	ElseIf akNpc.IsDead() || MRB_Common.IsMinor(akNpc) || HasMarasStatus(akNpc)
 		Return false
 	EndIf
 	Return StorageUtil.GetIntValue(akNpc, KEY_DAY, -1) != Utility.GetCurrentGameTime() as int
@@ -96,7 +98,7 @@ EndFunction
 
 ; M.A.R.A.S sets the rank of its candidates, fiances, spouses and exes itself (-1 to 4): those are left to it.
 bool Function HasMarasStatus(Actor akNpc)
-	If Game.GetModByName(MARAS_ESP) == 255 && Game.GetLightModByName(MARAS_ESP) == 65535
+	If !MRB_Common.PluginLoaded(MARAS_ESP)
 		Return false
 	EndIf
 	int status = MARAS.GetNpcStatusEnum(akNpc)
@@ -118,7 +120,7 @@ string Function DeedsFact(Actor akNpc)
 		seen = Count(deeds, "good deed", "good deeds")
 	EndIf
 	If offences > 0
-		seen = MRB_Text.ListAdd(seen, Count(offences, "offence", "offences"), seen != "")
+		seen = MRB_Common.ListAdd(seen, Count(offences, "offence", "offences"), seen != "")
 	EndIf
 	Return "-1|-1|1|" + akNpc.GetDisplayName() + " has seen " + seen + " from the player since their regard for the player last changed."
 EndFunction
@@ -168,14 +170,14 @@ Function Move(Actor akNpc, int aiStep)
 	If !akNpc || akNpc == PlayerRef
 		Return
 	ElseIf !CanMove(akNpc, aiStep)
-		MRB_Text.AddEvent(akNpc.GetDisplayName() + "'s standing with the player did not change.")
+		MRB_Common.AddEvent(akNpc.GetDisplayName() + "'s standing with the player did not change.")
 		Return
 	EndIf
 	int before = akNpc.GetRelationshipRank(PlayerRef)
 	int after = before + aiStep
 	akNpc.SetRelationshipRank(PlayerRef, after)
 	If akNpc.GetRelationshipRank(PlayerRef) != after
-		MRB_Text.AddEvent(akNpc.GetDisplayName() + "'s standing with the player did not change.")
+		MRB_Common.AddEvent(akNpc.GetDisplayName() + "'s standing with the player did not change.")
 		Return
 	EndIf
 	StorageUtil.SetIntValue(akNpc, KEY_DAY, Utility.GetCurrentGameTime() as int)
@@ -183,13 +185,13 @@ Function Move(Actor akNpc, int aiStep)
 	StorageUtil.UnsetIntValue(akNpc, KEY_DEEDS)  ; counted again from this change
 	StorageUtil.UnsetIntValue(akNpc, KEY_OFFENCES)
 	WriteStanding(akNpc)  ; closes both actions for today
-	MRB_Text.AddEvent(akNpc.GetDisplayName() + " now regards the player as " + RankName(after) + ".")
-	MRB_Text.Hud(akNpc.GetDisplayName() + " now regards you as " + RankName(after) + ".")  ; the player sees the change
+	MRB_Common.AddEvent(akNpc.GetDisplayName() + " now regards the player as " + RankName(after) + ".")
+	MRB_Common.Hud(akNpc.GetDisplayName() + " now regards you as " + RankName(after) + ".")  ; the player sees the change
 EndFunction
 
 ; One line per change, with the console commands that put the old rank back.
 Function LogChange(Actor akNpc, int aiBefore, int aiAfter)
-	string ref = MRB_Text.Hex8(akNpc.GetFormID())
+	string ref = MRB_Common.Hex(akNpc.GetFormID(), 8)
 	string line = "day " + (Utility.GetCurrentGameTime() as int) + ": " + akNpc.GetDisplayName() + " (" + ref + ") " + RankName(aiBefore) \
 		+ " (" + aiBefore + ") -> " + RankName(aiAfter) + " (" + aiAfter + "); deeds " + StorageUtil.GetIntValue(akNpc, KEY_DEEDS) \
 		+ ", offences " + StorageUtil.GetIntValue(akNpc, KEY_OFFENCES) + ". Undo in the console: prid " + ref \

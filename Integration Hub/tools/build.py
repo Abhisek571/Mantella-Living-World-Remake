@@ -7,6 +7,9 @@ usage: py -3 build.py [--version 1.0.0] [--only hub,ostim,...] [--no-pack]
 import argparse, json, os, re, shutil, subprocess, sys
 
 CODING = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.join(CODING, 'tools'))
+import shared_scripts  # noqa: E402  (needs the path above)
+
 HUB_DIR = os.path.join(CODING, 'Integration Hub')
 # Local folders: the environment (MLW_MO2, MLW_GAME) or the untracked tools/local-paths.json of the Integration Hub
 # repository ({"mo2": "<Mod Organizer 2 instance>", "game": "<Skyrim Special Edition folder>"}).
@@ -32,6 +35,9 @@ FLAGS = os.path.join(VANILLA, 'TESV_Papyrus_Flags.flg')
 SEVEN_ZIP = r'C:\Program Files\7-Zip\7z.exe'
 OUT = os.path.join(HUB_DIR, 'build', 'release')
 DIST = os.path.join(HUB_DIR, 'dist')
+SHARED = str(shared_scripts.BUILT)
+# For the modules that compile against the Hub itself.
+HUB_SCRIPTS = [os.path.join(HUB_DIR, 'Source', 'Scripts'), os.path.join(SHARED, 'Integration Hub'), os.path.join(HUB_DIR, 'build', 'stubs')]
 
 # Sources of the mods these scripts call (compile only; nothing of theirs is shipped).
 DEPS = {
@@ -51,7 +57,7 @@ PROJECTS = {
     'hub': dict(dir='Integration Hub', name='Mantella Living World - Integration Hub',
                 deps=['skse', 'papyrusutil', 'skymessage', 'po3'], data=['MCM', 'SKSE'], prebuilt=[], extensions=['living_world']),
     'ostim': dict(dir='OStim Expansion', name='Mantella Living World - OStim Expansion',
-                  imports=[os.path.join(HUB_DIR, 'Source', 'Scripts'), os.path.join(HUB_DIR, 'build', 'stubs')],
+                  imports=HUB_SCRIPTS,
                   deps=['skse', 'papyrusutil', 'skymessage', 'po3', 'ostim', 'osl'], data=['SKSE'], prebuilt=[],
                   tools=['tools/flowgen.py', 'tools/Build Flows.cmd']),
     'arousal': dict(dir='Arousal', name='Mantella Living World - Arousal',
@@ -73,14 +79,14 @@ PROJECTS = {
     'missives': dict(dir='Missives', name='Mantella Living World - Missives',
                      deps=['skse', 'papyrusutil'], data=['SKSE'], prebuilt=[]),  # no Missives master: quests found by editor id
     'followers': dict(dir='Followers', name='Mantella Living World - Followers',
-                      imports=[os.path.join(HUB_DIR, 'Source', 'Scripts'), os.path.join(HUB_DIR, 'build', 'stubs')],
+                      imports=HUB_SCRIPTS,
                       deps=['skse', 'papyrusutil', 'skymessage', 'po3'], data=['SKSE'], prebuilt=[]),  # NFF and Mantella come from build/stubs
     'survival': dict(dir='Survival', name='Mantella Living World - Survival',
                      deps=['skse', 'papyrusutil'], data=['SKSE'], prebuilt=[],  # Hub, Mantella and SMI come from build/stubs
                      dlls=['plugin/build/release/MLWS_Listener.dll'],  # built by plugin/build.ps1
                      ),
     'touch': dict(dir='Touch', name='Mantella Living World - Touch',
-                  imports=[os.path.join(HUB_DIR, 'Source', 'Scripts'), os.path.join(HUB_DIR, 'build', 'stubs')],
+                  imports=HUB_SCRIPTS,
                   deps=['skse', 'papyrusutil', 'skymessage', 'po3'], data=['SKSE'], prebuilt=[]),  # Awwww and GYH heard by mod event only
 }
 PROJECTS['quests'] = dict(dir='Quests', name='Mantella Living World - Quests',
@@ -133,20 +139,37 @@ def neutral_pex_header(path):
         f.write(out)
 
 
-def compile_scripts(key, p, out_scripts):
+def module_sources(p):
+    """{script name: source file} of everything a project ships: its own scripts and its copies of the shared helpers."""
     src = os.path.join(CODING, p['dir'], 'Source', 'Scripts')
-    imports = [src, os.path.join(CODING, p['dir'], 'build', 'stubs')] + p.get('imports', []) \
+    own = [f[:-4] for f in os.listdir(src) if f.endswith('.psc') and f[:-4] not in p['prebuilt']]
+    helpers = shared_scripts.copies(p['dir'])
+    both = sorted(set(own) & set(helpers))
+    if both:
+        raise SystemExit(f"{p['dir']}: these scripts are copies of Shared/Scripts, delete them here: {both}")
+    files = {n: os.path.join(src, n + '.psc') for n in own}
+    files.update((n, os.path.join(SHARED, p['dir'], n + '.psc')) for n in helpers)
+    return dict(sorted(files.items()))
+
+
+def compile_scripts(key, p, out_scripts, first=()):
+    """Compiles a project's scripts and puts their sources next to them. first: import folders searched before the
+    project's own stubs."""
+    src = os.path.join(CODING, p['dir'], 'Source', 'Scripts')
+    shared_scripts.write_copies()
+    imports = [src, os.path.join(SHARED, p['dir']), *first, os.path.join(CODING, p['dir'], 'build', 'stubs')] + p.get('imports', []) \
         + [os.path.join(MODS, DEPS[d]) for d in p['deps']] + [VANILLA]
     imports = [d for d in imports if os.path.isdir(d) or 'build' not in d]  # a project may have no stubs
     for d in imports:
         if not os.path.isdir(d):
             raise SystemExit(f'{key}: import folder missing: {d}')
-    names = sorted(f[:-4] for f in os.listdir(src) if f.endswith('.psc') and f[:-4] not in p['prebuilt'])
-    for n in names:
-        run([COMPILER, os.path.join(src, n + '.psc'), f'-f={FLAGS}', '-i=' + ';'.join(imports), f'-o={out_scripts}', '-op'])
+    sources = module_sources(p)
+    for path in sources.values():
+        run([COMPILER, path, f'-f={FLAGS}', '-i=' + ';'.join(imports), f'-o={out_scripts}', '-op'])
+        shutil.copy2(path, os.path.join(out_scripts, 'Source'))
     for n in p['prebuilt']:
         shutil.copy2(os.path.join(CODING, p['dir'], 'Scripts', n + '.pex'), out_scripts)
-    return names + p['prebuilt']
+    return [*sources, *p['prebuilt']]
 
 
 def git_bash():
@@ -166,10 +189,11 @@ def git_bash():
     return shutil.which('bash') or 'bash'
 
 
-def build_plugin(p, out_dir):
+def build_plugin(p, out_dir, source=None):
+    """Builds a project's plugin from its YAML. source: another YAML folder than the project's own."""
     plugin = p['name'] + '.esp'
     run([git_bash(), os.path.join(MO2, 'tools', 'spriggit-cli.sh'), 'deserialize',
-         '--InputPath', os.path.join(CODING, p['dir'], 'esp').replace('\\', '/'),
+         '--InputPath', (source or os.path.join(CODING, p['dir'], 'esp')).replace('\\', '/'),
          '--OutputPath', os.path.join(out_dir, plugin).replace('\\', '/')], cwd=MO2)
     if not os.path.isfile(os.path.join(out_dir, plugin)):
         raise SystemExit(f'plugin not built: {plugin}')
@@ -191,17 +215,15 @@ def check(stage):
         raise SystemExit('release check failed:\n  ' + '\n  '.join(bad))
 
 
-def build(key, version, pack):
+def build(key, version, pack, stage=None, first=()):
+    """One mod, staged and packed. stage: another folder to stage it in; first: script sources that win over the mod's
+    own imports (the Remake edition compiles against Remake's scripts)."""
     p = PROJECTS[key]
     root = os.path.join(CODING, p['dir'])
-    stage = os.path.join(OUT, p['name'])
+    stage = stage or os.path.join(OUT, p['name'])
     shutil.rmtree(stage, ignore_errors=True)
     os.makedirs(os.path.join(stage, 'Scripts', 'Source'))
-    names = compile_scripts(key, p, os.path.join(stage, 'Scripts'))
-    for n in names:
-        src = os.path.join(root, 'Source', 'Scripts', n + '.psc')
-        if os.path.isfile(src):
-            shutil.copy2(src, os.path.join(stage, 'Scripts', 'Source'))
+    names = compile_scripts(key, p, os.path.join(stage, 'Scripts'), first=first)
     for script in p.get('after', []):  # a project's own extra compile step, into this stage
         run([sys.executable, os.path.join(root, script), os.path.join(stage, 'Scripts')])
     for f in os.listdir(os.path.join(stage, 'Scripts')):

@@ -38,11 +38,11 @@ import sys
 import threading
 import time
 
-from . import lw_state
+from . import game_names, lw_state
 
 logger = logging.getLogger('Mantella')
 
-GAME_FILE = 'console.json'
+GAME_FILE = game_names.CONSOLE
 STORE_DIR = 'console'
 STORE_FILE = 'console.json'
 ACTION = 'Console'  # the tool's name (the action file's "name")
@@ -199,11 +199,7 @@ def save(mem_store, data: dict) -> None:
     path = store_path(mem_store)
     lw_state.guard_save(path)
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    temp = lw_state.temp_path(path)
-    with open(temp, 'w', encoding='utf-8') as f:
-        json.dump({'seen': data['seen'][-MAX_SEEN:], 'done': data['done'][-MAX_SEEN:], 'log': data['log'][-MAX_LOG:]},
-                  f, ensure_ascii=False, indent=1)
-    lw_state.replace_file(temp, path)
+    lw_state.save_json(path, {'seen': data['seen'][-MAX_SEEN:], 'done': data['done'][-MAX_SEEN:], 'log': data['log'][-MAX_LOG:]})
 
 
 def _log(data: dict | None, row: dict) -> None:
@@ -339,11 +335,8 @@ def _answers_call(messages) -> bool:
 
 def _talk_id() -> str:
     """The game's id of the running talk ('' when there is none yet)."""
-    try:
-        data = lw_state._flatten(lw_state._read('conversation.json'))
-        return data['talk_id'].strip() if data.get('talk_open') == 1 and isinstance(data.get('talk_id'), str) else ''
-    except Exception:
-        return ''
+    data = lw_state._flatten(lw_state._read(game_names.CONVERSATION))
+    return data[game_names.TALK_ID].strip() if data.get(game_names.TALK_OPEN) == 1 and isinstance(data.get(game_names.TALK_ID), str) else ''
 
 
 def _drop(mem_store, pending: dict, status: str) -> None:
@@ -394,6 +387,8 @@ def _refs_text(entry: dict) -> str:
     """', <ref id>.<command> for someone here (Lydia 000A2C94)' with the children's ref ids left out ('' with nobody)."""
     from .worldlog import ref_key  # the Hub's one way of cutting a reference id for comparing
     children = _child_refs(ref_key)
+    if children is None:
+        return ''
     pairs = [(n or '?', r.upper().zfill(8)) for n, r in zip(entry['names'], entry['refs']) if ref_key(r) not in children]
     return (', <ref id>.<command> for someone here (' + ', '.join(f"{n} {r}" for n, r in pairs) + ')') if pairs else ''
 
@@ -435,7 +430,7 @@ def _ask_bounded(ask, prompt: str, text: str):
     box = {}
     # Direct AI Connect runs the hook on a thread marked as a hook thread (a thread-local flag), so a model call from it
     # does not wait for the generation lock the reply in flight holds. This worker is a new thread: without the mark its
-    # call waited for the whole reply and always timed out (live test 6: the answer came 25 s later, after the reply).
+    # call waited for the whole reply and always timed out (seen: the answer came 25 s later, after the reply).
     flag = getattr(sys.modules.get('src.llm.client_base'), '_hook_thread', None)
     inherit = bool(flag is not None and getattr(flag, 'active', False))
 
@@ -444,7 +439,7 @@ def _ask_bounded(ask, prompt: str, text: str):
             flag.active = True
         try:
             box['answer'] = ask(prompt, text)
-        except Exception as e:
+        except Exception as e:  # raised again on the thread that asked
             box['error'] = e
     worker = threading.Thread(target=work, name='mlw-console-helper', daemon=True)
     worker.start()
@@ -578,15 +573,17 @@ def newest_text(messages, player: str | None = None) -> str:
         return ''
 
 
-def _child_refs(ref_key) -> set[str]:
+def _child_refs(ref_key) -> set[str] | None:
     """The short ref ids of the children in this talk: the speakers the game marks minor (the Hub's one child test,
-    action_filter: the minor flag the game writes per speaker), and anyone the game has not confirmed as an adult yet."""
+    action_filter: the minor flag the game writes per speaker), and anyone the game has not confirmed as an adult yet. None when
+    that could not be read."""
     try:
         from . import action_filter
         return {ref_key(s.get('ref_id')) for s in lw_state.load_conversation()
                 if not action_filter.adult(s) and ref_key(s.get('ref_id'))}
-    except Exception:
-        return set()
+    except Exception as e:
+        lw_state.log_failed("the children of the talk could not be read; the Console gets nobody's reference id", e)
+        return None
 
 
 def _settings() -> dict:

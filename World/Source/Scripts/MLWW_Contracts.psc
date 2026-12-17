@@ -102,8 +102,8 @@ EndFunction
 Function AskWhoEnded(int aiRow, Actor akWorker, float afSeen) global
 	string who = akWorker.GetDisplayName()
 	float served = afSeen - MLWW_Debts.Day(aiRow, "made")
-	string body = who + " does not travel with you now. You agreed on " + MLWW_DebtText.Days(MLWW_Debts.Number(aiRow, "days")) + " for " \
-		+ MLWW_DebtText.Sum(MLWW_Debts.Number(aiRow, "amount")) + ", and " + MLWW_DebtText.Days(Math.Floor(served)) + " are served. What happened?"
+	string body = who + " does not travel with you now. You agreed on " + MLWW_Common.Days(MLWW_Debts.Number(aiRow, "days")) + " for " \
+		+ MLWW_DebtText.Sum(MLWW_Debts.Number(aiRow, "amount")) + ", and " + MLWW_Common.Days(Math.Floor(served)) + " are served. What happened?"
 	string answer = SkyMessage.Show(body, "They left", "I sent them away", "They are still with me")
 	If answer == "They left"
 		EndFollow(aiRow, "left", served)
@@ -136,7 +136,7 @@ Function EndFollow(int aiRow, string asState, float afServed) global
 		EndIf
 	EndIf
 	If owed != 0
-		MLWW_Loans.Lend(worker, owed, days, 0, MLWW_DebtText.Days(agreed) + " of service")
+		MLWW_Loans.Lend(worker, owed, days, 0, MLWW_Common.Days(agreed) + " of service")
 		MLWW_Facts.Sync(worker)
 	EndIf
 	Debug.Notification(EndText(worker.GetDisplayName(), asState, owed))

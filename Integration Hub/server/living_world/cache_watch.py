@@ -8,6 +8,8 @@ import hashlib
 import logging
 from collections import deque
 
+from . import lw_state
+
 CACHE_LIFE_SECONDS = 300  # the service's default cache life: a longer pause expires it, which is no fault
 MIN_CACHED_TOKENS = 1024  # below this nothing is cached at all
 READ_SHARE = 0.5  # reading less than this share of the earlier cached prefix counts as a rewrite
@@ -100,7 +102,8 @@ def check() -> str:
     try:
         usage_log = _state['usage_log']
         text = warning(usage_log() if callable(usage_log) else [])
-    except Exception:
+    except Exception as e:
+        lw_state.log_failed("the check of the prompt cache failed", e)
         return ''
     if text:
         logging.getLogger('Mantella').warning(text)

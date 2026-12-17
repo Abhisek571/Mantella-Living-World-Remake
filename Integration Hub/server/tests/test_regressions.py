@@ -7,8 +7,8 @@ from pathlib import Path
 SERVER = Path(sys.argv[1])
 sys.path.insert(0, str(SERVER))
 import living_world
-from living_world import action_filter, memory, memory_ui, prompt_rules, settings
-memory.SUMMARY_RETRY_SECONDS = 0  # retried summary calls without the real wait
+from living_world import action_filter, memory, memory_reply, memory_store, memory_ui, prompt_rules, settings
+memory_reply.SUMMARY_RETRY_SECONDS = 0  # retried summary calls without the real wait
 
 FAILS = []
 def check(name, cond, detail=''):
@@ -79,10 +79,10 @@ with tempfile.TemporaryDirectory() as tmp:
     store.save('Mjoll', 'FE1DD821', old)
     path = store._path('Mjoll', 'FE1DD821')
     before = path.read_bytes()
-    real_read = memory._read_text
+    real_read = memory_store._read_text
     def locked(p):
         raise PermissionError(13, 'locked by another process')
-    memory._read_text = locked
+    memory_store._read_text = locked
     try:
         try:
             store.load('Mjoll', 'FE1DD821')
@@ -106,7 +106,7 @@ with tempfile.TemporaryDirectory() as tmp:
         text = memory.memory_text('stock text', {'characters': [mjoll]}, store)
         check('locked file: memory_text leaves that NPC out', text == 'stock text', text)
     finally:
-        memory._read_text = real_read
+        memory_store._read_text = real_read
     check('unlocked again: the old memory is all there', len(store.load('Mjoll', 'FE1DD821')['recent']) == 12)
     path.write_text('{broken', encoding='utf-8')
     check('broken content still starts empty', store.load('Mjoll', 'FE1DD821')['recent'] == [])
@@ -671,7 +671,7 @@ with tempfile.TemporaryDirectory() as tmp:
     memory.wait_compactions(15)
     kept = [e for e in store.load('Lydia', '0002')['recent'] if e.get('dialogue')]
     check('...one whose summary came back is left out of the talk, and the worker saves it', source in skip and len(kept) == 1, (skip, kept))
-src = (SERVER / 'living_world' / 'memory.py').read_text(encoding='utf-8')
+src = (SERVER / 'living_world' / 'memory_talk.py').read_text(encoding='utf-8')
 check('talk end: one short wait per talk end, none on a departure (reload)', 'wait_compactions(TALK_END_WAIT_SECONDS)' in src
       and memory.TALK_END_WAIT_SECONDS <= 10 and 'wait_compactions()' not in src)
 

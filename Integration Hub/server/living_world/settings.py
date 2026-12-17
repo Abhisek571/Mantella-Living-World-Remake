@@ -8,6 +8,8 @@ DEFAULTS = {
     'intimacy_check': 'npc_decides',  # 'npc_decides' (every adult is offered the scene and decides) or 'lovers_only'
     'memory_budget': 1500,     # tokens of memory per conversation (close NPCs and followers)
     'memory_budget_stranger': 400,  # tokens of memory for everyone else
+    'memory_facts_tokens': 200,  # tokens of definite facts on top of that, per conversation
+    'memory_hard_cap': 2000,   # the most tokens a close NPC's memories and facts take together
     'lore_budget': 150,        # tokens of lore per reply (Knowledge add-on)
     'story_control': True,     # the custom-event limits line (00_hub.txt)
     'bio_examples': 3,         # example dialogue lines kept from each stock bio (-1 = all; short and hand-set bios are never cut)
@@ -41,6 +43,7 @@ DEFAULTS = {
     'prepare_npc_data': False, # speed testing: the game side prepares an NPC's file when the player aims at them
     'update_check_days': 7,    # ask Nexus every this many days whether installed modules have a newer version (0 = never)
     'hide_lip_notice': False,  # Status page: leave out the line saying Mantella's lip sync files are missing
+    'remake_actions': [],      # actions Mantella Remake has had switched on once (first_setup.py); the player's own choice afterwards stays
     'ui_mode': 'Simple',       # the Living World tab's Simple / Advanced switch, as last chosen (ui_mode.py)
     'clear_mantella_voices': True,  # Mantella voices equally clear in both ears, fading only with distance (voices.py; Direct AI Connect)
     # gates for actions whose files carry none (stock Mantella): Inventory hands over any NPC's items, Attack works on anyone
@@ -77,10 +80,7 @@ def save(path: str, values: dict) -> None:
     from . import lw_state
     lw_state.read_store_json(path)  # a file with a typo is copied aside first: its settings are not lost for good
     clean = {key: values.get(key, default) for key, default in DEFAULTS.items()}
-    tmp = lw_state.temp_path(path)  # this thread's own temp file, replaced with a retry while a reply reads the file
-    with open(tmp, 'w', encoding='utf-8') as f:
-        json.dump(clean, f, indent=2)
-    lw_state.replace_file(tmp, path)
+    lw_state.save_json(path, clean, indent=2, ensure_ascii=True)
 
 
 def load_profile_overrides(path: str = OVERRIDES_PATH) -> dict:

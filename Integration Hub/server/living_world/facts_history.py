@@ -133,10 +133,7 @@ def save(store, data: dict) -> None:
     file = path(store)
     lw_state.guard_save(file)
     os.makedirs(os.path.dirname(file), exist_ok=True)
-    temp = lw_state.temp_path(file)
-    with open(temp, 'w', encoding='utf-8') as f:
-        json.dump(data, f, ensure_ascii=False, indent=1)
-    lw_state.replace_file(temp, file)
+    lw_state.save_json(file, data)
 
 
 def _new_id() -> str:
@@ -193,7 +190,8 @@ def home_text(npc: dict) -> str:
         try:
             from . import worldlog
             town = worldlog.town_of_place(home)
-        except Exception:
+        except Exception as e:
+            lw_state.log_failed(f"the town of {home} could not be read", e)
             town = ''
     if home:
         if town and town.lower() != home.lower():
@@ -210,11 +208,8 @@ def _same_home(old: str, new: str) -> bool:
     place = lambda v: str(v or '').split(', in ')[0].strip().lower()
     if bool(place(old)) and place(old) == place(new):
         return True
-    try:
-        from . import worldlog
-        return bool(worldlog.norm_hold(old)) and ', in ' not in str(old)
-    except Exception:
-        return False
+    from . import worldlog
+    return bool(worldlog.norm_hold(old)) and ', in ' not in str(old)
 
 
 def _command_cause(commands, speaker: dict, day: float | None) -> str:

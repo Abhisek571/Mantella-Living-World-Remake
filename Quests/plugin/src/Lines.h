@@ -16,12 +16,14 @@
 
 namespace MLWQ::Lines
 {
-	// What kind of line it is. Service lines (trade, rooms, training, goodbye) are left out unless asked for.
+	// What kind of line it is. Work lines and service lines have a switch each (MLWQ_AllowWork, MLWQ_AllowService).
+	// The values are the order in the list.
 	enum class Kind
 	{
 		kQuest,    // the owning quest has a journal type: firing it may change a quest stage
+		kWork,     // a room for the night, training, a carriage (WorkOf)
 		kOther,    // a quest without a journal type (rumours, small talk with a script)
-		kService,  // trade, rooms, training, carriages, goodbye
+		kService,  // trade, goodbye and other lines that look like a service
 	};
 
 	struct Line
@@ -44,7 +46,7 @@ namespace MLWQ::Lines
 	// The lines the player would see at the top of the dialogue menu with this NPC right now: top-level player
 	// dialogue branches of running quests, the first info of each starting topic whose conditions pass with the NPC
 	// as subject and the player as target. Main thread only.
-	std::vector<Line> Available(RE::Actor* a_npc, bool a_includeService);
+	std::vector<Line> Available(RE::Actor* a_npc);
 
 	// The line as JSON, the way the file and GetAvailableLines write it.
 	nlohmann::json ToJson(const Line& a_line, int a_number);
@@ -52,7 +54,7 @@ namespace MLWQ::Lines
 	// Fires an info the way the dialogue menu would after the NPC said it: marks a Say Once info as said, then sends
 	// the engine's TESTopicInfoEvent begin and (after a_endDelay seconds) end for it, which run its begin and end
 	// Papyrus fragments. Refused (false) unless the info is one of the NPC's available lines now. Main thread only.
-	bool Fire(RE::Actor* a_npc, RE::FormID a_info, bool a_includeService, float a_endDelay);
+	bool Fire(RE::Actor* a_npc, RE::FormID a_info, float a_endDelay);
 
 	// Papyrus natives (script MLWQ_Native).
 	bool RegisterFunctions(RE::BSScript::IVirtualMachine* a_vm);

@@ -382,7 +382,7 @@ Function Remember(string asLine)
 EndFunction
 
 Event OnReportRequest()
-	MLW_Hub hub = MLWW_Util.Hub()
+	MLW_Hub hub = MLWW_HubLink.Hub()
 	If !hub
 		Return
 	EndIf

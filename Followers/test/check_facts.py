@@ -8,9 +8,11 @@
   - a wait or a dismissal is told once, only after a day or more; a dead member is not "sent away".
 usage: py -3 test/check_facts.py
 """
-import importlib.util
+import importlib
 import os
 import re
+import sys
+import types
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CODING = os.path.dirname(ROOT)
@@ -54,9 +56,11 @@ check('Put: "day|expires|priority|text"', 'value = aiDay + "|" + aiExpires + "|"
 check('Put: compares before writing, removes on empty text', 'If value == JsonUtil.GetStringValue(asPath, asKey)' in put
       and 'JsonUtil.UnsetStringValue(asPath, asKey)' in put, put)
 
-spec = importlib.util.spec_from_file_location('lw_state', os.path.join(CODING, 'Integration Hub', 'server', 'living_world', 'lw_state.py'))
-lw_state = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(lw_state)
+HUB_PACKAGE = os.path.join(CODING, 'Integration Hub', 'server', 'living_world')
+package = types.ModuleType('living_world')  # the folder only: its __init__ needs the whole server
+package.__path__ = [HUB_PACKAGE]
+sys.modules['living_world'] = package
+lw_state = importlib.import_module('living_world.lw_state')
 npc = {'fact_mlwf_together': '-1|-1|2|You have traveled in Hero\'s party for 40 days.',
        'fact_mlwf_waited': '10|12|1|You waited at Riverwood for 12 days until Hero came back for you.',
        'fact_mlwf_grown': '3|6|1|Since you first joined Hero\'s party (30 days ago) you have grown: level 10 to 16.'}
@@ -123,7 +127,7 @@ check('Order: facts only for a member, or a join that worked', 'If wasMember || 
 check('stay behind for a group: a waiting member is picked up', 'MLWF_Facts.PickedUp(source)' in event(MAIN, 'OnBehindAdvanced'))
 track = function(FACTS, 'Track')
 check('Track: a wait first seen is a lower bound (not exact)', 'Waits(akActor, false)' in track and 'PickedUp(akActor, false)' in track)
-check('Span: "at least" for a first-seen stamp', 'Return "at least " + Days(aiDays)' in function(FACTS, 'Span'))
+check('Span: "at least" for a first-seen stamp', 'Return "at least " + MLWF_Common.Days(aiDays)' in function(FACTS, 'Span'))
 leavers = function(FACTS, 'NoticeLeavers')
 check('NoticeLeavers: a dead member is not sent away', 'known.IsDead()' in leavers and leavers.find('known.IsDead()') < leavers.find('Left(known, false)') and 'EndStay(known)' in leavers)
 check('NoticeLeavers: a member still in the party is left alone', 'akMembers.Find(known) >= 0' in leavers)
@@ -169,7 +173,7 @@ look = function(MAIN, 'LookAtParty')
 check('LookAtParty: leavers first, then every living member tracked and written', look.index('NoticeLeavers') < look.index('MLWF_Facts.Track(')
       and '!members[i].IsDead()' in look)
 check('LookAtParty: party-wide orders read once', look.count('MLWF_Facts.PartyOrders(') == 1)
-check('LookAtParty: a note is told only to a talk the follower is in', 'If InTalk(talk, members[i])\n\t\t\t\tTellNote(members[i])' in look)
+check('LookAtParty: a note is told only to a talk the follower is in', 'If MLWF_Talk.InTalk(members[i])\n\t\t\t\tTellNote(members[i])' in look)
 added = event(MAIN, 'OnNpcAdded')
 check('NPC joins a talk: a party member is tracked and their facts written', 'If nff && !npc.IsDead() && InParty(nff, npc)' in added and 'FactsFor(nff, npc)' in added)
 part = function(FACTS, 'PartyText')

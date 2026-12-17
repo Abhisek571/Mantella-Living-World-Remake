@@ -630,7 +630,7 @@ Actor Function PartnerOf(int aiThreadID)
 	If other == PlayerRef
 		other = actors[1]
 	EndIf
-	If !other || other.GetLeveledActorBase().GetSex() == PlayerRef.GetLeveledActorBase().GetSex() || MAE_Text.IsChildActor(other)
+	If !other || other.GetLeveledActorBase().GetSex() == PlayerRef.GetLeveledActorBase().GetSex() || MAE_Common.IsMinor(other)
 		Return None
 	EndIf
 	Return other
@@ -656,7 +656,7 @@ EndFunction
 ; The Arousal module only sets those flags once her appetite is rated. Unrated, she is satisfied at its default
 ; appetite (UNRATED_APPETITE climaxes, or the session need if long peaks raised it), counted from its climax tally.
 bool Function NotSatisfied(Actor akPartner)
-	If Game.GetModByName("Mantella Living World - Arousal.esp") != 255 || Game.GetLightModByName("Mantella Living World - Arousal.esp") != 65535
+	If MAE_Common.PluginLoaded("Mantella Living World - Arousal.esp")
 		If StorageUtil.GetIntValue(akPartner, "MantellaOSLA_Overwhelmed", 0) == 1
 			Return false
 		EndIf

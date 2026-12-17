@@ -149,7 +149,10 @@ check("Mantella's side reads the same file", dac_path.endswith(BRIDGE), dac_path
 check('server reads the same file', annoyances.FILE == BRIDGE.split('/')[-1])
 check("every key Mantella's side reads has a row", set(dac_keys) <= hub_rows, set(dac_keys) - hub_rows)
 check('every key this server reads has a row', set(annoyances.HUB_KEYS) <= hub_rows, set(annoyances.HUB_KEYS) - hub_rows)
-check('no bridge key nobody reads', hub_rows <= set(dac_keys) | set(annoyances.HUB_KEYS), hub_rows - set(dac_keys) - set(annoyances.HUB_KEYS))
+box = (REPO / 'Integration Hub' / 'Source' / 'Scripts' / 'MLW_TalkBox.psc').read_text(encoding='utf-8')
+box_keys = set(re.findall(r'GetIntValue\(SWITCHES, "(\w+)"', box))  # the talk box reads its own in the game
+check('no bridge key nobody reads', hub_rows <= set(dac_keys) | set(annoyances.HUB_KEYS) | box_keys, hub_rows - set(dac_keys) - set(annoyances.HUB_KEYS) - box_keys)
+check('every key the talk box reads has a row', box_keys <= hub_rows, box_keys - hub_rows)
 
 # test_group_globals_in_hub_plugin: 0x811-0x817 and 0x819-0x81A, defaults, and no other record of any type at those ids
 esp = HUB / 'esp'
@@ -223,7 +226,7 @@ with tempfile.TemporaryDirectory() as tmp:
 often = dict(memory.empty(), recent=[{'day': d, 'hour': 10, 'text': f'Talk {d}.'} for d in (24, 25, 26, 27, 29)])
 check('talks lately shown by default', 'times in the last' in memory.facts_text(often, [], 30, 'Kai', 'Lydia'))
 check('talks lately left out with reminders off', 'times in the last' not in memory.facts_text(often, [], 30, 'Kai', 'Lydia', talked_often=False))
-check('memory_text passes the switch', "talked_often=talked_often" in (SERVER / 'living_world' / 'memory.py').read_text(encoding='utf-8'))
+check('memory_text passes the switch', "talked_often=talked_often" in (SERVER / 'living_world' / 'memory_recall.py').read_text(encoding='utf-8'))
 init = (SERVER / 'living_world' / '__init__.py').read_text(encoding='utf-8')
 check('strangers line obeys the override', "annoyances.allowed('stranger_names')" in init)
 

@@ -1,8 +1,8 @@
 {
     "identifier": "mantella_osla_arouse",
     "name": "BecomeAroused",
-    "description": "The talk turns flirtatious, romantic or erotic and it really excites the speaking NPC: their arousal rises a little. Not for friendly talk. Silent: never say or narrate this action or any level; just speak as you would.",
-    "note": "Needs OSL Aroused and Mantella Living World - Arousal. Each use adds 10 arousal (0-100) to the NPC who speaks. Only offered to the player's lovers, an open group off duty, or NPCs the player allowed intimacy with (the Hub's hotkey); a friend alone is not enough.",
+    "description": "The talk turns flirtatious, romantic or erotic and it really excites the speaking NPC: their arousal rises a little. Not for friendly talk, and not for a compliment or an advance from a stranger or from someone they turn down. Silent: never say or narrate this action or any level; just speak as you would.",
+    "note": "Needs OSL Aroused and Mantella Living World - Arousal. Each use adds 10 arousal (0-100) to the NPC who speaks. Only offered to someone who may be intimate and already stands close to the player (a friend or more), never to a stranger.",
     "key": "Aroused",
     "prompt": "If the conversation turns flirtatious, romantic or erotic and it genuinely excites you, begin your response with '{key}:'",
     "allowed_games": [
@@ -14,5 +14,5 @@
     "one-on-one": true,
     "multi-npc": true,
     "radiant": false,
-    "lw_gate": "intimate"
+    "lw_gate": "intimate+close"
 }

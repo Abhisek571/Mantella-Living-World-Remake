@@ -2,6 +2,7 @@
   - both action files are well formed, gated to NFF party members, and list exactly the orders the script knows;
   - every order is passed on to the handler (or order code) of the separate action it replaced, with the right choice;
   - an unknown order, and the legacy event (no arguments), tell the talk that nothing happened;
+  - anyone may be asked to join but children, Jarls, the player's house steward and other frameworks' followers;
   - the separate actions of the previous version stay registered for one version, and nothing else ships for them.
 usage: py -3 test/check_orders.py
 """
@@ -47,7 +48,7 @@ def branch(body, test):
 
 
 files = {f: load_json(os.path.join(ACTIONS, f)) for f in os.listdir(ACTIONS) if f.endswith('.json')}
-check('action files: JoinParty, FollowerOrder, PartyOrder', sorted(d['name'] for d in files.values()) == ['FollowerOrder', 'JoinParty', 'PartyOrder'],
+check('action files: JoinParty, FollowerOrder, PartyOrder, AgreePlan', sorted(d['name'] for d in files.values()) == ['AgreePlan', 'FollowerOrder', 'JoinParty', 'PartyOrder'],
       sorted(d['name'] for d in files.values()))
 order = files.get('mantella_mlw_order.json', {})
 party = files.get('mantella_mlw_party_order.json', {})
@@ -96,6 +97,20 @@ loot = branch(pbody, 'order == "loot_on" || order == "loot_off"')
 check('PartyOrder loot_on / loot_off: only from a party member, on or off', 'If SpeakerInParty(akSpeaker)' in loot and 'Loot(order == "loot_on")' in loot, loot)
 check('PartyOrder: an unknown order tells the talk nothing happened', 'which party order (" + order + ")' in pbody)
 check('PartyOrder legacy (no arguments): tells the talk nothing happened', 'Nothing happened' in event('OnPartyOrderLegacy'))
+
+# JoinParty: guards and stewards may be asked and decide themselves; the game still refuses who can never leave
+join = files.get('mantella_mlw_join.json', {})
+check('JoinParty: offered to guards too (no gate)', join.get('name') == 'JoinParty' and 'lw_gate' not in join, join.get('lw_gate'))
+check('JoinParty: who has a post keeps to it, and nobody promises to come without joining', all(
+    word in join.get('prompt', '') for word in ('guard', 'steward', 'post', 'now or later')), join.get('prompt'))
+refusal = function('JoinRefusal', returns='string')
+check('Join: guards and stewards are not refused by the game', bool(refusal) and 'IsGuard(' not in refusal and '0x050922' not in refusal, refusal)
+for who, test, text in (('a child', 'IsMinor(akActor)', 'is a child and cannot join'), ('a Jarl', 'IsJarl(akActor)', 'rules the hold and cannot leave'),
+                        ("the player's house steward", 'houseSteward && akActor.IsInFaction(houseSteward)', 'stays there')):
+    check(f'Join: {who} is refused', text in branch(refusal, test), branch(refusal, test))
+check("Join: another framework's follower is refused", 'IsPlayerTeammate()' in refusal, refusal)
+check('Join: a party member passes before every refusal', 0 < refusal.find('InParty(akNff, akActor)') < refusal.find('IsMinor('), refusal)
+check('Join: the Jarl faction is the one of Skyrim.esm', '0x050920, "Skyrim.esm"' in function('IsJarl', returns='bool'))
 
 # Registration: the two new actions, plus the separate ones of the previous version for one version
 registered = {(p, i): h for p, i, h in re.findall(r'RegisterForModEvent\((ADVANCED|PREFIX) \+ "(mantella_mlw_\w+)", "(\w+)"\)', SRC)}
@@ -158,6 +173,9 @@ check('Hub report: lists PartyMembers, no second alias walk', 'PartyMembers(nff)
 porder = function('PartyOrder')
 check('PartyOrder follow: turns relax off only when it is on',
       'nwsAllowSandbox.GetValue() >= 1.0' in porder and 'nff.ToggleSandbox()' in porder and porder.index('If abWait') < porder.index('nff.ToggleSandbox()'), porder)
+gather = function('Gather')
+check('Gather: ends relax when it is on, or they wander off again (seen live)',
+      'nwsAllowSandbox.GetValue() >= 1.0' in gather and gather.index('nff.DoTaskAll(14, 0)') < gather.index('nff.ToggleSandbox()'), gather)
 check('PartyOrder follow: the relax-off line is told back', 'no longer relax when the player stays put' in porder, porder)
 check('PartyOrder action: follow says it ends relax', 'follow also ends relax' in party['parameters']['order']['description'])
 nffw = function('WriteNffField')

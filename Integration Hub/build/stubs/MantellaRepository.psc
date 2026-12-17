@@ -10,3 +10,5 @@ bool property targetTrackingItemRemoved auto
 bool property targetTrackingOnObjectEquipped auto
 bool property targetTrackingOnObjectUnequipped auto
 int property MantellaStartHotkey auto
+bool property microphoneEnabled auto
+bool property useHotkeyToStartMic auto

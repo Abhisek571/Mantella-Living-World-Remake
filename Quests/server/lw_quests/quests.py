@@ -15,11 +15,14 @@ import time
 # Mantella runs with SKSE/Plugins/MantellaSoftware as its working folder
 CHANNEL_DIR = os.path.normpath(os.path.join(os.getcwd(), '..', 'StorageUtilData', 'MantellaLivingWorld'))
 LINES_FILE = 'quest_lines.json'
+TALK_FILE = 'conversation.json'  # the Integration Hub's: who talks, and the game's day
+KINDS = ('quest', 'work', 'other', 'service')
 MAX_LINES = 8          # per NPC
 MAX_PROMPT = 120       # characters of the player's words
 MAX_RESPONSE = 220     # characters of the NPC's words
 MAX_AGE = 60 * 60      # seconds: an older list is from another talk
 BASE_ID = re.compile(r'[0-9A-Fa-f]{1,8}\Z')
+FILE_ID = re.compile(r'([0-9A-Fa-f]{1,8})(?:-[0-9A-Fa-f]{1,8})?\Z')  # "<base>-<ref>": a second guard of one kind in the talk
 # Speech check lines (the game's own tag in front of the player's words): the game already picked the success or the
 # refusal answer by the player's real Speech skill or gold.
 SPEECH_NOTES = {
@@ -98,16 +101,16 @@ def _id_set(value) -> frozenset:
 def speakers(channel_dir: str = CHANNEL_DIR) -> list[dict]:
     """The NPCs the game says are in the talk: base_id, name, minor, mlwq_lines, mlwq_off (the module was off when
     their lines were last looked at), declined (line ids)."""
-    ids = (_read(os.path.join(channel_dir, 'conversation.json')).get('stringList') or {}).get('speakers')
+    ids = (_read(os.path.join(channel_dir, TALK_FILE)).get('stringList') or {}).get('speakers')
     if not isinstance(ids, list):
         return []
     out = []
     for value in ids:
-        base = str(value)
-        if not BASE_ID.match(base):
+        found = FILE_ID.match(str(value))
+        if not found:
             continue
-        npc = _flatten(_read(os.path.join(channel_dir, 'npc', base.upper() + '.json')))
-        out.append({'base_id': base.upper().rjust(6, '0')[-6:], 'name': npc.get('name') if isinstance(npc.get('name'), str) else '',
+        npc = _flatten(_read(os.path.join(channel_dir, 'npc', found[0].upper() + '.json')))
+        out.append({'base_id': found[1].upper().rjust(6, '0')[-6:], 'ref_id': npc.get('ref_id'), 'name': npc.get('name') if isinstance(npc.get('name'), str) else '',
                     'minor': _int(npc.get('minor')), 'mlwq_lines': _int(npc.get('mlwq_lines')),
                     'mlwq_off': _int(npc.get('mlwq_off')),
                     'declined': _id_set(npc.get('mlwq_declined'))})
@@ -144,7 +147,7 @@ def lines_for(entry: dict, now: float) -> list[dict]:
             continue
         out.append({'n': number, 'prompt': prompt, 'response': _clean(row.get('response'), MAX_RESPONSE),
                     'quest': _clean(row.get('quest_name') or row.get('quest'), 60),
-                    'kind': row.get('kind') if row.get('kind') in ('quest', 'other', 'service') else 'other',
+                    'kind': row.get('kind') if row.get('kind') in KINDS else 'other',
                     'id': str(row.get('id') or '').upper(),
                     'speech': row.get('speech') if row.get('speech') in SPEECH_NOTES else '',
                     'gold': _int(row.get('player_gold'), -1),
@@ -167,7 +170,7 @@ def _line_text(line: dict, name: str, declined: frozenset = frozenset()) -> str:
         text += f" {name}: \"{line['response']}\""
     if line['kind'] == 'quest' and line['quest']:
         text += f" (quest: {line['quest']})"
-    elif line['kind'] == 'service':
+    elif line['kind'] in ('work', 'service'):
         text += ' (service)'
     text += _speech_note(line)
     if line.get('id') and line['id'] in declined:
@@ -242,7 +245,7 @@ def _player_key(player) -> str:
 
 def load_today(channel_dir: str = CHANNEL_DIR) -> int:
     """The game day the talk started (whole days), -1 when not known."""
-    day = {k.lower(): v for k, v in _flatten(_read(os.path.join(channel_dir, 'conversation.json'))).items()}.get('day')
+    day = {k.lower(): v for k, v in _flatten(_read(os.path.join(channel_dir, TALK_FILE))).items()}.get('day')
     return int(_number(day))
 
 
@@ -333,6 +336,12 @@ def _lines_text(person: dict, entry: dict, name: str, now: float) -> str:
     return '\n'.join(parts)
 
 
+def _someone_elses(entry: dict, person: dict) -> bool:
+    """The list was made for another NPC of the same kind (two guards share a base id): both say who, and differ."""
+    ids = [value.upper().lstrip('0') for value in (entry.get('ref_id'), person.get('ref_id')) if isinstance(value, str) and value]
+    return len(ids) == 2 and ids[0] != ids[1]
+
+
 def npc_blocks(people: list[dict], entries: dict, now: float, told: dict | None = None,
                roles: dict | None = None) -> dict[str, tuple[str, str]]:
     """{base id: (name, text)} for each NPC in the talk with journal facts, a quest greeting not told before (told:
@@ -342,7 +351,7 @@ def npc_blocks(people: list[dict], entries: dict, now: float, told: dict | None 
     out = {}
     for person in people:
         entry = entries.get(person.get('base_id', ''))
-        if person.get('minor') or person.get('mlwq_off') or not entry:
+        if person.get('minor') or person.get('mlwq_off') or not entry or _someone_elses(entry, person):
             continue
         name = person.get('name') or (entry.get('name') if isinstance(entry.get('name'), str) else '') or 'This NPC'
         parts = roles_for(roles.get(person['base_id']), entry, name) if _fresh(entry, now) else []

@@ -8,8 +8,8 @@ from pathlib import Path
 SERVER = Path(sys.argv[1])
 sys.path.insert(0, str(SERVER))
 import living_world
-from living_world import bio_evolve as B, command, contracts, embed, lw_state, memory, release as R
-memory.SUMMARY_RETRY_SECONDS = 0
+from living_world import bio_evolve as B, command, contracts, embed, lw_state, memory, memory_reply, release as R
+memory_reply.SUMMARY_RETRY_SECONDS = 0
 embed.use(None)
 
 FAILS = []

@@ -8,9 +8,9 @@ from pathlib import Path
 SERVER = Path(sys.argv[1])
 sys.path.insert(0, str(SERVER))
 import living_world
-from living_world import (bio_evolve as B, characters as C, command, contracts, embed, facts_history as F, lw_state, memory,
+from living_world import (bio_evolve as B, characters as C, command, contracts, embed, facts_history as F, lw_state, memory, memory_reply,
                           npc_block, prompt_rules, release as R)
-memory.SUMMARY_RETRY_SECONDS = 0
+memory_reply.SUMMARY_RETRY_SECONDS = 0
 embed.use(None)
 
 FAILS = []

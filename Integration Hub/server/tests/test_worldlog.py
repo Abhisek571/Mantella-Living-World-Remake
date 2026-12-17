@@ -477,6 +477,16 @@ adult_now = dict(nofile, minor=0)
 check('once the game says adult, the next talk has it', len(N.catch_up(ust, adult_now, 41.1, ctx(adult_now))) == 1)
 check('the unknown flag is never stored', not any(e.get('unconfirmed') for e in W.read_people(ust).values()))
 
+# --- a full log, then an older save: what happens now is kept although its game day is the lowest --------------------------
+full = memory.MemoryStore(str(tmp / 'conv'), 'full')
+W.change_log(full, lambda log: log['events'].extend(
+    {'id': f'f{i}', 'kind': 'custom', 'day': 100.0 + i / 10, 'true_text': f'Event {i}.', 'public_text': f'Event {i}.', 'logged': 1000.0 + i,
+     'involved': [], 'present': [], 'known': {}, 'wipes': [], 'retracted': False} for i in range(W.MAX_EVENTS)) or True)
+died = W.log_event(full, 'death', 'Hod died.', 'Hod died.', 20.5, {'town': 'Riverwood'}, involved=[W.identify(HOD, {'speakers': [HOD]})])
+check('a death after loading an older save is kept in a full log', died is not None and '0BBB01' in W.dead_bases(full, 21), died)
+check('...the one written longest ago went, and the log stays in order of days', len(W.events(full)) == W.MAX_EVENTS and W.find(full, 'f0') is None
+      and W.find(full, 'f1') is not None and [e['day'] for e in W.events(full)] == sorted(e['day'] for e in W.events(full)))
+
 # --- performance: 500 events, 200 NPCs ---------------------------------------------------------------------------------
 perf = memory.MemoryStore(str(tmp / 'conv'), 'perf')
 towns = ['Riverwood', 'Whiterun', 'Rorikstead', 'Winterhold']

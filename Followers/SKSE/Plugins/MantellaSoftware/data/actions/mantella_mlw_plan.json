@@ -1,0 +1,51 @@
+{
+    "identifier": "mantella_mlw_plan",
+    "name": "AgreePlan",
+    "description": "Agree on a plan for the next fight, with a part for each follower.",
+    "note": "Needs Mantella Living World - Followers and Nether's Follower Framework. Turn off Mantella's own Follow, Unfollow, Wait and Loot. Only offered for members of your Nether's Follower Framework party. Needs Advanced Actions on in Mantella. Not during a fight. Each follower fights in their part until the next fight against three or more enemies is over, or for 12 game hours; then their own orders are back.",
+    "key": "AgreePlan",
+    "enabled": true,
+    "lw_gate": "nff=1",
+    "parameters": {
+        "source": {
+            "type": "array",
+            "description": "The followers who take this part.",
+            "items": {
+                "type": "string"
+            },
+            "scope": "conversation"
+        },
+        "role": {
+            "type": "string",
+            "enum": [
+                "stay_close",
+                "stay_out",
+                "melee",
+                "ranged",
+                "magic",
+                "tank",
+                "healer"
+            ],
+            "description": "Their part in the fight."
+        },
+        "plan": {
+            "type": "string",
+            "description": "The whole plan in one short sentence."
+        }
+    },
+    "required": [
+        "source",
+        "role",
+        "plan"
+    ],
+    "prompt": "If you and the player settle on a plan for a fight ahead, begin your response with '{key}:'",
+    "allowed_games": [
+        "skyrim"
+    ],
+    "requires_response": false,
+    "is-interrupting": false,
+    "allow_repeat": true,
+    "one-on-one": true,
+    "multi-npc": true,
+    "radiant": false
+}

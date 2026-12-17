@@ -56,6 +56,9 @@ check('length words', [B.length(5, False), B.length(40, False), B.length(80, Fal
 check('when: same day, afternoon', B.when(FIGHT, TODAY) == 'earlier today, in the afternoon', B.when(FIGHT, TODAY))
 check('when: yesterday', B.when(FIGHT, TODAY + 1) == 'yesterday in the afternoon')
 check('when: going on now', B.when(dict(FIGHT, active=1), TODAY) == 'going on now')
+plan = lambda kept: B.prompt_text([{'name': 'Lydia', 'ref_id': LYDIA}], [FIGHT], TODAY, REF, plan_of=lambda s: kept)
+check('the plan agreed before it', 'The plan agreed on before it: Hold the bridge' in plan('41.5|41.7|Hold the bridge') and 'Hold' in plan('41.5|0|Hold the bridge'), plan('41.5|41.7|Hold the bridge'))
+check('a plan for another fight, none, or rubbish', all('plan agreed' not in plan(kept) for kept in ('41.7|0|Hold', '41.0|41.5|Hold', None, 'Hold', 'x|y|Hold')))
 check('a summon\'s damage counts for its owner', B.dealt(FIGHT)[PLAYER] == 380 and ATRONACH not in B.dealt(FIGHT), B.dealt(FIGHT))
 
 # --- a fighter's account -------------------------------------------------------------------------------------------

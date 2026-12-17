@@ -93,14 +93,16 @@ float Property SPEED_LINE_GAP = 8.0 AutoReadOnly
 ; Mantella quiet about outfits from the player's scene start until its quiet time after the scene ends.
 string Property HUB_PLUGIN = "Mantella Living World - Integration Hub.esp" AutoReadOnly
 string Property QUIET_REASON = "ostim" AutoReadOnly
-; A scene that ended with no Mantella talk running (live test 12: two scenes with Gerdur before any talk began) is kept
+; A scene that ended with no Mantella talk running (two scenes before any talk began, for one) is kept
 ; on each partner, "<game time>|<summary line>", and told to the next talk she joins. At most MAX_PENDING per partner.
 string Property KEY_PENDING = "MAE_PendingScenes" AutoReadOnly
-; Past MAX_PENDING the oldest is not lost: it is counted here and told as "and N earlier times".
+; Past MAX_PENDING the oldest is not lost: it is counted here and told as "N more times", with the game time of the last one
+; counted, by which the Hub says that it has stored them (ACK_PATH).
 string Property KEY_PENDING_EARLIER = "MAE_PendingScenesEarlier" AutoReadOnly
+string Property KEY_PENDING_EARLIER_AT = "MAE_PendingScenesEarlierAt" AutoReadOnly
 int Property MAX_PENDING = 3 AutoReadOnly
 ; With the Integration Hub a kept scene is sent at every talk the partner joins until the Hub has stored it in a memory
-; (it lists "<name>|<scene time>" here); a talk that ends early no longer loses it (live test 16). Without the Hub it is
+; (it lists "<name>|<scene time>" here); a talk that ends early does not lose it. Without the Hub it is
 ; sent once, as before.
 string Property ACK_PATH = "MantellaLivingWorld/scene_ack.json" AutoReadOnly
 ; The Hub's cover: string id / location (the place as the game names it; "" outdoors), int hold_form (a Skyrim.esm hold
@@ -128,30 +130,25 @@ EndFunction
 ; A partner joins a talk: the scenes she had with the player while no talk was running are told now, oldest first,
 ; with how long ago. Kept while a child is in the talk (nothing about a scene reaches it).
 Event OnNpcAdded(Form akActor)
-	If StorageUtil.GetIntValue(None, "MLW_TimingOn", 0) == 1  ; speed testing (off by default): one stage-time row
-		MiscUtil.WriteToFile("Data/SKSE/Plugins/StorageUtilData/MantellaLivingWorld/timing_game.csv", StorageUtil.GetIntValue(None, "MLW_TimingTalk", 0) + "," + Utility.GetCurrentRealTime() + ",MAE_Live,OnNpcAdded_start,\n", true, false)
-	EndIf
+	MAE_Common.TimingRow("MAE_Live", "OnNpcAdded_start")
 	; the children around this talk are watched from now on (a far child is taken out of it before the next request)
 	MAE_Npc children = Game.GetFormFromFile(0x000827, "Mantella Living World - OStim Expansion.esp") as MAE_Npc
 	If children
 		children.Watch()
 	EndIf
 	Actor npc = akActor as Actor
-	If !npc || npc == PlayerRef || StorageUtil.StringListCount(npc, KEY_PENDING) == 0 || MAE_Text.MinorInTalk() || !MAE_Text.PlayerInTalk()
+	If !npc || npc == PlayerRef || StorageUtil.StringListCount(npc, KEY_PENDING) == 0 || MAE_Talk.MinorInTalk() || !MAE_Talk.PlayerInTalk()
 		Return  ; kept for her next talk with the player (never told to a radiant talk between NPCs)
-	EndIf
-	int earlier = StorageUtil.GetIntValue(npc, KEY_PENDING_EARLIER, 0)
-	If earlier > 0
-		AddEvent("Earlier still, with no conversation going on: " + npc.GetDisplayName() + " and the player had " + earlier + " more scene(s) together before these.")
-		StorageUtil.UnsetIntValue(npc, KEY_PENDING_EARLIER)
 	EndIf
 	bool hub = Game.IsPluginInstalled(HUB_PLUGIN)
 	If hub
 		DropStored(npc)
 		If StorageUtil.StringListCount(npc, KEY_PENDING) == 0
+			ForgetEarlier(npc)
 			Return
 		EndIf
 	EndIf
+	TellEarlier(npc, hub)
 	float now = Utility.GetCurrentGameTime()
 	int i = 0
 	While i < StorageUtil.StringListCount(npc, KEY_PENDING)
@@ -166,14 +163,48 @@ Event OnNpcAdded(Form akActor)
 	If !hub
 		StorageUtil.StringListClear(npc, KEY_PENDING)
 	EndIf
-	If StorageUtil.GetIntValue(None, "MLW_TimingOn", 0) == 1  ; speed testing (off by default): one stage-time row
-		MiscUtil.WriteToFile("Data/SKSE/Plugins/StorageUtilData/MantellaLivingWorld/timing_game.csv", StorageUtil.GetIntValue(None, "MLW_TimingTalk", 0) + "," + Utility.GetCurrentRealTime() + ",MAE_Live,OnNpcAdded_end,\n", true, false)
-	EndIf
+	MAE_Common.TimingRow("MAE_Live", "OnNpcAdded_end")
 EndEvent
+
+; The scenes past MAX_PENDING, as a number. Like the others they are told at every talk until the Integration Hub has stored
+; them; once only without the Hub, or when a save from before their time was kept still has some.
+Function TellEarlier(Actor akNpc, bool abHub)
+	int earlier = StorageUtil.GetIntValue(akNpc, KEY_PENDING_EARLIER, 0)
+	If earlier <= 0
+		Return
+	EndIf
+	string times = "one more time"
+	If earlier > 1
+		times = earlier + " more times"
+	EndIf
+	string line = "Earlier still, with no conversation going on: " + akNpc.GetDisplayName() + " and the player were intimate " + times + " before these."
+	string at = StorageUtil.GetStringValue(akNpc, KEY_PENDING_EARLIER_AT)
+	If at != ""
+		line += " {t=" + at + "}"
+	EndIf
+	AddEvent(line)
+	If !abHub || at == ""
+		ForgetEarlier(akNpc)
+	EndIf
+EndFunction
+
+Function ForgetEarlier(Actor akNpc)
+	StorageUtil.UnsetIntValue(akNpc, KEY_PENDING_EARLIER)
+	StorageUtil.UnsetStringValue(akNpc, KEY_PENDING_EARLIER_AT)
+EndFunction
+
+; The Hub has the number in a memory: what is counted from now on starts at 0.
+Function DropEarlierStored(Actor akNpc)
+	string at = StorageUtil.GetStringValue(akNpc, KEY_PENDING_EARLIER_AT)
+	If at != "" && JsonUtil.StringListFind(ACK_PATH, "stored", akNpc.GetDisplayName() + "|" + at) >= 0
+		ForgetEarlier(akNpc)
+	EndIf
+EndFunction
 
 ; The kept scenes of this partner that the Integration Hub has stored: no longer sent.
 Function DropStored(Actor akNpc)
 	JsonUtil.Unload(ACK_PATH, false)  ; the Hub writes the file outside the game: read it fresh
+	DropEarlierStored(akNpc)
 	string name = akNpc.GetDisplayName()
 	int i = StorageUtil.StringListCount(akNpc, KEY_PENDING)
 	While i > 0
@@ -197,9 +228,14 @@ Function KeepForLater(string asLine)
 	int i = 0
 	While i < sceneActors.Length
 		Actor partner = sceneActors[i]
-		If partner && partner != PlayerRef && !MAE_Text.IsChildActor(partner)
+		If partner && partner != PlayerRef && !MAE_Common.IsMinor(partner)
 			StorageUtil.StringListAdd(partner, KEY_PENDING, entry)
+			If StorageUtil.StringListCount(partner, KEY_PENDING) > MAX_PENDING
+				DropStored(partner)  ; one already in a memory is not counted again
+			EndIf
 			While StorageUtil.StringListCount(partner, KEY_PENDING) > MAX_PENDING
+				string oldest = StorageUtil.StringListGet(partner, KEY_PENDING, 0)
+				StorageUtil.SetStringValue(partner, KEY_PENDING_EARLIER_AT, StringUtil.Substring(oldest, 0, StringUtil.Find(oldest, "|")))
 				StorageUtil.StringListRemoveAt(partner, KEY_PENDING, 0)
 				StorageUtil.AdjustIntValue(partner, KEY_PENDING_EARLIER, 1)  ; counted, never silently lost
 			EndWhile
@@ -216,8 +252,8 @@ EndEvent
 
 ; A save quit mid-scene comes back quiet: end it once the player is not in a scene.
 Event OnMenuClose(string asMenuName)
-	; Registrations added after a save was made reach it here: live test 19 loaded a save from before this script listened
-	; for MantellaConversation_NPC_Added, so OnNpcAdded never ran and the child watch never started. A talk running
+	; Registrations added after a save was made reach it here: in a save from before this script listened
+	; for MantellaConversation_NPC_Added, OnNpcAdded never runs and the child watch never starts. A talk running
 	; after the load is watched at once.
 	Register()
 	MAE_Npc children = Game.GetFormFromFile(0x000827, "Mantella Living World - OStim Expansion.esp") as MAE_Npc
@@ -233,7 +269,7 @@ Event OnMenuClose(string asMenuName)
 	; A scene saved mid-way never sends its end event: forget it, or a new scene with the same thread id is not seen as new.
 	sceneThread = -1
 	MAE_Text.ClearStopAsked(0)  ; the player's thread is always 0: a stop saved mid-way must not keep the next scene untracked
-	MLW_Hub hub = Hub()
+	MLW_Hub hub = MAE_HubLink.Hub()
 	If hub
 		hub.Unquiet(QUIET_REASON)
 	EndIf
@@ -241,7 +277,7 @@ EndEvent
 
 ; The hub's troubleshooting report asks every module for its state.
 Event OnReportRequest()
-	MLW_Hub hub = Hub()
+	MLW_Hub hub = MAE_HubLink.Hub()
 	If !hub
 		Return
 	EndIf
@@ -257,13 +293,9 @@ Event OnReportRequest()
 	EndIf
 EndEvent
 
-MLW_Hub Function Hub()
-	Return Game.GetFormFromFile(0x000820, HUB_PLUGIN) as MLW_Hub
-EndFunction
-
 ; Asks the hub for quiet while the player's scene undresses and redresses everyone (hub setting "During scenes").
 Function QuietOutfits()
-	MLW_Hub hub = Hub()
+	MLW_Hub hub = MAE_HubLink.Hub()
 	GlobalVariable duringScenes = Game.GetFormFromFile(0x000808, HUB_PLUGIN) as GlobalVariable
 	If hub && (!duringScenes || duringScenes.GetValueInt() == 1)
 		hub.Quiet(QUIET_REASON)
@@ -295,7 +327,7 @@ Event OnThreadEnd(string asEventName, string asArg, float afThreadID, Form akSen
 		sceneThread = -1
 		SendSummary()
 	EndIf
-	MLW_Hub hub = Hub()
+	MLW_Hub hub = MAE_HubLink.Hub()
 	If hub
 		hub.Log("ostim", "scene end, thread " + (afThreadID as int))
 	EndIf
@@ -422,7 +454,7 @@ Function BeginScene(int aiThreadID, string asPartners)
 	; Saves made before the pace event existed never ran OnInit again.
 	Register()
 	QuietOutfits()
-	MLW_Hub hub = Hub()
+	MLW_Hub hub = MAE_HubLink.Hub()
 	If hub
 		hub.Log("ostim", "scene start, thread " + aiThreadID + ", with " + asPartners)
 	EndIf
@@ -587,7 +619,7 @@ bool Function PollOnlookers()
 	While near && i < near.Length
 		Actor someone = near[i] as Actor
 		If someone && someone != PlayerRef && !someone.IsDead() && !someone.IsDisabled() && sceneActors.Find(someone) < 0
-			If MAE_Text.IsChildActor(someone)
+			If MAE_Common.IsMinor(someone)
 				EndForChild()
 				Return true
 			ElseIf noticed && IsNewOnlooker(someone)
@@ -606,7 +638,7 @@ bool Function IsNewOnlooker(Actor akActor)
 		Return false
 	EndIf
 	Return !akActor.IsDead() && akActor.GetSleepState() < 3 && !akActor.IsUnconscious() && !OActor.IsInOStim(akActor) \
-			&& !MAE_Text.InTalk(akActor) && CanNoticePlayer(akActor)
+			&& !MAE_Talk.InTalk(akActor) && CanNoticePlayer(akActor)
 EndFunction
 
 ; Line of sight is only geometry: while the player is invisible or sneaking, the actor must also detect the player.
@@ -782,7 +814,7 @@ Function AfterScene()
 	int i = 0
 	While i < sceneActors.Length
 		Actor partner = sceneActors[i]
-		If partner && partner != PlayerRef && !MAE_Text.IsChildActor(partner)
+		If partner && partner != PlayerRef && !MAE_Common.IsMinor(partner)
 			MAE_Together.Count(partner, false)
 			MAE_Aftercare.Open(partner)
 			If affection
@@ -943,7 +975,7 @@ string Function StyleHint(Actor akPartner)
 EndFunction
 
 bool Function ArousalLoaded()
-	Return Game.GetModByName("Mantella Living World - Arousal.esp") != 255 || Game.GetLightModByName("Mantella Living World - Arousal.esp") != 65535
+	Return MAE_Common.PluginLoaded("Mantella Living World - Arousal.esp")
 EndFunction
 
 Function RequestTier(Actor akActor)
@@ -984,14 +1016,14 @@ Function SendSummary()
 		Return
 	EndIf
 	; no talk with the player (none, or a radiant one between NPCs), or a child in it: her next talk is told (OnNpcAdded)
-	If !ConversationRunning() || MAE_Text.MinorInTalk()
+	If !ConversationRunning() || MAE_Talk.MinorInTalk()
 		KeepForLater(line)
 		Return
 	EndIf
 	If sexual
 		line += AftercareLine()
 	EndIf
-	; told at once with a turn of its own when Mantella waits for the player (live test 18: it only went out with the
+	; told at once with a turn of its own when Mantella waits for the player (else it only goes out with the
 	; player's next line, behind the scene's out-of-date lines, which the Hub now drops)
 	SendEndLine(line)
 EndFunction
@@ -1019,7 +1051,7 @@ string Function SummaryLine()
 		line += " in " + here.GetName()
 	EndIf
 	int minutes = Math.Floor((Utility.GetCurrentRealTime() - sceneStart) / 60.0 + 0.5)
-	; whole words: Papyrus keeps one copy of strings that differ only in case, so a lone "s" came out as "S" (live test 17)
+	; whole words: Papyrus keeps one copy of strings that differ only in case, so a lone "s" can come out as "S"
 	If minutes > 1
 		line += " after about " + minutes + " minutes"
 	ElseIf minutes == 1
@@ -1033,7 +1065,7 @@ string Function SummaryLine()
 	EndIf
 	int i = 0
 	While i < count
-		acts = MAE_Text.ListAdd(acts, sceneActs[i], i == count - 1 && count > 1)
+		acts = MAE_Common.ListAdd(acts, sceneActs[i], i == count - 1 && count > 1)
 		i += 1
 	EndWhile
 	If acts != ""
@@ -1061,7 +1093,7 @@ string Function SummaryLine()
 				times = "once"
 			EndIf
 			named += 1
-			climaxes = MAE_Text.ListAdd(climaxes, who + " " + times, named == climaxed && climaxed > 1)
+			climaxes = MAE_Common.ListAdd(climaxes, who + " " + times, named == climaxed && climaxed > 1)
 		EndIf
 		i += 1
 	EndWhile
@@ -1100,7 +1132,7 @@ bool Function ConversationRunning()
 	If MAE_TestMode.GetValueInt() == 1
 		Return true
 	EndIf
-	Return MAE_Text.PlayerInTalk()
+	Return MAE_Talk.PlayerInTalk()
 EndFunction
 
 ; "Mjoll and the player"; with two partners "Mjoll, Aela and the player" (Partners joins the last name with "and").
@@ -1126,7 +1158,7 @@ string Function Partners(int aiThreadID)
 	int i = 0
 	While i < actors.Length
 		If actors[i] && actors[i] != PlayerRef
-			If MAE_Text.IsChildActor(actors[i])
+			If MAE_Common.IsMinor(actors[i])
 				Return ""  ; no line about a scene with a child in it, and no tracking of it
 			EndIf
 			count += 1
@@ -1139,7 +1171,7 @@ string Function Partners(int aiThreadID)
 	While i < actors.Length
 		If actors[i] && actors[i] != PlayerRef
 			named += 1
-			list = MAE_Text.ListAdd(list, actors[i].GetDisplayName(), named == count && count > 1)
+			list = MAE_Common.ListAdd(list, actors[i].GetDisplayName(), named == count && count > 1)
 		EndIf
 		i += 1
 	EndWhile
@@ -1163,7 +1195,7 @@ string Function SexualActs(string asSceneID)
 	string list = ""
 	i = 0
 	While i < count
-		list = MAE_Text.ListAdd(list, seen[i], i == count - 1 && count > 1)
+		list = MAE_Common.ListAdd(list, seen[i], i == count - 1 && count > 1)
 		i += 1
 	EndWhile
 	Return list
@@ -1193,7 +1225,7 @@ Function SendLine(string asLine, float afCooldown, string asExtra = "", float af
 	EndIf
 	MantellaConversation conversation = Game.GetFormFromFile(0x03D41A, "Mantella.esp") as MantellaConversation
 	; Nothing about a scene reaches a conversation with a child in it, or one the player is not in.
-	If !conversation || !conversation.IsRunning() || MAE_Text.MinorInTalk() || !MAE_Text.PlayerInTalk()
+	If !conversation || !conversation.IsRunning() || MAE_Talk.MinorInTalk() || !MAE_Talk.PlayerInTalk()
 		Return
 	EndIf
 	AddEvent(asLine)
@@ -1201,7 +1233,7 @@ Function SendLine(string asLine, float afCooldown, string asExtra = "", float af
 		AddEvent(asExtra)
 	EndIf
 	float now = Utility.GetCurrentRealTime()
-	If !awaitingPlayer || conversation.GetIsTalking() || Elapsed(lastTurnTime, now) < afCooldown || Utility.RandomFloat(0.0, 1.0) >= afTurnChance
+	If !awaitingPlayer || conversation.GetIsTalking() || MLW_Command.MicHoldsTurn() || Elapsed(lastTurnTime, now) < afCooldown || Utility.RandomFloat(0.0, 1.0) >= afTurnChance
 		Return
 	EndIf
 	; Let Mantella take the queued event before the turn reads it.
@@ -1219,8 +1251,8 @@ Event OnSceneEndLine(string asEventName, string asLine, float afNum, Form akSend
 	EndIf
 EndEvent
 
-; A scene's end line always asks for a turn of its own, as the start line does. Live tests 18 and 19: the start line got
-; its turn, the end line never did and went out only with the player's next line; SendLine asks only at that very
+; A scene's end line always asks for a turn of its own, as the start line does, or it goes out only with the
+; player's next line: SendLine asks only at that very
 ; moment, and at the end Mantella can still be busy (the partner's own voice line keeps GetIsTalking on, or a reply is
 ; finishing). So the turn waits (up to END_TURN_WAIT) for Mantella to wait for the player and stop talking. It is not
 ; asked for when the player's own line went out meanwhile (it carried the end line), when the talk ended, or when a
@@ -1233,15 +1265,18 @@ Function SendEndLine(string asLine)
 		Return
 	EndIf
 	MantellaConversation conversation = Game.GetFormFromFile(0x03D41A, "Mantella.esp") as MantellaConversation
-	If !conversation || !conversation.IsRunning() || MAE_Text.MinorInTalk() || !MAE_Text.PlayerInTalk()
+	If !conversation || !conversation.IsRunning() || MAE_Talk.MinorInTalk() || !MAE_Talk.PlayerInTalk()
 		Return
 	EndIf
 	bool queuedWhileWaiting = awaitingPlayer
 	int repliesBefore = npcReplies
 	AddEvent(asLine)
+	If MLW_Command.MicHoldsTurn()
+		Return  ; it goes with the player's next line
+	EndIf
 	float waited = 0.0
 	While waited < END_TURN_WAIT
-		If !conversation.IsRunning() || MAE_Text.MinorInTalk() || !MAE_Text.PlayerInTalk()
+		If !conversation.IsRunning() || MAE_Talk.MinorInTalk() || !MAE_Talk.PlayerInTalk()
 			Return
 		ElseIf queuedWhileWaiting && npcReplies != repliesBefore
 			Return  ; the player's line went out meanwhile and carried the end line
@@ -1268,11 +1303,7 @@ Function RequestTurn(MantellaConversation akConversation, float afStamp)
 	akConversation.AddExtraRequestAction(EVENT_TURN)
 	; RequestContinueConversation(true) waits (up to 5 s) for an action result, then re-arms that wait for the next
 	; action. Answer it first: sent after the call, it would cancel the next real action's wait instead.
-	int done = ModEvent.Create("Mantella_ActionResponseCompleted")
-	If done
-		ModEvent.PushString(done, EVENT_TURN)
-		ModEvent.Send(done)
-	EndIf
+	MAE_Common.ActionDone(EVENT_TURN)
 	akConversation.RequestContinueConversation(true)
 EndFunction
 
@@ -1281,12 +1312,8 @@ Function AddEvent(string asLine)
 		MAE_Text.TestLog("EVENT|" + asLine)
 		Return
 	EndIf
-	If MAE_Text.MinorInTalk()
+	If MAE_Talk.MinorInTalk()
 		Return
 	EndIf
-	int handle = ModEvent.Create("MantellaAddEvent")
-	If handle
-		ModEvent.PushString(handle, asLine)
-		ModEvent.Send(handle)
-	EndIf
+	MAE_Common.AddEvent(asLine)
 EndFunction

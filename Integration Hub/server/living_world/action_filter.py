@@ -57,7 +57,7 @@ ADULT_GATES = {'close', 'intimate', 'adult'}
 #   close          not close (a stranger is the likely case; close actions are adult ones)
 #   intimate       not intimate (intimate stays closed when unknown)
 #   follower       not a follower (a follower's file is always on disk already)
-#   guard          not a guard (MISSING_FIELD: "guard=0" opens JoinParty, as for almost everyone; "guard" stays shut)
+#   guard          not a guard ("guard" stays shut until the file is written)
 #   authority      not a guard, Jarl or steward (the crime actions stay shut until the file is written)
 #   rated          not rated ("unrated" only ever comes with intimate+scene, both closed when unknown)
 #   scene          not in a scene (scene-only actions shut; only action files that declare the gate read it)
@@ -238,6 +238,15 @@ JOIN_ACTION = 'mantella_mlw_join'
 BASIC_FOLLOW = 'mantella_npc_follow'
 BASIC_FOLLOW_NAMES = {'Follow', 'Unfollow'}
 ORDER_NAME = 'FollowerOrder'
+
+
+def without_dates(tools: list[dict], speakers: list[dict]) -> list[dict]:
+    """tools without the "date" choice (Relationships' PlanOuting) unless everyone in the talk is confirmed an adult. The
+    game side refuses it too; this way a child is never offered it."""
+    if speakers and all(adult(npc) for npc in speakers):
+        return tools
+    from .events import without_kinds  # not at the top: events.py uses the memory modules
+    return [t for t in (without_kinds(t, {'date'}) if isinstance(t, dict) else t for t in tools or []) if t is not None]
 
 
 def without_basic_follow(tools: list[dict], speakers: list[dict], gates: dict[str, str]) -> list[dict]:

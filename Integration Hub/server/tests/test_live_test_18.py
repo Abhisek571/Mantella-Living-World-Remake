@@ -10,8 +10,8 @@ from pathlib import Path
 SERVER = Path(sys.argv[1]).resolve()
 sys.path.insert(0, str(SERVER))
 import living_world as LW
-from living_world import embed, lw_state, memory, menu_dialogue as MD, trade
-memory.SUMMARY_RETRY_SECONDS = 0
+from living_world import embed, lw_state, memory, memory_reply, menu_dialogue as MD, trade
+memory_reply.SUMMARY_RETRY_SECONDS = 0
 embed.use(None)
 
 FAILS = []
@@ -127,8 +127,8 @@ def part_child_lines(tmp):
     names = lw_state.load_children_near()
     check('the game side\'s list of children near the player is read', names == ['Dorthe', 'Frodnar'], names)
     near = LW.children_near_line(names, [{'name': 'Haelga'}])
-    check('a child near but not in the talk: one line, no block', near.startswith('(A child, Dorthe, Frodnar, is near the player')
-          and 'Almost under no circumstances' in near and 'another room or illusion magic' in near, near)
+    check('a child near but not in the talk: the subject is dropped, with no exception', near.startswith('(A child, Dorthe, Frodnar, is near the player')
+          and 'drops the subject at once' in near and 'unless' not in near and 'lmost' not in near, near)
     check('a child who is in the talk is not named again', LW.children_near_line(['Dorthe'], [{'name': 'Dorthe'}]) == '')
     check('nobody near: nothing', LW.children_near_line([], [{'name': 'Haelga'}]) == '')
 

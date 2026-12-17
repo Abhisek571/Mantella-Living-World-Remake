@@ -2,6 +2,27 @@
 
 Every change to Mantella Living World - Integration Hub. The Nexus page lists only the main changes for each version.
 
+## Unreleased
+
+### New
+- Talk box: one key (none by default, set it in the MCM) opens a box during a talk with everything you can do in it: interrupt, whisper, shout, look around, remember this moment, bring your companions, commands, end the talk. Hold the key to interrupt at once.
+- NPCs know what "this" and "that" mean: the thing or person under your crosshair.
+- A fight cuts a talk short: the NPC drops the line and reacts to the danger. Walking 12 m away ends a talk. Shouting a nearby NPC's name brings them in. Each has its own switch on the Annoyances page.
+- NPCs keep small things from your talks: a shared joke, a nickname, advice, a story about themselves, how you asked to be treated, a place they long to see. Each needs the real words behind it. Read and delete them on the NPCs page.
+- Moments you lived through together come up again when they fit: the same place, the same weather, a year later. Taking someone to the place they wished to see becomes a moment too.
+- Quarrels last for a week unless you make up.
+- Follower voices page: finds followers with a recorded voice in your mods and gives them that voice in XTTS. Only with the permission of the voice actor and the mod author; sex scenes need their own.
+
+### Fixed
+- After 1,000 noted events, news and deaths are no longer forgotten when you load an older save: the events written last stay.
+- Writing an NPC's diary entry or shortening their long memory no longer holds their memory file back from a new talk with them.
+- Two guards of one kind in one talk no longer share what the game says about them.
+- How many more scenes you had before the last three is now remembered as well.
+- A file another program holds open no longer counts as empty and is not written over.
+- The two memory settings for facts (memory_facts_tokens) and for everything together (memory_hard_cap) are used.
+- When a step goes wrong and the talk goes on without it, Mantella's log says so once, with whom or what it was about.
+- The Console no longer gets anybody's reference id when the game cannot say who is a child.
+
 ## 1.4.2 (2026-12-06)
 
 ### Fixed

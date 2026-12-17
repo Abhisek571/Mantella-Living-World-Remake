@@ -47,6 +47,7 @@ def body(src, header):
 
 
 SRC = read(SCRIPTS, 'MLWT_Consent.psc')
+COMMON = read(REPO, 'Shared', 'Scripts', 'Common.psc')
 TOUCH_SRC = read(SCRIPTS, 'MLWT_Touch.psc')
 AWWW_KEYS = ['pat', 'kiss', 'french', 'peck', 'chin', 'caress', 'poke', 'pinch', 'flick', 'boop', 'ears', 'hug', 'lap',
              'sit', 'feetup', 'thigh']  # the API's asWhat keys, groups left out
@@ -89,7 +90,7 @@ def check_api():
     check(not data.get('parameters') and data['enabled'] and not data['radiant'], 'no parameters, on, not in radiant talks')
     check('"MantellaConversation_Advanced_Action_" + ACTION_STOP' in reg and '"MantellaConversation_Action_" + ACTION_STOP' in reg,
           'both Mantella action events are heard')
-    check('ModEvent.PushString(handle, ACTION_STOP)' in body(SRC, 'Function ActionDone'), 'the action is answered as done')
+    check(SRC.count('MLWT_Common.ActionDone(ACTION_STOP)') == 2, 'the action is answered as done, from both events')
     stop = body(SRC, 'Function StopTouch')
     check('akNpc != Touch().AwwwTarget(None)' in stop and 'Return' in stop, 'stop only acts on the NPC in the scene')
     mark = body(SRC, 'Function MarkInScene')
@@ -126,7 +127,7 @@ def check_when():
     check('!minor && On("touch_consent")' in apply and '!minor && On("touch_privacy")' in apply, 'a child skips the adult rules')
     check(all(TABLE[k]['child'] == (k in ('pat', 'hug', 'boop')) for k in KEYS), 'a child: only pat, hug and boop')
     touch_ev = body(SRC, 'Event OnAwwwTouchStarted')
-    check('touch.IsMinor(npc) && !keyChildOk[i]' in touch_ev and 'Awww.Interrupt(npc, ChildReason())' in touch_ev,
+    check('MLWT_Common.IsMinor(npc) && !keyChildOk[i]' in touch_ev and 'Awww.Interrupt(npc, ChildReason())' in touch_ev,
           'a child touch that slipped through is stopped')
 
 
@@ -208,7 +209,7 @@ def check_decision():
     check('maras == 2 || maras == 3' in tier and 'maras == 4 && tier > TIER_FRIEND' in tier, 'Relationships: engaged or married a partner, crisis a friend')
     check('NpcFileInt(akNpc, "maras")' in tier and 'JsonUtil.JsonExists(path)' in body(SRC, 'int Function NpcFileInt'),
           'Relationships is read from the npc file only when it is there (no dependency)')
-    check('Game.GetFormFromFile(0x000823, HUB_PLUGIN) as MLW_Channel' in body(SRC, 'string Function NpcPath'), 'the npc file name comes from the Hub')
+    check('!MLWT_Common.HubLoaded()' in body(SRC, 'string Function NpcPath'), 'no npc file without the Hub, which keeps them')
     grouping = body(SRC, 'Function Refresh')
     check('FirstWithReason(akReasons, reason) == i' in grouping, 'one Refuse per reason group')
     trait = body(SRC, 'int Function TraitFrom')
@@ -266,7 +267,7 @@ def check_escalation():
     check(float(prop('NO_TOUCH_SECONDS')) <= 300.0, 'the window is short')
     check([ordinal(n) for n in (1, 2, 3, 4, 10, 11, 12, 13, 21, 22, 112)] ==
           ['1st', '2nd', '3rd', '4th', '10th', '11th', '12th', '13th', '21st', '22nd', '112th'], 'ordinals')
-    papyrus = body(SRC, 'string Function Ordinal')
+    papyrus = body(COMMON, 'string Function Ordinal')
     check('lastTwo >= 11 && lastTwo <= 13' in papyrus, 'Ordinal handles 11th to 13th')
     line = 'Hadvar has ' + TABLE['poke']['done'].replace("@'s", "Lydia's") + ' 5 times now. She is getting annoyed.'
     check(line == "Hadvar has poked Lydia's cheek 5 times now. She is getting annoyed.", 'annoy line: ' + line)
@@ -317,12 +318,12 @@ def prefs_text(scores, liked=3, disliked=-3, shown=4):
 def check_sheet_preferences():
     print('9. preferences on the character sheet')
     check(prop('FACT_PREFS') == 'fact_mlwt_prefs' and prop('PREFS_SHOWN') == '4', 'the fact key and at most 4 of each')
-    hub = read(REPO, 'Integration Hub', 'server', 'living_world', 'lw_state.py')
-    check("('fact_mlwt_', 'Touch')" in hub, 'the Hub counts fact_mlwt_ as Touch\'s (dropped without Touch)')
+    server = os.path.join(REPO, 'Integration Hub', 'server', 'living_world')
+    check("TOUCH_FACTS = 'fact_mlwt_'" in read(server, 'game_names.py') and "(game_names.TOUCH_FACTS, 'Touch')" in read(server, 'lw_state.py'), 'the Hub counts fact_mlwt_ as Touch\'s (dropped without Touch)')
     over = body(SRC, 'string Function SceneOver')
     check(0 <= over.find('Learn(akNpc') < over.find('WritePreferences(akNpc)'), 'rebuilt at every scene end, after learning')
     write = body(SRC, 'Function WritePreferences')
-    check('Touch().IsMinor(akNpc)' in write and 'On("touch_preferences")' in write, 'no line for a child or with preferences off')
+    check('MLWT_Common.IsMinor(akNpc)' in write and 'On("touch_preferences")' in write, 'no line for a child or with preferences off')
     check('!JsonUtil.JsonExists(path)' in write, 'written only to an NPC file that exists')
     check('JsonUtil.UnsetStringValue(path, FACT_PREFS)' in write and 'JsonUtil.Save(path)' in write, 'removed when empty, saved')
     check('"|-1|2|"' in body(SRC, 'string Function PreferencesFact'), 'the Hub fact form "<day>|-1|2|<text>"')

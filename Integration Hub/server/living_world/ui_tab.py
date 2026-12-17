@@ -12,7 +12,7 @@ from contextlib import contextmanager
 from . import characters, data_io, lw_state, memory, memory_ui, preview, prompt_rules, settings, ui_help, ui_overrides, update_check
 from . import events_ui
 from . import module_switches
-from . import voices
+from . import voices, voice_page_ui
 from . import command_ui
 from . import npc_page_ui
 from . import annoyances_ui
@@ -302,7 +302,7 @@ def module_status(name: str, installed: bool, values: dict, data_dir: str | None
             return 'todo', NO_GAME_DATA
         if 'Arousal' in (others or ()) and setup_done(data_dir) is False:
             # The global lives in the save and the game writes it here at the start of a talk: setup answered and then
-            # a save loaded that was made before it (live tests 6-8 reload one unsaved test save) reads as not run.
+            # a save loaded that was made before it reads as not run.
             return 'todo', SETUP_TODO
     if name == 'World':
         if not os.path.isfile(os.path.join(data_dir, 'world.json')):
@@ -653,7 +653,7 @@ def build_status(gr, api, actions_dir: str = 'data/actions', extensions_dir: str
         again = gr.Button('Check again', size='sm', scale=0, min_width=140, elem_id='lw-b-check-again')
     # a function: drawn on every page load (Check again draws it anew). No timer: in this Gradio a component with
     # every= runs its function forever on the server's own event loop and holds a queue slot for each open page, so a
-    # new page waited behind the old pages' timers and sat on "Loading..." (live test 7: over three minutes)
+    # new page waited behind the old pages' timers and sat on "Loading..." (seen: over three minutes)
     shown = gr.HTML(page)
     cost_now = ui_mode.simple(gr, 'Markdown', cost)  # Advanced has the full table under Tokens and cost
     again.click(lambda: (page(), cost()), outputs=[shown, cost_now])
@@ -960,6 +960,8 @@ def build_pages(gr, api, config, game_fn, last_world_fn=lambda: None) -> None:
                 build_annoyances(gr)
             with _page(gr, 'Events', current):
                 build_events(gr, config=config)
+            with _page(gr, 'Follower voices', current):
+                voice_page_ui.build(gr, config)
             _module_pages(gr, current)
             with _page(gr, 'Settings', current):
                 build_settings(gr, config)

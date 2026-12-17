@@ -9,6 +9,8 @@
 5. An NPC's file the Integration Hub gave to another plugin's NPC (same last 6 digits) is not written by a refresh or a
    scene's start or end; the scene is still tracked on the actor.
 6. Favourite positions with a day that is still to come (a later save wrote them) get this save's day.
+7. Scenes with no talk running, past the three that are kept: their number is told at every talk until the Integration Hub
+   has it in a memory, so a talk that breaks off loses nothing; without the Hub once.
 
 usage: py -3 test/test_scene_tracking.py
 """
@@ -302,11 +304,52 @@ def favourites_of_a_later_save():
         check(game.json.files[FILE] == {positions.FACT_FAVOURITES.lower(): f'{100 if changed else day}{fact}'}, f'...{game.json.files[FILE]}')
 
 
+def earlier_scenes():
+    print('7. the number of scenes before the kept ones')
+
+    def joins(scene):
+        """What her next talk with the player is told."""
+        scene.log.clear()
+        scene.live.OnNpcAdded(scene.mjoll)
+        return [row for row in scene.log if row.startswith('EVENT|')]
+
+    for hub in (True, False):
+        s = Scene()
+        game, acked = s.game, []
+        s.live.Game = Namespace(IsPluginInstalled=lambda plugin: hub, GetFormFromFile=s.live.Game.GetFormFromFile)
+        s.live.JsonUtil = Namespace(Unload=lambda *a: True, StringListFind=lambda file, name, key: acked.index(key) if key in acked else -1)
+        game.MAE_Talk.__dict__.update(MinorInTalk=lambda: False, PlayerInTalk=lambda: True)
+        s.live.sceneActors = Array([game.player, s.mjoll])
+
+        def scene(day):
+            game.day = day
+            s.live.KeepForLater('Mjoll and the player finished.')
+        for day in (1.0, 2.0, 3.0, 4.0, 5.0):
+            scene(day)
+        first = joins(s)
+        check(len(first) == 4 and 'were intimate 2 more times' in first[0], f'Hub {hub}: the number and the last three are told')
+        again = joins(s)  # the talk broke off before its first answer: the Hub stored nothing
+        if not hub:
+            check(again == [], 'without the Hub they are told once')
+            continue
+        check(again == first, 'the talk broke off: the next one is told all of it again')
+        at = first[0].split('{t=')[1].split('}')[0]
+        check(at == '2.000000', f'the number has the time of the last scene counted: {at}')
+        acked.append('Mjoll|' + at)
+        check(len(joins(s)) == 3, 'the Hub has the number in a memory: only the three are told')
+        scene(6.0)
+        told = joins(s)
+        check(len(told) == 4 and 'were intimate one more time' in told[0], 'the count starts again after that')
+        acked += ['Mjoll|4.000000', 'Mjoll|5.000000', 'Mjoll|6.000000']
+        check(joins(s) == [] and joins(s) == [], 'all stored: nothing is told')
+
+
 child_stop()
 stop_wait()
 scene_pace_registered()
 undress_again()
 shared_file()
 favourites_of_a_later_save()
+earlier_scenes()
 print(f'\n{len(fails)} failures')
 sys.exit(1 if fails else 0)

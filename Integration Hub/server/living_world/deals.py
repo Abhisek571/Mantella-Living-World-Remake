@@ -26,12 +26,12 @@ import threading
 import time
 import uuid
 
-from . import contracts, lw_state, timeline, worldlog
+from . import contracts, game_names, lw_state, timeline, worldlog
 
 logger = logging.getLogger('Mantella')
 
-FILE = 'deals.json'
-RESULTS = 'deal_results.json'
+FILE = game_names.DEALS
+RESULTS = game_names.DEAL_RESULTS
 REAL = 'real'
 DEFAULT_DAYS = 7
 MAX_AMOUNT = 1_000_000_000  # the game's numbers end at about twice that

@@ -5,10 +5,10 @@ Mantella's side reads the same file for its own keys (group_earshot, combat_shor
 import logging
 import time
 
-from . import lw_state
+from . import game_names, lw_state
 
-FILE = 'annoyances.json'
-FOLLOWERS_FILE = 'followers_settings.json'  # Followers' own switches; own_leave is set by the "Losing favour" group
+FILE = game_names.ANNOYANCES
+FOLLOWERS_FILE = game_names.FOLLOWERS_SETTINGS  # Followers' own switches; own_leave is set by the "Losing favour" group
 HUB_KEYS = ('talked_often', 'stranger_names', 'gossip_news', 'reputation_line', 'strangeness', 'debt_lines',
             'broken_promises', 'grudges', 'intimacy_lines')  # the keys this server reads
 
@@ -31,7 +31,7 @@ def allowed(key: str, default: bool = True, file: str = FILE) -> bool:
 # MLW_Annoyances.ApplyAll (after every loading screen and when the MCM opens or closes): a stamp that save has not applied
 # yet goes into the group globals. The game writes its own changes back (changed_by "mcm", a new stamp), so the file always
 # holds the latest choice and a stale one can never undo an MCM change.
-GROUP_FILE = 'annoyance_groups.json'
+GROUP_FILE = game_names.ANNOYANCE_GROUPS
 PAGE = 'page'
 
 # (name, label, on by default, what turning it off stops), in the order of the group globals (MLW_Annoyances.Groups()).
@@ -51,7 +51,8 @@ GROUPS = [
      "witness's word."),
     ('reminders', 'Reminders and repeated remarks', True,
      'Off stops remarks on your clothes, the hour, powers used in town, your nights at the inn, goods you carry, your '
-     'hunger, cold, wounds or illness, what changed since you last met, and how often you were intimate.'),
+     'hunger, cold, wounds or illness, what changed since you last met, how often you were intimate, what you brought up '
+     'before, old moments, and talk overheard nearby.'),
     ('hearing', 'Talk limits', True,
      'Off lets NPCs out of earshot hear you, guild business be talked anywhere, replies run full length in a fight, '
      'and NPCs who never learned your name use your real name.'),
@@ -60,7 +61,8 @@ GROUPS = [
      'you are a vampire or werewolf, and friends noticing someone you command.'),
     ('grudges', 'Grudges', True,
      'Off stops NPCs bringing up the worst thing you did to them, a promise you broke, a recent death or a hit in '
-     'their family, or that you struck them, stole from them, woke them or slept in their bed.'),
+     'their family, or that you struck them, stole from them, woke them or slept in their bed, and a bad mood left '
+     'from your last talk.'),
 ]
 # The order both Annoyances pages show the groups in (consequences together); GROUPS keeps the order of the globals.
 DISPLAY_ORDER = ('walkups', 'followers', 'reminders', 'gossip', 'grudges', 'favour', 'money', 'scenes', 'hearing')
@@ -105,6 +107,11 @@ def group_values() -> dict:
     """{group: True when allowed}, the latest choice from this page or the game; a group the file lacks has its default."""
     _, ints, _ = _maps()
     return {name: _stored_on(ints.get(name), default) for name, default in GROUP_DEFAULTS.items()}
+
+
+def group_on(name: str) -> bool:
+    """One group's switch, for a remark that has no setting of its own."""
+    return group_values()[name]
 
 
 def changed_by() -> str:

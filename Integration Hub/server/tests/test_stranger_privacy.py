@@ -12,8 +12,8 @@ SERVER = Path(sys.argv[1]).resolve()
 sys.path.insert(0, str(SERVER))
 import living_world as LW
 from living_world import (bio_evolve, bio_optimise, cache_watch, characters, command, effects, embed, events as E, lw_state,
-                          memory, npc_block, sheet)
-memory.SUMMARY_RETRY_SECONDS = 0
+                          memory, memory_reply, npc_block, sheet)
+memory_reply.SUMMARY_RETRY_SECONDS = 0
 embed.use(None)
 
 FAILS = []

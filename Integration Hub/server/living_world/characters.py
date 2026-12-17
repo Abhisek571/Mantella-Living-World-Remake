@@ -28,12 +28,12 @@ import os
 import re
 import threading
 
-from . import action_filter, lw_state, settings, sheet_talk
+from . import action_filter, game_names, lw_state, settings, sheet_talk
 from .ui_overrides import user_folder
 
 PATH = os.path.join(user_folder(), 'data', 'Skyrim', 'living_world_characters.json')
-FLAGS_FILE = 'npc_flags.json'          # channel file the game reads (MLW_Channel.NpcFlag)
-INTIMACY_FILE = 'intimacy_settings.json'  # channel file both sides write (MLW_Channel, MLW_MCM)
+FLAGS_FILE = game_names.NPC_FLAGS          # channel file the game reads (MLW_Channel.NpcFlag)
+INTIMACY_FILE = game_names.INTIMACY_SETTINGS  # channel file both sides write (MLW_Channel, MLW_MCM)
 
 DEFAULTS_PATH = os.path.join('data', 'living_world', 'sheet_defaults.json')  # shipped with the mod, read-only
 
@@ -146,10 +146,7 @@ def load(path=None) -> dict:
 
 def _write(path, data) -> None:
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    temp = lw_state.temp_path(path)
-    with open(temp, 'w', encoding='utf-8') as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
-    lw_state.replace_file(temp, path)
+    lw_state.save_json(path, data, indent=2)
     _cache['stamp'] = None
 
 
@@ -635,7 +632,8 @@ def flag(npc, flag_key, path=None) -> bool:
         name, race = _name_race(npc)
         entry = entry_for(name, race, path)
         return bool(entry and entry.get('flags', {}).get(flag_key))
-    except Exception:
+    except Exception as e:
+        lw_state.log_failed(f"the setting {flag_key} could not be read; it counts as off", e)
         return False
 
 
@@ -916,7 +914,7 @@ def belief_lines(sheet: dict) -> list[str]:
             + _row('Cares about and will not do', values))
 
 
-PREFERENCE_FACTS = ('fact_mlwt_', 'fact_mae_')  # the modules' preference facts in the npc file: Touch, OStim Expansion
+PREFERENCE_FACTS = (game_names.TOUCH_FACTS, game_names.OSTIM_FACTS)  # the modules' preference facts in the npc file: Touch, OStim Expansion
 
 
 def _installed_modules(sheet: dict):
@@ -958,17 +956,20 @@ def _masked_lines(sheet: dict, lines: list[str]) -> list[str]:
 # keys first, then prefixes; any other fact_ key goes to the custom group. Preferences have their own group (above) and
 # Survival's right-now facts are sent fresh with each reply instead (right_now_fact).
 MODULE_FACT_ROUTES = {
-    'fact_saved': 'care', 'fact_fought': 'together', 'fact_customer': 'standing', 'fact_loan': 'debt', 'fact_lender': 'lender',
-    'fact_debts': 'debt', 'fact_contracts': 'orders',
-    'fact_affection': 'intimate', 'fact_affection_together': 'intimate',
-    'fact_mlwf_together': 'together', 'fact_mlwf_grown': 'together', 'fact_mlwf_waited': 'together',
-    'fact_mlwf_back': 'together', 'fact_mlwf_loyalty': 'orders', 'fact_mlwf_orders': 'orders', 'fact_mlwf_party': 'party', 'fact_mlwf_habits': 'habits'}
+    game_names.FACT_SAVED: 'care', game_names.FACT_FOUGHT: 'together', game_names.FACT_CUSTOMER: 'standing',
+    game_names.FACT_LOAN: 'debt', game_names.FACT_LENDER: 'lender', game_names.FACT_DEBTS: 'debt',
+    game_names.FACT_CONTRACTS: 'orders',
+    game_names.FACT_OUTING: 'custom',  # an outing with a friend makes no partner
+    game_names.FACT_AFFECTION: 'intimate', game_names.FACT_AFFECTION_TOGETHER: 'intimate',
+    game_names.FACT_PARTY_TOGETHER: 'together', game_names.FACT_PARTY_GROWN: 'together', game_names.FACT_PARTY_WAITED: 'together',
+    game_names.FACT_PARTY_BACK: 'together', game_names.FACT_PARTY_LOYALTY: 'orders', game_names.FACT_PARTY_ORDERS: 'orders',
+    'fact_mlwf_party': 'party', 'fact_mlwf_habits': 'habits'}
 MODULE_FACT_PREFIXES = (('fact_maras_kin_', 'custom'),  # a relative's marriage to the player, not their own
-                        ('fact_maras_', 'partner'), ('fact_surv_', 'habits'))
+                        (game_names.MARAS_FACTS, 'partner'), (game_names.SURVIVAL_FACTS, 'habits'))
 # World merged these into fact_saved and fact_fought and clears them on its next write; a copy left in an old file is
 # already counted in the merged line, so it is skipped
-RETIRED_FACTS = ('fact_healed', 'fact_defended', 'fact_friendly_fire', 'fact_dungeons', 'fact_kills', 'fact_strongest',
-                 'fact_strongest_player')
+RETIRED_FACTS = (game_names.FACT_HEALED, game_names.FACT_DEFENDED, game_names.FACT_FRIENDLY_FIRE, game_names.FACT_DUNGEONS,
+                 game_names.FACT_KILLS, game_names.FACT_STRONGEST, 'fact_strongest_player')
 # World's fact_saved ("With <player>: they saved you twice; heals 4 to you; hits 2 to you") is a life debt only when it
 # counts a rescue; heals and friendly hits alone are help in fights
 WORLD_SAVE = re.compile(r"\b(?:they|you) saved (?:you|them)\b", re.I)
@@ -978,7 +979,7 @@ MODULE_SLOTS = {'partner': ('player ties', 'Partner'), 'standing': ('player ties
                 'together': ('player ties', 'Together'), 'orders': ('life', 'Orders'), 'party': ('life', 'Party'),
                 'habits': ('life', 'Habits'), 'lender': ('life', 'Loans'), 'custom': ('custom', 'From a mod')}  # slot -> (group, label)
 UNLABELLED = ('orders', 'party', 'custom', 'lender')  # in the prompt the module's text alone: it says what it is
-REPLACING = (('fact_saved', 'life_debt'), ('fact_affection_together', 'intimate'))  # counted by the game: win over the remembered line
+REPLACING = ((game_names.FACT_SAVED, 'life_debt'), (game_names.FACT_AFFECTION_TOGETHER, 'intimate'))  # counted by the game: win over the remembered line
 MODULE_SLOT_CAPS = {'together': 2, 'habits': 3}  # a long-serving follower's sheet stays near its old size
 MODULE_CHARS = 300  # a module line is cut to this
 MODULE_TOKENS = 150  # all module lines of one sheet in a talk alone, highest priority first
@@ -989,7 +990,7 @@ def right_now_fact(row: dict) -> bool:
     """A Survival fact about right now: undated and either priority 3 ("Player is freezing.") or lasting at most until
     today (SetNowFact: "Player is carrying no food."). Sent fresh with each reply (__init__.now_facts_line), never kept
     on the sheet."""
-    return (str(row.get('key', '')).startswith('fact_surv_') and row['day'] < 0
+    return (str(row.get('key', '')).startswith(game_names.SURVIVAL_FACTS) and row['day'] < 0
             and (row['priority'] >= 3 or row.get('expires', -1) >= 0))
 
 
@@ -998,7 +999,7 @@ def _module_slot(row: dict) -> str | None:
     key = row['key']
     if key.startswith(PREFERENCE_FACTS) or key in RETIRED_FACTS or right_now_fact(row):
         return None
-    if key == 'fact_saved' and WORLD_SAVE.search(row['text']):
+    if key == game_names.FACT_SAVED and WORLD_SAVE.search(row['text']):
         return 'life_debt'
     return MODULE_FACT_ROUTES.get(key) or next((slot for prefix, slot in MODULE_FACT_PREFIXES if key.startswith(prefix)),
                                                'custom')
@@ -1036,7 +1037,7 @@ def _module_budget(sheet: dict) -> int:
 
 # Who someone is, not what they did lately (Survival: the player is a vampire, "You are a (pure-blood) vampire", the
 # player's werewolf change): first in their slot, so the Habits cap never drops them for a meal or a bed.
-IDENTITY_FACTS = frozenset({'fact_surv_v_player', 'fact_surv_v_self', 'fact_surv_wolf'})
+IDENTITY_FACTS = frozenset({game_names.FACT_SEES_VAMPIRE, 'fact_surv_v_self', game_names.FACT_SEES_WEREWOLF})
 
 
 def _ranked(rows: list[dict]) -> list[dict]:
@@ -1320,7 +1321,7 @@ def write_intimacy_mode(mode: str) -> bool:
     if mode not in INTIMACY_MODES:
         return False
     try:
-        lw_state.write_json(INTIMACY_FILE, {'int': {'intimacy_check': INTIMACY_MODES.index(mode)}})
+        lw_state.write_json(INTIMACY_FILE, {'int': {'intimacy_check': INTIMACY_MODES.index(mode)}}, whole=True)
         return True
     except OSError:
         return False
@@ -1376,7 +1377,7 @@ def write_game_flags(path=None) -> None:
                     values[f"{name}|{k}"] = 1
         current = lw_state._read(FLAGS_FILE, retry=False).get('int')
         if current != values and (values or current):
-            lw_state.write_json(FLAGS_FILE, {'int': values})
+            lw_state.write_json(FLAGS_FILE, {'int': values}, whole=True)
     except Exception as e:
         logging.getLogger('Mantella').warning(f"Living World: could not write the character flags for the game ({e})")
 

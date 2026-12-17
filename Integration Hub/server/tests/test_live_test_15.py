@@ -12,8 +12,8 @@ SERVER = Path(sys.argv[1]).resolve()
 REPO = SERVER.parent
 CODING = REPO.parent
 sys.path.insert(0, str(SERVER))
-from living_world import bio_evolve, memory, menu_dialogue as MD, news, npc_block, timeline
-memory.SUMMARY_RETRY_SECONDS = 0
+from living_world import bio_evolve, memory, memory_reply, menu_dialogue as MD, news, npc_block, timeline
+memory_reply.SUMMARY_RETRY_SECONDS = 0
 
 LIVE15 = os.path.join(os.environ.get('MLW_EVIDENCE', ''), r'lw-live-test-15-2026-11-16')
 CREATED = os.path.join(LIVE15, 'session-created')
@@ -137,7 +137,7 @@ def part_after_scene_talk():
     check('it waits for QUIET_SECONDS out of the dialogue menu, any scene and any talk, gives up after MAX_WAIT_SECONDS',
           'While quiet < QUIET_SECONDS && waited < MAX_WAIT_SECONDS' in start and 'If PlayerBusy()' in start
           and 'If quiet < QUIET_SECONDS' in start and start.index('PlayerBusy') < start.index('mantellaSpell.Cast')
-          and 'UI.IsMenuOpen("Dialogue Menu")' in busy and '!Game.IsMovementControlsEnabled()' in busy and 'PlayerTalkRunning()' in busy)
+          and 'UI.IsMenuOpen("Dialogue Menu")' in busy and '!Game.IsMovementControlsEnabled()' in busy and 'MRB_Talk.PlayerInTalk()' in busy)
     check('...10 s quiet, 90 s at most', 'QUIET_SECONDS = 10.0' in src and 'MAX_WAIT_SECONDS = 90.0' in src)
 
 
@@ -157,10 +157,10 @@ def part_person_time():
           and 'twice in Riverwood, and she counts the second' in memory.strip_relative(now['text']), memory.strip_relative(now['text']))
     check('other times of day and real words stay', memory.strip_relative('Days ago I said hello to the hooded stranger.')
           == 'Days ago I said hello to the hooded stranger.')
-    src = (SERVER / 'living_world' / 'memory.py').read_text(encoding='utf-8')
+    src = (SERVER / 'living_world' / 'memory_talk.py').read_text(encoding='utf-8')
     summ = src[src.index('def summarize('):]
     check('the talk summary asks for the first person (one NPC) and no relative time, and cleans what comes back',
-          "prompt += FIRST_PERSON.format(name=group[0])" in summ and 'prompt += NO_RELATIVE' in summ and 'text = strip_relative(text)' in summ)
+          "prompt += FIRST_PERSON.format(name=group.names[0])" in summ and 'prompt += NO_RELATIVE' in summ and 'strip_relative(found.text)' in summ)
     md = (SERVER / 'living_world' / 'menu_dialogue.py').read_text(encoding='utf-8')
     check('...so does the menu dialogue memory', 'memory.FIRST_PERSON.format(name=name) + memory.NO_RELATIVE' in md
           and 'line = memory.strip_relative(line)' in md)

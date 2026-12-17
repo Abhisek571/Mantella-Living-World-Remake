@@ -2,6 +2,15 @@
 
 Every change to Mantella Living World - Knowledge. The Nexus page lists only the main changes for each version.
 
+## Unreleased
+
+### New
+- Each NPC has things they are sharp at and things they are slow at, from their work and schooling.
+- Finished quests named in the new `moment_quests` files become a moment the NPC remembers.
+
+### Fixed
+- Two guards of one kind in one talk are both recognised.
+
 ## 1.2.2 (2026-12-04)
 
 ### Fixed

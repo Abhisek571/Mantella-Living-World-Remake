@@ -61,12 +61,18 @@ bool Function MissivesLoaded()
 EndFunction
 
 Event OnNpcAdded(Form akActor)
-	TimingRow("OnNpcAdded_start")
+	MLWM_Common.TimingRow("MLWM_Jobs", "OnNpcAdded_start")
 	Actor npc = akActor as Actor
 	If !npc || npc == PlayerRef
 		Return
 	EndIf
-	string path = DIR + BaseId(npc) + ".json"
+	If !npc.GetActorBase().IsUnique()
+		Utility.Wait(0.5)  ; two guards of one kind in a talk: the Integration Hub first says whose file is whose
+	EndIf
+	string path = DIR + StorageUtil.GetStringValue(npc, "MLW_FileId", MLWM_Common.BaseId(npc)) + ".json"
+	If MLWM_Common.FileIsOthers(npc, path)
+		Return
+	EndIf
 	string job = ""  ; without Missives an old line is cleared
 	int markable = 0
 	If MissivesLoaded()
@@ -85,15 +91,8 @@ Event OnNpcAdded(Form akActor)
 	If changed
 		JsonUtil.Save(path)
 	EndIf
-	TimingRow("OnNpcAdded_end")
+	MLWM_Common.TimingRow("MLWM_Jobs", "OnNpcAdded_end")
 EndEvent
-
-; Speed testing (off by default): one stage-time row for this script.
-Function TimingRow(string asStage)
-	If StorageUtil.GetIntValue(None, "MLW_TimingOn", 0) == 1
-		MiscUtil.WriteToFile("Data/SKSE/Plugins/StorageUtilData/MantellaLivingWorld/timing_game.csv", StorageUtil.GetIntValue(None, "MLW_TimingTalk", 0) + "," + Utility.GetCurrentRealTime() + ",MLWM_Jobs," + asStage + ",\n", true, false)
-	EndIf
-EndFunction
 
 ; A switch in missives_settings.json (missing: on).
 bool Function SettingOn(string asKey)
@@ -366,7 +365,7 @@ EndFunction
 
 ; The jobs the player took and has not finished, for a follower (a teammate or hired): at most MAX_FOLLOWER_JOBS.
 string Function FollowerJobs(Actor akNpc)
-	If !SettingOn("follower_jobs") || !IsFollower(akNpc)
+	If !SettingOn("follower_jobs") || !MLWM_Common.IsFollower(akNpc)
 		Return ""
 	EndIf
 	string list = ""
@@ -392,15 +391,6 @@ string Function FollowerJobs(Actor akNpc)
 		Return ""
 	EndIf
 	Return "Jobs " + PlayerRef.GetDisplayName() + " took from the job boards and has not finished: " + list + "."
-EndFunction
-
-; In the party: a teammate or hired (CurrentFollowerFaction rank 0 or more), as the Integration Hub tells them apart.
-bool Function IsFollower(Actor akNpc)
-	If akNpc.IsPlayerTeammate()
-		Return true
-	EndIf
-	Faction current = Game.GetFormFromFile(0x05C84E, "Skyrim.esm") as Faction
-	Return current && akNpc.GetFactionRank(current) >= 0
 EndFunction
 
 ; ---- Job lines ----
@@ -829,13 +819,13 @@ Function MarkJobPlace(Actor akSpeaker)
 	string who = akSpeaker.GetDisplayName()
 	Quest jobQuest = MarkableJob(akSpeaker)
 	If !jobQuest
-		SendEvent(who + " has no posted job with a place to mark on the map.")
+		MLWM_Common.AddEvent(who + " has no posted job with a place to mark on the map.")
 		Return
 	EndIf
 	string place = JobPlace(jobQuest)
 	PlaceMarker(place).AddToMap(false)
 	StorageUtil.SetIntValue(jobQuest, "MLWM_Marked", 1)
-	SendEvent(who + " marked " + place + " on " + PlayerRef.GetDisplayName() + "'s map.")
+	MLWM_Common.AddEvent(who + " marked " + place + " on " + PlayerRef.GetDisplayName() + "'s map.")
 EndFunction
 
 ; The NPC's posted job (stage 0, they are its giver) whose place has a map marker and was not marked yet; None if none.
@@ -868,14 +858,6 @@ ObjectReference Function PlaceMarker(string asPlace)
 		Return None
 	EndIf
 	Return Game.GetFormFromFile(localId, plugin) as ObjectReference
-EndFunction
-
-Function SendEvent(string asLine)
-	int handle = ModEvent.Create("MantellaAddEvent")
-	If handle
-		ModEvent.PushString(handle, asLine)
-		ModEvent.Send(handle)
-	EndIf
 EndFunction
 
 ; ---- Helpers ----
@@ -947,16 +929,3 @@ string Function JoinLines(string[] akLines, int aiCount)
 	Return out
 EndFunction
 
-; The base record's FormID as its last 6 hex digits, like the Integration Hub's file channel.
-string Function BaseId(Actor akNpc)
-	string digits = "0123456789ABCDEF"
-	int value = akNpc.GetActorBase().GetFormID()
-	string out = ""
-	int i = 0
-	While i < 6
-		out = StringUtil.GetNthChar(digits, Math.LogicalAnd(value, 15)) + out
-		value = Math.RightShift(value, 4)
-		i += 1
-	EndWhile
-	Return out
-EndFunction

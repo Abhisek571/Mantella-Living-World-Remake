@@ -129,7 +129,7 @@ lw_state.load_today = lambda: 7
 check('after the talk ends the old day is forgotten (the day file again)', LW._talk_day() == 7)
 LW._memory_text('stock', {'game_days': 51.5})  # no store: the hook returns early, but notes the day first
 check('the day is noted even when the hook has no store', LW._talk_day() == 51 - memory.MANTELLA_DAY)
-check('talk end forgets the day', '_forget_talk_day()' in inspect.getsource(LW._summarize))
+check('talk end forgets the day', '_forget_talk()' in inspect.getsource(LW._summarize) and '_forget_talk_day()' in inspect.getsource(LW._forget_talk))
 lw_state.load_today = real_file_day
 LW._last_store['talk_day'] = real_talk_day
 check('greeting: no reply yet', not LW._has_reply([{'role': 'system', 'content': 's'}, user('(greet)')]))

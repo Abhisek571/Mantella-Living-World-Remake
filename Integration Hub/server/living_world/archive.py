@@ -57,7 +57,7 @@ COLUMNS = ('id', 'day', 'hour', 'text', 'witnesses', 'importance', 'emotion', 't
            'radiant', 'hidden', 'recalled_day', 'added', 'embedding', 'model', 'source', 'told_by', 'talk', 'seq', 'branch',
            'arc', 'command', 'spell', 'place')  # command: the absolute command in force when it was made; spell: its release mark;
 # place: the location of the talk that made it (recall gives a memory of the place the talk is in a small boost)
-# A memory saved as the summary model's raw JSON reply ('{"memory": "...", "feelings": ...'): live test 12, a reply cut
+# A memory saved as the summary model's raw JSON reply ('{"memory": "...", "feelings": ...'): a reply cut
 # off before its end could not be read as JSON and was kept whole. Shown and used as its memory text.
 _WRAPPED = re.compile(r'^\s*(?:```(?:json)?\s*)?\{\s*"memory"\s*:\s*"((?:[^"\\]|\\.)*)"', re.S)
 
@@ -107,6 +107,8 @@ FLAG_FLOORS = {
     'taken': 0.8,           # the player was caught stealing from them or picking their pocket (World's line on them)
     'recognised': 0.7,      # the talk in which they learned that the hooded stranger was the player
     'broken_promise': 0.8,  # a promise to or by the player lapsed unkept
+    'moment': 0.9,          # a moment the player asked to remember, or one lived through together (moments.py)
+    'quarrel': 0.8,         # a talk that ended with them hurt or angry at the player
 }
 
 
@@ -279,7 +281,7 @@ def hide_candidates(query: str, rows: list[dict], engine=None, limit: int = 1) -
 
 
 class NotEmbedded(ValueError):
-    pass
+    """A memory or the question has no numbers of meaning yet."""
 
 
 def _meaning_scores(query: str, rows: list[dict], engine) -> list[float]:
@@ -318,6 +320,8 @@ def _stamp(path: str):
 
 
 class Archive:
+    """One NPC's SQLite file of every memory they ever had, also the ones folded away or hidden from their memory file."""
+
     def __init__(self, path):
         self.path = str(path)
 
@@ -367,7 +371,7 @@ class Archive:
     @staticmethod
     def _row(values) -> dict:
         row = dict(zip(COLUMNS, values))
-        row['text'] = unwrap_text(row.get('text'))  # saved as the summary's raw JSON before live test 12's fix
+        row['text'] = unwrap_text(row.get('text'))  # an older version saved the summary's raw JSON
         for key in JSON_COLUMNS:
             try:
                 row[key] = json.loads(row[key]) if row[key] else ([] if key != 'hidden' else None)

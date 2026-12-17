@@ -123,7 +123,7 @@ EndFunction
 
 ; "" when a reaction in the running talk may go ahead, otherwise why not.
 string Function ReactRefusal(string asSource, float afCooldown, float afNow) global
-	MLW_Hub hub = Game.GetFormFromFile(0x000820, HUB_PLUGIN()) as MLW_Hub
+	MLW_Hub hub = MLW_HubLink.Hub()
 	If hub && hub.IsQuiet()
 		Return "hub quiet"
 	EndIf
@@ -178,7 +178,7 @@ EndFunction
 
 ; Every priority waits for these.
 string Function SharedRefusal() global
-	MLW_Hub hub = Game.GetFormFromFile(0x000820, HUB_PLUGIN()) as MLW_Hub
+	MLW_Hub hub = MLW_HubLink.Hub()
 	If hub && hub.IsQuiet()
 		Return "hub quiet"
 	EndIf
@@ -482,10 +482,7 @@ float Function Since(float afStamp, float afNow) global
 EndFunction
 
 Function Log(string asText) global
-	MLW_Hub hub = Game.GetFormFromFile(0x000820, HUB_PLUGIN()) as MLW_Hub
-	If hub
-		hub.Log("pace", asText)
-	EndIf
+	MLW_HubLink.Log("pace", asText)
 EndFunction
 
 string Function SpeakerText(Actor akSpeaker) global

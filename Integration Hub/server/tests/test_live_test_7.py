@@ -12,9 +12,9 @@ sys.path.insert(0, str(SERVER))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import living_world as LW
 from living_world import (action_filter as AF, battle, bio_evolve as B, bio_optimise as BO, characters as C, contracts,
-                          embed, lw_state, memory, npc_block, npc_page_ui as P, ui_help, ui_tab)
+                          embed, lw_state, memory, memory_reply, npc_block, npc_page_ui as P, ui_help, ui_tab)
 import data_live_test_7 as D
-memory.SUMMARY_RETRY_SECONDS = 0
+memory_reply.SUMMARY_RETRY_SECONDS = 0
 embed.use(None)
 
 FAILS = []

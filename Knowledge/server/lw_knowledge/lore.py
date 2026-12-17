@@ -36,6 +36,8 @@ def default_db_path():
 
 
 class LoreDB:
+    """The lore database, opened for reading; one connection for every thread, so each query takes the lock."""
+
     def __init__(self, path):
         self.path = path
         self.queries = 0
@@ -687,7 +689,8 @@ def retrieve(text, npc_profile, budget=150, world=None, sent=None, db_path=None,
         facts, used = _within_budget(cands, budget, sent)
         unknown = _unknown_lines(db, chosen, reached, profile, sent, budget - used)
         return {"facts": facts, "unknown": unknown, "articles": arts}
-    except Exception:  # noqa: BLE001 - lore is optional, never break the reply
+    except Exception as e:  # noqa: BLE001 - lore is optional, never break the reply
+        K.log_failed("the lore for a line could not be looked up", e)
         return empty
 
 

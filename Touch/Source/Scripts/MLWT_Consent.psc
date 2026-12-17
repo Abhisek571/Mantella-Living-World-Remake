@@ -28,9 +28,7 @@ for the note this script adds to it.}
 
 Actor Property PlayerRef Auto
 
-string Property HUB_PLUGIN = "Mantella Living World - Integration Hub.esp" AutoReadOnly
 string Property SETTINGS = "MantellaLivingWorld/touch_settings.json" AutoReadOnly
-string Property NPC_DIR = "MantellaLivingWorld/npc/" AutoReadOnly
 string Property ACTION_STOP = "mantella_mlwt_stop_touch" AutoReadOnly
 ; Rule refusals last this long (real seconds) and are set again at the next aim or scene start.
 float Property REFUSAL_SECONDS = 90.0 AutoReadOnly
@@ -293,7 +291,7 @@ Event OnAwwwTouchStarted(string asEventName, string asArgs, float afCount, Form 
 	int i = KeyIndex(touchKey)
 	If i < 0
 		Return  ; a touch a newer Awwww added: no rule knows it
-	ElseIf touch.IsMinor(npc) && !keyChildOk[i]
+	ElseIf MLWT_Common.IsMinor(npc) && !keyChildOk[i]
 		Awww.Interrupt(npc, ChildReason())  ; the refusal should have stopped it; this is the safety net
 		Return
 	EndIf
@@ -325,7 +323,7 @@ string Function ApplyRules(Actor akNpc, string asRel, bool abLover)
 	EnsureTables()
 	MLWT_Touch touch = Touch()
 	string[] reasons = new string[16]
-	bool minor = touch.IsMinor(akNpc)
+	bool minor = MLWT_Common.IsMinor(akNpc)
 	If minor
 		SetReasons(reasons, ChildReason(), "child")
 	EndIf
@@ -433,7 +431,7 @@ EndFunction
 
 ; No person awake (other than the two of them) within PRIVACY_RANGE who can see the player or the NPC; animals do not count.
 bool Function IsPrivate(Actor akNpc)
-	Actor[] nearby = Touch().LivingAround(PRIVACY_RANGE)
+	Actor[] nearby = MLWT_Around.LivingAround(PlayerRef, PRIVACY_RANGE)
 	int i = nearby.Length
 	While i > 0
 		i -= 1
@@ -652,13 +650,11 @@ EndFunction
 ; "" without the Integration Hub, and while the file is another NPC's: NPCs of different plugins whose base ids end in
 ; the same digits share it, and the Hub gives it to the one in the talk ("base_full").
 string Function NpcPath(Actor akNpc)
-	MLW_Channel channel = Game.GetFormFromFile(0x000823, HUB_PLUGIN) as MLW_Channel
-	If !channel
+	If !MLWT_Common.HubLoaded()
 		Return ""
 	EndIf
-	string path = NPC_DIR + channel.BaseId(akNpc) + ".json"
-	string owner = JsonUtil.GetStringValue(path, "base_full")
-	If owner != "" && owner != channel.Hex(akNpc.GetActorBase().GetFormID())
+	string path = MLWT_Common.NpcFile(akNpc)
+	If MLWT_Common.FileIsOthers(akNpc, path)
 		Return ""
 	EndIf
 	Return path
@@ -711,7 +707,7 @@ Function Escalate(Actor akNpc, int aiKey, int aiCount, string asRel, bool abLove
 		endAt = Clamp(endAt / 3, 2, 1000)
 	EndIf
 	If aiCount == endAt
-		EndForNow(akNpc, " " + akNpc.GetDisplayName() + " ended it after the " + Ordinal(aiCount) + " " + keyNoun[aiKey] + ".")
+		EndForNow(akNpc, " " + akNpc.GetDisplayName() + " ended it after the " + MLWT_Common.Ordinal(aiCount) + " " + keyNoun[aiKey] + ".")
 	ElseIf aiCount == annoyAt
 		Touch().TellLive(akNpc, AnnoyLine(akNpc, aiKey, aiCount))
 	EndIf
@@ -794,12 +790,12 @@ EndFunction
 ; StopTouch, from the NPC's reply: ends their scene with the player at once.
 Event OnStopAdvanced(Form akSpeaker, Form akConversation, int aiArguments)
 	StopTouch(akSpeaker as Actor)
-	ActionDone()
+	MLWT_Common.ActionDone(ACTION_STOP)
 EndEvent
 
 Event OnStopLegacy(Form akSpeaker)
 	StopTouch(akSpeaker as Actor)
-	ActionDone()
+	MLWT_Common.ActionDone(ACTION_STOP)
 EndEvent
 
 Function StopTouch(Actor akNpc)
@@ -808,14 +804,6 @@ Function StopTouch(Actor akNpc)
 		Return
 	EndIf
 	EndForNow(akNpc, " " + akNpc.GetDisplayName() + " told " + PlayerRef.GetDisplayName() + " to stop.")
-EndFunction
-
-Function ActionDone()
-	int handle = ModEvent.Create("Mantella_ActionResponseCompleted")
-	If handle
-		ModEvent.PushString(handle, ACTION_STOP)
-		ModEvent.Send(handle)
-	EndIf
 EndFunction
 
 ; ---------------------------------------------------------------------------
@@ -938,7 +926,7 @@ Function WritePreferences(Actor akNpc)
 		Return
 	EndIf
 	string text = ""
-	If !Touch().IsMinor(akNpc) && On("touch_preferences")
+	If !MLWT_Common.IsMinor(akNpc) && On("touch_preferences")
 		text = PreferencesText(akNpc)
 	EndIf
 	string old = JsonUtil.GetStringValue(path, FACT_PREFS, "")
@@ -1078,18 +1066,3 @@ int Function Clamp(int aiValue, int aiLow, int aiHigh)
 	Return aiValue
 EndFunction
 
-; 1st, 2nd, 3rd, 4th ... 11th, 12th, 13th, 21st.
-string Function Ordinal(int aiNumber)
-	int lastTwo = aiNumber % 100
-	int last = aiNumber % 10
-	If lastTwo >= 11 && lastTwo <= 13
-		Return aiNumber + "th"
-	ElseIf last == 1
-		Return aiNumber + "st"
-	ElseIf last == 2
-		Return aiNumber + "nd"
-	ElseIf last == 3
-		Return aiNumber + "rd"
-	EndIf
-	Return aiNumber + "th"
-EndFunction

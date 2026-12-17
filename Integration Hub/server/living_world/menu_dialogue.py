@@ -23,10 +23,10 @@ import re
 import threading
 import time
 
-from . import archive, bio_evolve, lw_state, memory, timeline
+from . import archive, bio_evolve, game_names, lw_state, memory, timeline
 
 logger = logging.getLogger('Mantella')
-FILE = 'menu_dialogue.json'
+FILE = game_names.MENU_DIALOGUE
 SEEN = 'menu_dialogue_seen.json'  # in the save's memory folder: per base id, the newest line time already remembered
 INTIMATE_IMPORTANCE = 0.9  # a dialogue mod that starts sex scenes: kept for most of a year, never below about a third
 DAY_CHARS = 6000           # one day's lines sent to the summary at most (the newest kept)
@@ -89,10 +89,7 @@ def _save_seen(store, seen: dict) -> None:
     try:
         lw_state.guard_save(path)
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        tmp = lw_state.temp_path(path)  # a temp file of this thread's own: the background watch writes here too
-        with open(tmp, 'w', encoding='utf-8') as f:
-            json.dump(seen, f)
-        lw_state.replace_file(tmp, path)
+        lw_state.save_json(path, seen, indent=None, ensure_ascii=True)
     except OSError as e:
         logger.warning(f"Living World: could not note the menu dialogue remembered ({e})")
 
@@ -110,7 +107,7 @@ def advance_seen(store, base: str, upto: float) -> None:
             _save_seen(store, seen)
 
 
-ACK = 'menu_ack.json'  # next to menu_dialogue.json: per player, per NPC key, the newest real capture time stored as a memory
+ACK = game_names.MENU_ACK  # next to menu_dialogue.json: per player, per NPC key, the newest real capture time stored as a memory
 _ack_lock = threading.Lock()
 
 
@@ -188,7 +185,8 @@ def _sexual(plugin: str) -> bool:
                 if os.path.isfile(os.path.join(dirs['mods'], mod, plugin)):
                     result = mod_facts_gen.sexual_mod(os.path.join(dirs['mods'], mod))
                     break
-    except Exception:
+    except Exception as e:
+        lw_state.log_failed(f"whether {plugin} is an adult mod could not be read; it counts as not", e)
         result = False
     _sexual_cache[key] = result
     return result
@@ -196,7 +194,7 @@ def _sexual(plugin: str) -> bool:
 
 EXCHANGE_GAP = 20.0  # seconds of real time between two lines that start a new exchange
 
-# Live test 14: the general summary merged two exchanges into one favour and named an act no line stated. The menu
+# The general summary merged two exchanges into one favour and named an act no line stated. The menu
 # dialogue gets these rules in front of the usual summary request (its JSON shape stays the same).
 MENU_RULES = (
     "These are lines {name} spoke with {player} in the game's own dialogue, in order and split into numbered exchanges; "
@@ -339,7 +337,7 @@ def prepare(store, character, player: str, speakers=None, knows=True, data: dict
         intimate = any(sexual(l.get('plugin', '')) for l in lines)
         knows = knows() if callable(knows) else knows
         entry = {'name': name, 'base': base, 'ref': getattr(character, 'ref_id', '') or '', 'lines': lines,
-                 'knows': bool(knows) or intimate,  # face to face and intimate: she knows who he is (live test 14 decision)
+                 'knows': bool(knows) or intimate,  # face to face and intimate: she knows who he is
                  'intimate': intimate, 'scenes': [], 'events': [], 'delivered': 0, 'upto': max(l['time'] for l in lines),
                  'player': data.get('player') if isinstance(data.get('player'), str) else player}
         _talk_pending[name] = entry
@@ -417,7 +415,7 @@ _CUT_MENU_ITEM = re.compile(r'"((?:[^"\\]|\\.)+)"\s*:\s*\{\s*"memory"\s*:\s*"((?
 
 def _cut_menu(reply) -> dict:
     """The "menu" memories whose text came back whole from a summary reply cut off further on (the summary's token
-    limit; live test 18: '... "menu": {"Alvor": {"memory": "...", "importance": 0.3, "emotion": "calm' made no menu
+    limit; seen: '... "menu": {"Alvor": {"memory": "...", "importance": 0.3, "emotion": "calm' made no menu
     memory, so the same lines were shown again in the next talk). {} when there is no whole one."""
     if not isinstance(reply, str) or '"menu"' not in reply:
         return {}
@@ -475,7 +473,7 @@ def finish_menu(store, name: str) -> None:
 def merge_said(lines: list[dict], events, player: str) -> list[dict]:
     """World's lines with no player topic get the player's words from Mantella's own stored copy of the same dialogue
     ("Player: I need help with my problem again.;\n Gerdur: By Ysmir's beard... Player: ..."), matched by the NPC's line
-    (live test 15: 8 of 11 lines had no topic while Mantella's copy had the words). Copies; never raises."""
+    (seen: 8 of 11 lines had no topic while Mantella's copy had the words). Copies; never raises."""
     try:
         pairs = []
         p = re.escape(player or '')
@@ -499,7 +497,8 @@ def merge_said(lines: list[dict], events, player: str) -> list[dict]:
                     l['said'] = hit
             out.append(l)
         return out
-    except Exception:
+    except Exception as e:
+        lw_state.log_failed("normal-menu lines said twice could not be put together", e)
         return lines
 
 
@@ -535,7 +534,8 @@ def stored_scene_indexes(events: list, characters, store) -> set:
             if named and all(scene_stored(store.load(memory.file_name(c.name), getattr(c, 'ref_id', '') or ''),
                                           float(tag.group(1)), branch) for c in named):
                 out.add(i)
-    except Exception:
+    except Exception as e:
+        lw_state.log_failed("the scenes already in a memory could not be read", e)
         return set()
     return out
 
@@ -564,8 +564,8 @@ def acknowledge_scenes(events: list, characters, store) -> list:
 
 
 def pair_late_scenes(events: list, characters, store, player: str) -> set:
-    """OStim Expansion's kept scenes arrive with the talk's first or second message (live test 15: after the player's
-    first line). A scene (dated by its {t=...} tag) that ended on the same game day as this talk's menu lines of that NPC,
+    """OStim Expansion's kept scenes arrive with the talk's first or second message (the second is after the
+    player's first line). A scene (dated by its {t=...} tag) that ended on the same game day as this talk's menu lines of that NPC,
     after they began, goes with them: the end-of-talk summary adds it to her menu memory as a "Then:" line in her own
     words, once. A scene already stored is only noted. Returns the scene texts paired (they get no memory of their own).
     Nothing is written here: a talk that ends without its summary leaves the scene unacknowledged, so OStim Expansion
@@ -601,7 +601,7 @@ def pair_late_scenes(events: list, characters, store, player: str) -> set:
 def _remember_day(store, character, name, player, summaries, language, day, group, sexual, scenes=(), knows=True) -> str:
     ref_id = getattr(character, 'ref_id', '') or ''
     intimate = bool(scenes) or any(sexual(l.get('plugin', '')) for l in group)
-    knows = knows or intimate  # face to face and intimate: she knows who he is (live test 14 decision)
+    knows = knows or intimate  # face to face and intimate: she knows who he is
     who = player if knows else 'the hooded stranger'  # the same words as the hood events and the fact lines
     text = _dated_text(group, name, who, scenes)
     source = 'menu-' + hashlib.sha1(_day_text(group, name, player).encode('utf-8')).hexdigest()[:12]
@@ -643,7 +643,7 @@ def _remember_day(store, character, name, player, summaries, language, day, grou
             entry['importance'] = max(float(entry.get('importance') or 0), INTIMATE_IMPORTANCE)
             entry['flags'] = ['intimacy']
         if memory.first_contact(mem):
-            archive.add_flag(entry, 'first_meeting')  # the earliest memory of the player is how they met (live test 15)
+            archive.add_flag(entry, 'first_meeting')  # the earliest memory of the player is how they met
         mem['recent'].append(entry)
         memory._link_promises(entry, mem, reply, mday)
         feeling = feelings.get(name, '')
@@ -663,7 +663,7 @@ def replace_events(events: list, player: str, strangers=()) -> list:
     instead (the lines are not shown twice, nor summarised a second time at the end; the note says only that they
     talked, so the others in a group learn nothing more). Mantella's copy is kept for the end-of-talk summary, for the
     player's words World missed (merge_said). strangers: NPCs who do not know who the hooded player is; to them the
-    player in such an event is "the hooded stranger", never the name (live test 14)."""
+    player in such an event is "the hooded stranger", never the name."""
     if not isinstance(events, list) or (not _talk_pending and not strangers):
         return events
     out = []
@@ -703,7 +703,7 @@ def player_word(character, knows=None, player: str | None = None) -> str:
 
 def mark_delivered(events: list, characters, store, player: str, data: dict | None = None) -> int:
     """Menu lines Mantella already put into a live talk as events (spoken after the talk began): marked as used, so the
-    next talk does not make them into a memory again (live test 14). Returns how many NPCs moved on."""
+    next talk does not make them into a memory again. Returns how many NPCs moved on."""
     if store is None or not isinstance(events, list) or not events:
         return 0
     joined = re.sub(r"[^a-z0-9]+", ' ', ' '.join(str(e) for e in events).lower())
@@ -774,7 +774,8 @@ def overflow_check(store, summaries, player: str, data: dict | None = None, now:
         _overflow_at[base] = now
         try:
             known = bool(knows(character)) if knows else False
-        except Exception:
+        except Exception as e:
+            lw_state.log_failed(f"whether {character.name} knows the player could not be read; they count as a stranger", e)
             known = False
         if remember(store, character, player, summaries, data=data, limit=len(lines) // 2, sexual=sexual, knows=known):
             done += 1
@@ -796,7 +797,7 @@ def start_overflow_watch(get_store, get_summaries, every: float = 60.0, knows=No
     return thread
 
 
-SCENE_EVENT = re.compile(r"^\(?\s*Earlier \(([^)]*)\), with no conversation going on: (.+?)\)?\s*$", re.S)
+SCENE_EVENT = re.compile(r"^\(?\s*Earlier (?:\(([^)]*)\)|still), with no conversation going on: (.+?)\)?\s*$", re.S)
 SCENE_TIME = re.compile(r"\s*\{t=([\d.]+)\}")  # the game time OStim Expansion adds to a kept scene, taken out before the model
 # OStim Expansion's lines while a scene runs (pace, acts, climaxes, how excited a partner is, bystanders) and its line at
 # the end of one: queued lines of a scene that has ended are out of date once the end line is there.
@@ -807,7 +808,7 @@ IN_SCENE = re.compile(r"^\W*(?:The pace (?:slows down|picks up);|.+? and the pla
 
 
 def drop_stale_scene_lines(events: list) -> list:
-    """The events without the in-scene lines that came before a scene's end line in the same batch (live test 18: a
+    """The events without the in-scene lines that came before a scene's end line in the same batch (seen: a
     scene that ended between two player lines reached the model with "is close to climax ... reacts out loud" and pace
     lines still in front of the summary). A kept scene from before the talk ("Earlier (...)") is no end of a scene now."""
     if not isinstance(events, list):
@@ -845,9 +846,9 @@ def first_person(text: str, name: str, player: str) -> str:
     """OStim Expansion's line about a scene ("Gerdur and the player finished ... They did ...") from her point of view."""
     text = re.sub(rf"(?<!\w){re.escape(name)},? and the player", f"{player} and I", text, flags=re.I)
     text = re.sub(r"(?<![\w])the player and (?:I|me)\b", f"{player} and I", text, flags=re.I)
-    text = re.sub(r"\bminute(s?)\b", lambda m: 'minute' + ('s' if m.group(1) else ''), text, flags=re.I)  # "minuteS" (live test 17)
+    text = re.sub(r"\bminute(s?)\b", lambda m: 'minute' + ('s' if m.group(1) else ''), text, flags=re.I)  # "minuteS"
     text = re.sub(r"\bThey did\b", "We did", text)
-    # "Climaxes: The Player 2 times and Gerdur once." -> "Player climaxed twice and I climaxed once." (live test 17)
+    # "Climaxes: The Player 2 times and Gerdur once." -> "Player climaxed twice and I climaxed once."
     text = re.sub(r"\bClimaxes:\s*([^.]*)\.", lambda m: _climaxes(m.group(1), name, player), text, flags=re.I)
     return text[:1].upper() + text[1:]
 
@@ -899,7 +900,7 @@ def remember_scene_events(events: list, characters, store, today, summaries=None
                     day, hour = game_day_hour(float(tag.group(1)))
                 else:
                     day, hour = (today + memory.MANTELLA_DAY if isinstance(today, int) else -1), -1
-                # an intimate scene: she knows who he is from now on (live test 14 decision), so the name, never the hood
+                # an intimate scene: she knows who he is from now on, so the name, never the hood
                 who = player_word(character, None if INTIMATE_SCENE.search(text) else knows, player)
                 added = {'day': day, 'hour': hour, 'text': first_person(text, name, who), 'witnesses': [name],
                          'dialogue': source, 'importance': INTIMATE_IMPORTANCE, 'type': 'relationship', 'flags': ['intimacy'],

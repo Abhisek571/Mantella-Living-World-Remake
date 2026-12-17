@@ -63,18 +63,20 @@ def party(*people, talking=()):
     """A made-up game with these ("name", base id) as followers; talking: the names in the talk. NFF's menu is
     follower.waiting; game.events are the lines the talk was told."""
     main = script_sim.functions(SCRIPTS / 'MLWF_Main.psc', [
-        'LookAtParty', 'FactsFor', 'TellNote', 'AfterOrder', 'PartyOrder', 'AfterPartyOrder', 'Gather', 'NpcPath', 'BaseId'])
+        'LookAtParty', 'FactsFor', 'TellNote', 'AfterOrder', 'PartyOrder', 'AfterPartyOrder', 'Gather'])
     joined = re.search(r'(?ms)^Event OnNpcAdded\(.*?^EndEvent', (SCRIPTS / 'MLWF_Main.psc').read_text(encoding='utf-8'))[0]
     main += '\n' + joined
     facts = (SCRIPTS / 'MLWF_Facts.psc').read_text(encoding='utf-8')
     orders = dict(ORDER_JOIN=0, ORDER_LEAVE=1, ORDER_WAIT=2, ORDER_FOLLOW=3, ORDER_WEAR=6, ORDER_ATTACK=7, ORDER_BEHIND=8)
     members, told = script_sim.Array(), []
     nff = Nff(members)
+    quiet = script_sim.papyrus_sim.Namespace(Hub=lambda: None)
+    talks = script_sim.papyrus_sim.Namespace(Conversation=lambda: None, InTalk=lambda actor: actor.name in talking)
     game = script_sim.start({'MLWF_Facts': facts, 'MLWF_Main': main}, {}, **orders, WARP_DISTANCE=2000.0, GATHER_RADIUS=8192.0,
-                            Controller=lambda: nff, Hub=lambda: None, Talk=lambda: None, SameSpace=lambda a, b: True,
-                            InTalk=lambda talk, actor: actor.name in talking, InParty=lambda nff, actor: actor in members,
+                            Controller=lambda: nff, SameSpace=lambda a, b: True,
+                            InParty=lambda nff, actor: actor in members,
                             PartyMembers=lambda nff: script_sim.Array([*members, None]), Tell=lambda notice, line: told.append(line),
-                            TimingRow=lambda stage: None, WriteNffField=lambda nff, npc: None, CheckClothes=lambda npc: None)
+                            MLWF_HubLink=quiet, MLWF_Talk=talks, WriteNffField=lambda nff, npc: None, CheckClothes=lambda npc: None)
     game.MLWF_Facts.CountHabits = lambda actor, stats: None  # not looked at here
     game.player.GetAngleZ = lambda: 0.0
     game.player.HasLOS = lambda other: True
@@ -92,7 +94,7 @@ def order(game, follower, wait):
 
 def waited(game, follower):
     """The fact in the follower's file without its days, or ''."""
-    return game.files.disk[game.MLWF_Main.NpcPath(follower)].get('fact_mlwf_waited', '').split('|')[-1]
+    return game.files.disk[game.MLWF_Common.NpcFile(follower)].get('fact_mlwf_waited', '').split('|')[-1]
 
 
 def talk(game, day):
@@ -156,7 +158,7 @@ check('neither day known: no number', waited(game, lydia) == 'You waited at Rive
 SHARED = 'MantellaLivingWorld/npc/002F99.json'
 game = party(LYDIA)
 first, second = Follower(game, 'Suyeon', 0x2A002F99), Follower(game, 'Patra', 0x2B002F99)
-check('the Hub\'s file name: the last 6 digits', game.MLWF_Main.NpcPath(first) == game.MLWF_Main.NpcPath(second) == SHARED)
+check('the Hub\'s file name: the last 6 digits', game.MLWF_Common.NpcFile(first) == game.MLWF_Common.NpcFile(second) == SHARED)
 game.members[:] = [first, second]
 game.files.disk[SHARED] = {'base_full': '2A002F99', 'name': 'Suyeon'}  # the Hub: Suyeon is in the talk
 talk(game, 101.0)

@@ -2,6 +2,14 @@
 
 Every change to Mantella Living World - Followers. The Nexus page lists only the main changes for each version.
 
+## Unreleased
+
+### New
+- Plan a fight together: agree on roles in a talk, your followers fight that way once, and afterwards they have their old orders back and remember the plan.
+
+### Changed
+- You can ask guards and stewards to travel with you. They decide for themselves: their duty weighs heavily, so they may refuse or need convincing. Children, Jarls and your house steward still cannot join.
+
 ## 1.3.1 (2026-12-04)
 
 ### Fixed

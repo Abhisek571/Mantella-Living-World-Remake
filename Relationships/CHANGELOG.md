@@ -2,6 +2,14 @@
 
 Every change to Mantella Living World - Relationships. The Nexus page lists only the main changes for each version.
 
+## Unreleased
+
+### New
+- Outings and dates with up to three people, now or this evening, after a Yes or No. They walk with you, and remember where you went and how it ended. Dates are for adults only; with a child along it is a family outing.
+
+### Fixed
+- Two people of one kind in a talk (two guards), or of different mods whose ids end in the same digits, each keep their own family and dating facts.
+
 ## 1.3.2 (2026-12-08)
 
 ### Fixed

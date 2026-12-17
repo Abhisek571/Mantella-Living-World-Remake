@@ -13,11 +13,12 @@ TIMEOUT_SECONDS = 600
 SUITES = [
     (HUB, 'tests/test_*.py', [str(HUB)]),
     (BACKEND, 'tests/test_*.py', [str(BACKEND)]),
+    (ROOT, 'tools/test_*.py', []),
     *[(ROOT / module, pattern, []) for module, pattern in (
         ('Arousal', 'test/check_*.py'), ('Followers', 'test/check_*.py'), ('Knowledge', 'tests/test_*.py'), ('Missives', 'tests/test_*.py'),
         ('OStim Expansion', 'test/check_consent.py'), ('OStim Expansion', 'test/check_realism.py'), ('OStim Expansion', 'test/test_*.py'),
         ('OStim Expansion', 'test/simulate_affection.py'), ('Quests', 'tests/test_*.py'), ('Relationships', 'test/test_*.py'),
-        ('Survival', 'test/check_*.py'),
+        ('Remake Edition', 'test/test_*.py'), ('Remake Edition', 'game/test/check_*.py'), ('Survival', 'test/check_*.py'),
         ('Touch', 'test/check_*.py'), ('World', 'test/check_*.py'), ('World', 'test/simulate_events.py'), ('World', 'test/token_budget.py'))],
 ]
 

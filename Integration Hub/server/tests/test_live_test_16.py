@@ -11,8 +11,8 @@ from types import SimpleNamespace
 SERVER = Path(sys.argv[1]).resolve()
 REPO = SERVER.parent
 sys.path.insert(0, str(SERVER))
-from living_world import lw_state, memory, menu_dialogue as MD
-memory.SUMMARY_RETRY_SECONDS = 0
+from living_world import lw_state, memory, memory_reply, menu_dialogue as MD
+memory_reply.SUMMARY_RETRY_SECONDS = 0
 
 LIVE16 = os.path.join(os.environ.get('MLW_EVIDENCE', ''), r'lw-live-test-16-2026-11-16')
 FAILS = []
@@ -73,6 +73,12 @@ def part_kept_until_stored(tmp):
               and len([e for e in store.load('Gerdur', '013489')['recent'] if e.get('scene_times')]) == 2)
         check('...acknowledged again, no duplicate key', MD.acknowledge_scenes(later, [GERDUR], store) == keys
               and json.loads(Path(data_dir / lw_state.SCENE_ACK).read_text(encoding='utf-8'))['stringList']['stored'] == keys)
+        more = [f'Earlier still, with no conversation going on: Gerdur and the player were intimate 2 more times before these. {{t=0.40000}}']
+        check('the number of scenes before those is a memory too, dated, and acknowledged', MD.remember_scene_events(more, [GERDUR], store, 0, None, player='Brom') == 1
+              and MD.acknowledge_scenes(more, [GERDUR], store) == ['Gerdur|0.40000']
+              and any(e['text'] == 'Brom and I were intimate 2 more times before these.' for e in store.load('Gerdur', '013489')['recent']),
+              [e['text'] for e in store.load('Gerdur', '013489')['recent']])
+        check('...once', MD.remember_scene_events(more, [GERDUR], store, 0, None, player='Brom') == 0)
         check('a scene not stored is not acknowledged', MD.acknowledge_scenes([sent('x', '0.9', 'Lydia and the player finished.')],
                                                                               [GERDUR], store) == [])
         MD.talk_over()

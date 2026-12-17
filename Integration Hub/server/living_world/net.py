@@ -20,7 +20,7 @@ def open_url(target, timeout: float, opener=urllib.request.urlopen, tries: int =
     for attempt in range(tries):
         try:
             return opener(target, timeout=timeout)
-        except Exception as error:
+        except urllib.error.HTTPError as error:
             if attempt + 1 >= tries or not retryable(error):
                 raise
             error.close()

@@ -288,7 +288,7 @@ string Function ServerText()
 EndFunction
 
 string Function Has(string asPlugin)
-	If Game.GetModByName(asPlugin) != 255 || Game.GetLightModByName(asPlugin) != 65535
+	If MLW_Common.PluginLoaded(asPlugin)
 		Return "  " + asPlugin + ": yes\n"
 	EndIf
 	Return "  " + asPlugin + ": MISSING\n"

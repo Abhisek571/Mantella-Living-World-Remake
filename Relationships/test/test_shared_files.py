@@ -233,10 +233,10 @@ class SharedFiles(unittest.TestCase):
         for script in (save.game.MRB_MARAS, save.game.MRB_Standing):
             script.OnNpcAdded(self.father)
         self.assertEqual(self.files.files[path], {'mrb_standing': 0, 'mrb_standing_down': 0})
-        save.game.MRB_Text.PlayerInTalk = lambda: True
+        save.game.MRB_Talk.PlayerInTalk = lambda: True
         save.game.MRB_Standing.OnNpcAdded(self.father)
         self.assertEqual(self.files.files[path]['mrb_standing'], 1)  # offered in a talk with the player
-        save.game.MRB_Text.PlayerInTalk = lambda: False
+        save.game.MRB_Talk.PlayerInTalk = lambda: False
         save.game.MRB_Standing.OnNpcAdded(self.father)
         self.assertEqual(self.files.files[path]['mrb_standing'], 1)  # kept: the player may join the NPCs' talk
 

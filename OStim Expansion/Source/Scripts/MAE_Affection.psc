@@ -25,8 +25,6 @@ string Property METADATA = "mlw_affection" AutoReadOnly
 ; type it needs), name_<kind>, line_<kind> and end_<kind> ({a} does it, {b} is the other).
 string Property LIST_FILE = "MantellaAdultExpansion/affection.json" AutoReadOnly
 ; The NPC's file the Hub's action filter reads ("lw_gate": "close+affection=1") and the fact the NPC is told.
-string Property NPC_DIR = "MantellaLivingWorld/npc/" AutoReadOnly
-string Property HUB_PLUGIN = "Mantella Living World - Integration Hub.esp" AutoReadOnly
 ; StorageUtil on the NPC: the kinds found when she joined the talk, for the fact; KEY_KINDS_OPEN only the kinds open to
 ; anyone (stringList "open_kinds", such as the couple dance), KEY_KINDS without the intimate kinds, KEY_KINDS_INTIMATE
 ; with them.
@@ -95,34 +93,32 @@ EndEvent
 
 ; Writes the gate and a fact naming the kinds that would work with her here (chairs counted as they are now).
 Event OnNpcAdded(Form akActor)
-	If StorageUtil.GetIntValue(None, "MLW_TimingOn", 0) == 1  ; speed testing (off by default): one stage-time row
-		MiscUtil.WriteToFile("Data/SKSE/Plugins/StorageUtilData/MantellaLivingWorld/timing_game.csv", StorageUtil.GetIntValue(None, "MLW_TimingTalk", 0) + "," + Utility.GetCurrentRealTime() + ",MAE_Affection,OnNpcAdded_start,\n", true, false)
-	EndIf
+	MAE_Common.TimingRow("MAE_Affection", "OnNpcAdded_start")
 	Actor npc = akActor as Actor
 	If !npc || npc == PlayerRef
 		Return
 	EndIf
-	If MAE_Text.IsChildActor(npc)
+	If MAE_Common.IsMinor(npc)
 		StorageUtil.SetStringValue(npc, KEY_KINDS, "")
 		StorageUtil.SetStringValue(npc, KEY_KINDS_INTIMATE, "")
-	ElseIf MAE_Text.PlayerInTalk()  ; a radiant talk between NPCs offers no affection
+	ElseIf MAE_Talk.PlayerInTalk()  ; a radiant talk between NPCs offers no affection
 		AvailableKinds(npc)
 	EndIf
 	; Also here: OnInit has already run on a save made before this event was added.
 	RegisterForModEvent("MLW_RefreshNpc", "OnRefreshNpc")
 	SweepScenes()
 	LockFile()
-	string path = GateFile(npc)
-	WriteFact(npc, path)
-	MAE_Together.WriteFact(npc, path)
-	Positions.WriteFavourites(npc, path)
-	SetScene(npc, SceneThread(npc), path)  ; from OStim's state now, so a value left from an earlier scene can't stay on
-	JsonUtil.Save(path)
+	string path = MAE_Common.NpcFile(npc)
+	If !MAE_Common.FileIsOthers(npc, path)
+		WriteFact(npc, path)
+		MAE_Together.WriteFact(npc, path)
+		Positions.WriteFavourites(npc, path)
+		SetScene(npc, SceneThread(npc), path)  ; from OStim's state now, so a value left from an earlier scene can't stay on
+		JsonUtil.Save(path)
+	EndIf
 	fileLock = false
 	Log("GATE|" + npc.GetDisplayName() + "|" + JsonUtil.GetIntValue(path, "affection", 0) + "|" + KindsFor(npc) + "|scene=" + JsonUtil.GetIntValue(path, "scene", -1))
-	If StorageUtil.GetIntValue(None, "MLW_TimingOn", 0) == 1  ; speed testing (off by default): one stage-time row
-		MiscUtil.WriteToFile("Data/SKSE/Plugins/StorageUtilData/MantellaLivingWorld/timing_game.csv", StorageUtil.GetIntValue(None, "MLW_TimingTalk", 0) + "," + Utility.GetCurrentRealTime() + ",MAE_Affection,OnNpcAdded_end,\n", true, false)
-	EndIf
+	MAE_Common.TimingRow("MAE_Affection", "OnNpcAdded_end")
 EndEvent
 
 ; Closeness may be set after the join (Arousal's own NPC_Added handler, then MLW_RefreshNpc): the fact follows it.
@@ -132,8 +128,8 @@ Event OnRefreshNpc(Form akActor)
 		Return
 	EndIf
 	LockFile()
-	string path = GateFile(npc)
-	If !MAE_Text.FileIsOthers(npc, path) && WriteFact(npc, path)
+	string path = MAE_Common.NpcFile(npc)
+	If !MAE_Common.FileIsOthers(npc, path) && WriteFact(npc, path)
 		JsonUtil.Save(path)
 	EndIf
 	fileLock = false
@@ -146,8 +142,8 @@ Function Refresh(Actor akNpc)
 		Return
 	EndIf
 	LockFile()
-	string path = GateFile(akNpc)
-	If JsonUtil.JsonExists(path) && !MAE_Text.FileIsOthers(akNpc, path)
+	string path = MAE_Common.NpcFile(akNpc)
+	If JsonUtil.JsonExists(path) && !MAE_Common.FileIsOthers(akNpc, path)
 		bool kindsChanged = WriteFact(akNpc, path)
 		bool favouritesChanged = Positions.WriteFavourites(akNpc, path)
 		If MAE_Together.WriteFact(akNpc, path) || kindsChanged || favouritesChanged
@@ -333,24 +329,11 @@ string Function KindList(string[] asNames, int[] aiLevels, int aiFound, int aiMa
 	i = 0
 	While i < aiFound
 		If aiLevels[i] <= aiMaxLevel
-			list = MAE_Text.ListAdd(list, asNames[i], i == last && list != "")
+			list = MAE_Common.ListAdd(list, asNames[i], i == last && list != "")
 		EndIf
 		i += 1
 	EndWhile
 	Return list
-EndFunction
-
-; The base record's FormID as its last 6 hex digits, the name of the NPC's file (MLW_Channel.BaseId).
-string Function GateFile(Actor akNpc)
-	string digits = "0123456789ABCDEF"
-	int value = akNpc.GetActorBase().GetFormID()
-	string id = ""
-	int i = 2
-	While i < 8
-		id += StringUtil.GetNthChar(digits, Math.LogicalAnd(Math.RightShift(value, 28 - i * 4), 15))
-		i += 1
-	EndWhile
-	Return NPC_DIR + id + ".json"
 EndFunction
 
 ; ---------------------------------------------------------------------------
@@ -529,12 +512,12 @@ EndFunction
 
 ; True when a sex request came meanwhile and the Ask First box should follow.
 bool Function RequestScene(Actor akNpc, string asKind, string asWho, float now, int ends)
-	If !akNpc || akNpc == PlayerRef || MAE_Text.IsChildActor(akNpc)
+	If !akNpc || akNpc == PlayerRef || MAE_Common.IsMinor(akNpc)
 		Log("REFUSED|no fitting speaker|" + asKind)
 		Return false
 	EndIf
 	; a radiant talk between NPCs never pulls the player, who is not in it, into a scene
-	If MAE_TestMode.GetValueInt() != 1 && !MAE_Text.PlayerInTalk()
+	If MAE_TestMode.GetValueInt() != 1 && !MAE_Talk.PlayerInTalk()
 		Log("REFUSED|the player is not in the talk|" + asKind)
 		Return false
 	EndIf
@@ -557,7 +540,7 @@ bool Function RequestScene(Actor akNpc, string asKind, string asWho, float now, 
 	ElseIf started && akNpc == partner && OThread.IsRunning(thread) && OThread.HasMetadata(thread, METADATA)
 		; the checks of a new scene that can change while this one runs: a child may have joined or a fight started.
 		; Not CannotConsent: it also refuses anyone already in an OStim scene, which both are here (seen live).
-		If MAE_Text.MinorInTalk() || !MAE_Text.PlayerCanConsent() || akNpc.IsInCombat() || akNpc.IsUnconscious() || akNpc.IsBleedingOut()
+		If MAE_Talk.MinorInTalk() || !MAE_Text.PlayerCanConsent() || akNpc.IsInCombat() || akNpc.IsUnconscious() || akNpc.IsBleedingOut()
 			Log("REFUSED|cannot agree now, or a child is in the conversation|switch")
 			NoScene(akNpc, asKind)
 			Return false
@@ -569,7 +552,7 @@ bool Function RequestScene(Actor akNpc, string asKind, string asWho, float now, 
 		Log("REFUSED|someone is in a scene")
 		Return false
 	EndIf
-	If MAE_Text.CannotConsent(akNpc) || !MAE_Text.PlayerCanConsent() || MAE_Text.MinorInTalk()
+	If MAE_Text.CannotConsent(akNpc) || !MAE_Text.PlayerCanConsent() || MAE_Talk.MinorInTalk()
 		Log("REFUSED|cannot agree now, or a child is in the conversation")
 		NoScene(akNpc, asKind)
 		Return false
@@ -817,7 +800,7 @@ EndFunction
 
 string Function NameOf(Actor akActor)
 	; The player's own name, as the other modules write it: Papyrus keeps one copy of strings that differ only in case,
-	; so a literal "the player" came out as "The Player" mid-sentence in a live test.
+	; so a literal "the player" can come out as "The Player" mid-sentence.
 	If !akActor || akActor == PlayerRef
 		Return PlayerRef.GetDisplayName()
 	EndIf
@@ -880,7 +863,7 @@ Event OnThreadStart(string asEventName, string asArg, float afThreadID, Form akS
 		Return
 	EndIf
 	; A child may have joined the talk while the actors walked together: no line, no score, and the scene ends at once.
-	If MAE_Text.MinorInTalk() || MAE_Text.ChildInThread(id)
+	If MAE_Talk.MinorInTalk() || MAE_Text.ChildInThread(id)
 		stopOnStart = true
 		silentEnd = true
 		Log("STOP|a child is in the talk or the scene")
@@ -913,7 +896,7 @@ Event OnThreadEnd(string asEventName, string asArg, float afThreadID, Form akSen
 	Log("TIMING|end|" + currentKind + "|fromAction=" + (now - actionAt) + "|fromStart=" + (now - startAt))
 	Actor npc = partner
 	bool played = started && !stopOnStart && npc
-	If played && !silentEnd && !MAE_Text.MinorInTalk()
+	If played && !silentEnd && !MAE_Talk.MinorInTalk()
 		Positions.AddMantellaEvent(Line("end_" + currentKind))
 	EndIf
 	string after = afterEnd
@@ -1007,9 +990,9 @@ EndFunction
 ; From a thread's start or end: her file is written only if it exists (she has talked; a scene among strangers makes
 ; no files) and the value changed. A join writes it anyway.
 Function UpdateScene(Actor akNpc, int aiThread)
-	string path = GateFile(akNpc)
+	string path = MAE_Common.NpcFile(akNpc)
 	LockFile()
-	If !JsonUtil.JsonExists(path) || MAE_Text.FileIsOthers(akNpc, path)
+	If !JsonUtil.JsonExists(path) || MAE_Common.FileIsOthers(akNpc, path)
 		TrackScene(akNpc, aiThread)
 	ElseIf SetScene(akNpc, aiThread, path)
 		JsonUtil.Save(path)
@@ -1088,10 +1071,7 @@ Function Log(string asLine)
 	If MAE_TestMode.GetValueInt() == 1
 		MAE_Text.TestLog("AFFECT|" + asLine)
 	EndIf
-	MLW_Hub hub = Game.GetFormFromFile(0x000820, HUB_PLUGIN) as MLW_Hub
-	If hub
-		hub.Log("ostim", "affection " + Utility.GetCurrentRealTime() + " " + asLine)
-	EndIf
+	MAE_HubLink.Log("ostim", "affection " + Utility.GetCurrentRealTime() + " " + asLine)
 EndFunction
 
 ; ---------------------------------------------------------------------------
@@ -1113,7 +1093,7 @@ EndFunction
 
 ; The gate the NPC's file holds; -1 if none was written.
 int Function TestGate(Actor akNpc)
-	Return JsonUtil.GetIntValue(GateFile(akNpc), "affection", -1)
+	Return JsonUtil.GetIntValue(MAE_Common.NpcFile(akNpc), "affection", -1)
 EndFunction
 
 ; The kinds the gate would list for akNpc now.

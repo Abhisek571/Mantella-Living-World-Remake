@@ -12,8 +12,8 @@ SERVER = Path(sys.argv[1]).resolve()
 sys.path.insert(0, str(SERVER))
 import living_world as LW
 from living_world import (action_filter as AF, bio_evolve as B, bio_optimise as BO, characters as C, command, console,
-                          embed, lw_state, memory, npc_block, npc_page_ui as P, prompt_rules, release as R)
-memory.SUMMARY_RETRY_SECONDS = 0
+                          embed, lw_state, memory, memory_reply, npc_block, npc_page_ui as P, prompt_rules, release as R)
+memory_reply.SUMMARY_RETRY_SECONDS = 0
 embed.use(None)
 HUB = SERVER.parent
 

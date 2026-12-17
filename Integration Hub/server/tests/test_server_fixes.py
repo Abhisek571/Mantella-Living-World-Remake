@@ -11,9 +11,9 @@ from types import SimpleNamespace
 SERVER = Path(sys.argv[1]).resolve()
 sys.path.insert(0, str(SERVER))
 import living_world as LW
-from living_world import asked_before, bio_optimise, command, lw_state, memory, menu_dialogue, npc_block, release, settings, world_note
+from living_world import asked_before, bio_optimise, command, lw_state, memory, memory_reply, menu_dialogue, npc_block, release, settings, world_note
 from menu_talk import EndOfTalk, Params, People
-memory.SUMMARY_RETRY_SECONDS = 0
+memory_reply.SUMMARY_RETRY_SECONDS = 0
 
 FAILS = []
 def check(name, cond, detail=''):
@@ -183,7 +183,7 @@ def part_settings_save(tmp: Path):
     settings.save(str(path), dict(settings.DEFAULTS, memory_budget=900))
     src = (SERVER / 'living_world' / 'settings.py').read_text(encoding='utf-8')
     check('settings are saved through a temp file of their own and the retrying replace',
-          settings.load(str(path))['memory_budget'] == 900 and 'lw_state.temp_path(path)' in src and 'lw_state.replace_file(tmp, path)' in src
+          settings.load(str(path))['memory_budget'] == 900 and 'lw_state.save_json(path, ' in src
           and not list(tmp.glob('*.tmp')))
 
 

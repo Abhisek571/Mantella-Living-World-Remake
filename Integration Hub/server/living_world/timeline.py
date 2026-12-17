@@ -26,18 +26,27 @@ is known (the server gives it with the talk's memory text, note_time) and that c
 the loaded save is judged by game time instead (Cut): every talk that started after now, and every memory dated after
 now, is set aside until the game writes the new talk's counter. The start time of each talk is kept for that ('times'
 in timeline.json)."""
-import json
+import importlib.util
 import logging
 import os
 import threading
-import time
 
-from . import lw_state
+from . import game_names, lw_state
 
 logger = logging.getLogger('Mantella')
 
 FILE = 'timeline.json'
-MANTELLA_DAY = 1  # Mantella's game time is GetCurrentGameTime + 1 (see memory.MANTELLA_DAY)
+
+
+def _day_ahead() -> int:
+    """How many days Mantella's dates are ahead of the game's GameDaysPassed: the original adds one, Mantella Remake none."""
+    try:
+        return 0 if importlib.util.find_spec('src.extension_hooks') else 1
+    except ModuleNotFoundError:  # no Mantella around: the tests
+        return 1
+
+
+MANTELLA_DAY = _day_ahead()
 STALE_SLACK = 0.02  # game days: a talk_time later than the request's own time by more than this is from another save
 MAX_LINKS = 20000  # talks kept in timeline.json; the oldest go first (their memories then count by seq alone)
 MAX_WALK = 20000
@@ -72,14 +81,14 @@ def read_game(game_days: float | None = None) -> dict | None:
     save now loaded (its talk started later than game_days, Mantella's own time of this request: the file still holds
     the save the player went back from)."""
     from . import contracts
-    data = contracts.game_flat(lw_state._read('conversation.json'))  # keys without case (Papyrus strings)
+    data = contracts.game_flat(lw_state._read(game_names.CONVERSATION))  # keys without case (Papyrus strings)
     seq = data.get('talk_seq')
     if not isinstance(seq, int) or isinstance(seq, bool) or seq < 0:
         return None
-    talk_id = data.get('talk_id') if isinstance(data.get('talk_id'), str) else ''
+    talk_id = data.get(game_names.TALK_ID) if isinstance(data.get(game_names.TALK_ID), str) else ''
     parent = data.get('talk_parent') if isinstance(data.get('talk_parent'), str) else ''
-    is_open = data.get('talk_open') == 1 and bool(talk_id.strip())
-    started = _number(data.get('talk_time'))
+    is_open = data.get(game_names.TALK_OPEN) == 1 and bool(talk_id.strip())
+    started = _number(data.get(game_names.TALK_TIME))
     days = _number(game_days)
     if days is not None and started is not None and started + MANTELLA_DAY > days + STALE_SLACK:
         return None
@@ -140,10 +149,7 @@ def _save(store, data: dict) -> None:
     os.makedirs(store.root, exist_ok=True)
     path = _path(store)
     lw_state.guard_save(path)
-    tmp = lw_state.temp_path(path)
-    with open(tmp, 'w', encoding='utf-8') as f:
-        json.dump(data, f, ensure_ascii=False)
-    lw_state.replace_file(tmp, path)
+    lw_state.save_json(path, data, indent=None)
     _cache.pop(path, None)
 
 

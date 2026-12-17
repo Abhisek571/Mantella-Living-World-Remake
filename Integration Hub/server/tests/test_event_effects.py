@@ -6,8 +6,8 @@ from pathlib import Path
 
 SERVER = Path(sys.argv[1])
 sys.path.insert(0, str(SERVER))
-from living_world import characters, effects, embed, events as E, lw_state, memory, news, sheet, worldlog as W
-memory.SUMMARY_RETRY_SECONDS = 0
+from living_world import characters, effects, embed, events as E, lw_state, memory, memory_reply, news, sheet, worldlog as W
+memory_reply.SUMMARY_RETRY_SECONDS = 0
 embed.use(None)
 
 FAILS = []

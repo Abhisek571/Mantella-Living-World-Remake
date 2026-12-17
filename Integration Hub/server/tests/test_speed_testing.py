@@ -143,10 +143,18 @@ def _helper_writes_own_rows(src, script):
     return guarded and TIMING_CSV in body and f'",{script}," + {head.group(1)} + ",\\n"' in body
 
 
+def _shared_helper_writes_rows():
+    """True when the shared TimingRow (every module's own copy of it) writes guarded rows with the script name it is given."""
+    body = _func((CODING / 'Shared' / 'Scripts' / 'Common.psc').read_text(encoding='utf-8'), 'Function TimingRow(string asWho, string asStage)')
+    return TIMING_GUARD in body and TIMING_CSV in body and '"," + asWho + "," + asStage + ",\\n"' in body
+
+
 def _writes_stage_row(src, script, stage):
-    """The script writes the row `,<script>,<stage>,` inline, or calls its own TimingRow("<stage>") helper."""
+    """The script writes the row `,<script>,<stage>,` inline, or through its module's copy of the shared TimingRow, or its own helper."""
     if f',{script},{stage},' in src:
         return True
+    if re.search(rf'\w+_Common\.TimingRow\("{script}", "{stage}"\)', src):
+        return _shared_helper_writes_rows()
     return f'TimingRow("{stage}")' in src and _helper_writes_own_rows(src, script)
 
 
@@ -164,6 +172,9 @@ def part_timing_row_forms():
     check('timing rows: the inline form counts', _writes_own_timing_rows(inline, 'MLWW_Meetings', 'OnNpcAdded'))
     check('timing rows: a TimingRow helper writing its own script name counts',
           _writes_own_timing_rows(helper, 'MLWM_Jobs', 'OnNpcAdded'))
+    shared = 'MLWM_Common.TimingRow("MLWM_Jobs", "OnNpcAdded_start")\nMLWM_Common.TimingRow("MLWM_Jobs", "OnNpcAdded_end")\n'
+    check('timing rows: the shared helper counts, with the own script name only',
+          _writes_own_timing_rows(shared, 'MLWM_Jobs', 'OnNpcAdded') and not _writes_own_timing_rows(shared, 'MLWF_Main', 'OnNpcAdded'))
     check('timing rows: a missing end row fails (inline and helper)',
           not _writes_own_timing_rows(inline.split('\n')[0], 'MLWW_Meetings', 'OnNpcAdded')
           and not _writes_own_timing_rows(helper.replace('\tTimingRow("OnNpcAdded_end")\n', ''), 'MLWM_Jobs', 'OnNpcAdded'))
@@ -193,9 +204,9 @@ def part_game():
            'magic', 'town', 'home_town'} <= prepared, sorted(prepared))
     added = channel[channel.index('Event OnNpcAdded('):channel.index('EndEvent', channel.index('Event OnNpcAdded('))]
     check('talk start: the prepared path only with the switch on and a fresh file, else the full path as before',
-          'If MLW_Timing.PrepareOn() && PreparedFresh(npc) && preparingNpc != npc' in added
-          and '\t\tWriteNpcChanging(npc, BaseId(npc))' in added.replace('\r\n', '\n')
-          and '\tElse\n\t\tWriteNpc(npc, BaseId(npc))' in added.replace('\r\n', '\n')
+          'If MLW_Timing.PrepareOn() && PreparedFresh(npc) && wasTheirs && preparingNpc != npc' in added
+          and '\t\tWriteNpcChanging(npc, fileName)' in added.replace('\r\n', '\n')
+          and '\tElse\n\t\tWriteNpc(npc, fileName)' in added.replace('\r\n', '\n')
           and added.index('WriteMinorFirst(') < added.index('PreparedFresh(npc)'))  # the mod facts: every talk start
     fresh = _func(channel, 'bool Function PreparedFresh(')
     check('fresh = prepared within PREPARE_FRESH_DAYS of game time, never in the future, in the same location',

@@ -178,7 +178,7 @@ class Source(unittest.TestCase):
 
     def test_ostim_lovers_faction_counts_as_close(self):
         self.assertIn('0x03B3CF, "OStim Lovers.esp"', body(SOURCE, 'OStimLover'))
-        self.assertIn('!IsMinor(akNpc)', body(SOURCE, 'OStimLover'))
+        self.assertIn('!MRB_Common.IsMinor(akNpc)', body(SOURCE, 'OStimLover'))
         self.assertIn('OStimLover(akNpc)) as int', body(SOURCE, 'WriteGate'))
         self.assertIn('WriteOStimLoverOnly(npc, path)', body(SOURCE, 'OnNpcAdded'))  # without M.A.R.A.S too
         only = body(SOURCE, 'WriteOStimLoverOnly')
@@ -269,7 +269,7 @@ class FamilyFacts(unittest.TestCase):
         e = body(FAMILY, 'OnMarasStatusChanged')
         self.assertIn('asStatus != MARAS.GetNpcStatusName(npc)', e)  # a tie between two other NPCs is not news
         self.assertIn('kin[i].IsUnique()', e)
-        self.assertIn('FACT_KIN + MRB_Text.Id6(base.GetFormID())', e)  # one fact per partner, replaced
+        self.assertIn('FACT_KIN + MRB_Common.Hex(base.GetFormID(), 6)', e)  # one fact per partner, replaced
         self.assertIn('RegisterForModEvent("maras_status_changed", "OnMarasStatusChanged")', body(FAMILY, 'Register'))
         self.assertIn('registeredVersion != REGISTER_VERSION', body(FAMILY, 'OnNpcAdded'))
 
@@ -340,7 +340,7 @@ class Standing(unittest.TestCase):
         self.assertEqual(prop(STANDING, 'HIGHEST'), '2')
         b = body(STANDING, 'CanMove')
         for needed in ('aiStep < 0 && (!MRB_StandingDown || MRB_StandingDown.GetValueInt() != 1)', 'rank < LOWEST',
-                       'rank > HIGHEST', 'goal < LOWEST', 'goal > HIGHEST', 'MRB_Text.IsMinor(akNpc)',
+                       'rank > HIGHEST', 'goal < LOWEST', 'goal > HIGHEST', 'MRB_Common.IsMinor(akNpc)',
                        'HasMarasStatus(akNpc)', 'akNpc.IsDead()', 'KEY_DAY'):
             self.assertIn(needed, b)
 
@@ -432,10 +432,9 @@ class Losses(unittest.TestCase):
 
     def test_rank_change_shows_on_the_hud(self):
         b = body(STANDING, 'Move')
-        self.assertIn('MRB_Text.Hud(', b)  # through the Hub's "Action notifications" switch
+        self.assertIn('MRB_Common.Hud(', b)  # through the Hub's "Action notifications" switch
         self.assertNotIn('Debug.Notification(', b)
-        self.assertIn('0x00080D', body(TEXT, 'Hud'))
-        self.assertLess(b.index('LogChange(akNpc, before, after)'), b.index('MRB_Text.Hud('))  # only a real change
+        self.assertLess(b.index('LogChange(akNpc, before, after)'), b.index('MRB_Common.Hud('))  # only a real change
 
 
 if __name__ == '__main__':

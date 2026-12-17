@@ -17,3 +17,10 @@ Function AddExtraRequestAction(string extraAction)
 EndFunction
 Function RequestContinueConversation(bool updateInGameEvents = false)
 EndFunction
+; the talk box (MLW_TalkBox)
+Function AddActorsToConversation(Actor[] actorsToAdd)
+EndFunction
+Function AddTeammatesInEarshot()
+EndFunction
+Function EndConversation()
+EndFunction

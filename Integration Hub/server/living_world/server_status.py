@@ -1,13 +1,11 @@
 """What the bug report needs from the server side: installed module versions and the last Living World warnings. Written
 as PapyrusUtil JSON next to the other channel files, so the game's Troubleshooting report can include it. No memories,
 no conversation text."""
-import json
 import logging
-import os
 
-from . import lw_state, update_check
+from . import game_names, lw_state, update_check
 
-FILE = 'server_report.json'
+FILE = game_names.SERVER_REPORT
 MAX_LINES = 10
 MAX_CHARS = 200
 # Mantella logs a hook of ours that raised as "Extension '<our folder>' failed in <hook>: ..."
@@ -16,10 +14,12 @@ OURS = ('Living World', f"Extension '{(__package__ or 'living_world').rsplit('.'
 
 def write(lines: list[str], versions_dir: str = update_check.VERSIONS_DIR) -> None:
     versions = [f"{module} {info['version']}" for module, info in sorted(update_check.installed(versions_dir).items())]
-    lw_state.write_json(FILE, {'stringList': {'versions': versions, 'errors': lines[-MAX_LINES:]}})
+    lw_state.write_json(FILE, {'stringList': {'versions': versions, 'errors': lines[-MAX_LINES:]}}, whole=True)
 
 
 class RecentWarnings(logging.Handler):
+    """Keeps Living World's newest warnings from Mantella's log and writes them to the file the in-game report reads."""
+
     def __init__(self, versions_dir: str = update_check.VERSIONS_DIR):
         super().__init__(logging.WARNING)
         self.lines: list[str] = []
@@ -33,7 +33,7 @@ class RecentWarnings(logging.Handler):
             self.lines = (self.lines + [message[:MAX_CHARS]])[-MAX_LINES:]
             write(self.lines, self.versions_dir)
         except Exception:
-            pass  # the report must never break the conversation
+            pass  # a log handler that logs its own error would call itself again; only the in-game report misses a line
 
 
 def start() -> None:

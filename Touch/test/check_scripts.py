@@ -55,6 +55,8 @@ class Actor:
     def HasKeyword(self, keyword): return self.person
     def HasLOS(self, target): return self.sees
     def IsDead(self): return self.dead
+    def IsChild(self): return False
+    def GetRace(self): return None
     def IsInCombat(self): return False
     def IsBleedingOut(self): return False
     def IsGuard(self): return False
@@ -82,7 +84,7 @@ def new_game(awwww='Awww.esp', version=0x02020010, nearby=(), in_cell=(), po3=Tr
         script.PlayerRef = game.player
         script.Game.IsPluginInstalled = lambda plugin: plugin == awwww
     touch.Consent, consent.Touch = (lambda: consent), (lambda: touch)
-    touch.IsMinor, touch.Log = (lambda npc: False), (lambda text: None)
+    touch.Log = lambda text: None
     touch.Tell = lambda npc, line: game.told.append(line)
     touch.Score = lambda npc, weight: game.scores.append(weight)
     consent.OwnNpcPath, consent.NpcPath = consent.NpcPath, lambda npc: ''
@@ -154,7 +156,8 @@ def who_is_around():
             ('in both', dict(nearby=[nazeem], in_cell=[nazeem]), ['Nazeem']),
             ("without powerofthree's extender", dict(nearby=[far], in_cell=[nazeem], po3=False), ['Nazeem']),
             ('dead or disabled', dict(nearby=[dead, gone], in_cell=[dead, gone]), []), ('nobody', {}, [])):
-        found = [actor.name for actor in new_game(**options).MLWT_Touch.LivingAround(1400.0)]
+        game = new_game(**options)
+        found = [actor.name for actor in game.MLWT_Around.LivingAround(game.player, 1400.0)]
         check(found == wanted, f'{name}: {found}')
 
 
@@ -167,7 +170,7 @@ def preference_fact():
     def save(liked, file):
         game = new_game()
         game.json.files[PATH] = file
-        game.forms[0x000823, 'Mantella Living World - Integration Hub.esp'] = Namespace(BaseId=lambda npc: '001001', Hex=lambda form_id: f'{form_id:08X}')
+        game.MLWT_Common.HubLoaded = lambda: True
         consent = game.MLWT_Consent
         consent.NpcPath = consent.OwnNpcPath
         consent.StringUtil.Split = lambda text, mark: Array(text.split(mark))

@@ -72,6 +72,7 @@ class MantellaConfigValueDefinitionsNew:
 
         tts_category = ConfigValueGroup("TTS", "Text-to-Speech", "Settings for the TTS methods Mantella supports.", on_value_change_callback)
         tts_category.add_config_value(TTSDefinitions.get_tts_service_config_value())
+        tts_category.add_config_value(TTSDefinitions.get_backup_tts_service_config_value())
         tts_category.add_config_value(TTSDefinitions.get_xvasynth_folder_config_value())
         tts_category.add_config_value(TTSDefinitions.get_xtts_folder_config_value())
         tts_category.add_config_value(TTSDefinitions.get_piper_folder_config_value(is_integrated))
@@ -124,6 +125,7 @@ class MantellaConfigValueDefinitionsNew:
 
         vision_category = ConfigValueGroup("Vision", "Vision", "Vision settings.", on_value_change_callback)
         vision_category.add_config_value(VisionDefinitions.get_vision_enabled_config_value())
+        vision_category.add_config_value(VisionDefinitions.get_vision_when_config_value())
         vision_category.add_config_value(VisionDefinitions.get_low_resolution_mode_config_value())
         vision_category.add_config_value(VisionDefinitions.get_save_screenshot_config_value())
         vision_category.add_config_value(VisionDefinitions.get_image_quality_config_value())

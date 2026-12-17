@@ -111,41 +111,49 @@ Function NewTerms(Actor akNpc, int aiDays) global
 EndFunction
 
 ; Gold that moved between the player and akNpc outside a loan: aiToNpc above 0 the player paid them, below 0 they paid
-; the player. It pays off a debt the right way round first (the loan mod's before ours). Returns the clause for the result
-; line, "" when no debt.
-string Function Repay(Actor akNpc, int aiToNpc) global
-	int owed = Owed(akNpc)
-	int given = aiToNpc
-	string who = "the player's"
+; the player. It pays off a debt the right way round first (the loan mod's before ours). Returns how much of the gold went
+; into the debt, 0 when there is none; the rest is an ordinary payment.
+int Function Repay(Actor akNpc, int aiToNpc) global
 	If aiToNpc < 0
-		owed = TheyOwe(akNpc)
-		given = -aiToNpc
-		who = akNpc.GetDisplayName() + "'s"
+		int paid = Smaller(-aiToNpc, TheyOwe(akNpc))
+		If paid > 0
+			SetOwed(akNpc, Own(akNpc) + paid)
+			NotePaid(akNpc, false, false, paid)
+		EndIf
+		Return paid
+	ElseIf aiToNpc == 0 || Owed(akNpc) <= 0
+		Return 0
 	EndIf
-	If owed <= 0 || given <= 0
+	int rest = PayLoanMod(akNpc, PayLoanMod(akNpc, aiToNpc))  ; twice: the first one can add interest that was due
+	NotePaid(akNpc, true, true, aiToNpc - rest)
+	int own = Smaller(rest, Own(akNpc))
+	If own > 0
+		SetOwed(akNpc, Own(akNpc) - own)
+		NotePaid(akNpc, true, false, own)
+		rest -= own
+	EndIf
+	Return aiToNpc - rest
+EndFunction
+
+; The clause for the result line after Repay(akNpc, aiToNpc) returned aiPaid, "" when it paid nothing off.
+string Function RepaidText(Actor akNpc, int aiToNpc, int aiPaid) global
+	If aiPaid <= 0
 		Return ""
 	EndIf
-	int paid = Smaller(given, owed)
-	int left = owed - paid
+	string whose = "the player's"
+	int left = Owed(akNpc)
+	int rest = aiToNpc - aiPaid
 	If aiToNpc < 0
-		SetOwed(akNpc, Own(akNpc) + paid)
-		NotePaid(akNpc, false, false, paid)
-	Else
-		int rest = PayLoanMod(akNpc, PayLoanMod(akNpc, given))  ; twice: the first one can add interest that was due
-		NotePaid(akNpc, true, true, given - rest)
-		int own = Smaller(rest, Own(akNpc))
-		If own > 0
-			SetOwed(akNpc, Own(akNpc) - own)
-			NotePaid(akNpc, true, false, own)
-			rest -= own
-		EndIf
-		paid = given - rest
-		left = Owed(akNpc)
+		whose = akNpc.GetDisplayName() + "'s"
+		left = TheyOwe(akNpc)
+		rest = -aiToNpc - aiPaid
 	EndIf
-	If left <= 0
-		Return "; that repays " + who + " loan in full"
+	If left > 0
+		Return "; that repays " + aiPaid + " gold of " + whose + " loan, " + left + " gold still unpaid"
+	ElseIf rest > 0
+		Return "; " + aiPaid + " gold of it repays " + whose + " loan in full, the other " + rest + " gold is not for the loan"
 	EndIf
-	Return "; that repays " + paid + " gold of " + who + " loan, " + left + " gold still unpaid"
+	Return "; that repays " + whose + " loan in full"
 EndFunction
 
 ; Pays as much of aiGold as the loan mod says is owed now. Returns what is left of it.

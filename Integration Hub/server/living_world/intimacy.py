@@ -11,7 +11,7 @@ side handles a decline as a real result (HUD line, event line, memory).
 Nothing with a child in the talk (the child rules cover it), nothing while the game has not confirmed every speaker as
 an adult (action_filter.adult: no npc file yet, a broken one, no minor key), and nothing when the scene action is not
 gated (OStim Expansion missing)."""
-from . import action_filter, characters
+from . import action_filter, characters, game_names, lw_state
 
 SCENE_ACTION = 'SexWithPlayer'  # OStim Expansion's scene with the player
 RANKS = {4: 'lover', 3: 'ally', 2: 'confidant', 1: 'friend', 0: 'acquaintance', -1: 'rival', -2: 'foe', -3: 'enemy',
@@ -68,7 +68,7 @@ def facts(npc: dict, player: str, known: str = '', entry: dict | None = None, to
         out.append('open about desire by nature')
     if known:
         out.append(known)
-    together = together_text(npc.get('fact_affection_together'), today)
+    together = together_text(npc.get(game_names.FACT_AFFECTION_TOGETHER), today)
     if together:
         out.append(together)
     if _int(npc.get('commanded'), 0) > 0:
@@ -103,7 +103,8 @@ def line(speakers: list[dict], gates: dict, player: str, mode: str, known_for=No
         if known_for is not None:
             try:
                 known = known_for(s) or ''
-            except Exception:
+            except Exception as e:
+                lw_state.log_failed(f"what {name} remembers of the player could not be read for the intimacy line", e)
                 known = ''
         what = facts(s, player, known, entry, today)
         lines.append(f"(Whether to be intimate with {player} is {name}'s own choice: {name} decides as the person they "

@@ -113,7 +113,7 @@ Function Give() global
 	EndWhile
 	JsonUtil.Save(path)
 	Debug.Notification("Console: " + Short(text, 60))
-	MLW_Hub hub = Game.GetFormFromFile(0x000820, HubPlugin()) as MLW_Hub
+	MLW_Hub hub = MLW_HubLink.Hub()
 	If hub
 		hub.Log("hub", "console wish: " + text)
 	EndIf
@@ -215,7 +215,7 @@ Function Remember(string asLine) global
 		JsonUtil.StringListRemoveAt(path, "done_text", 0)
 	EndWhile
 	JsonUtil.Save(path)
-	MLW_Hub hub = Game.GetFormFromFile(0x000820, HubPlugin()) as MLW_Hub
+	MLW_Hub hub = MLW_HubLink.Hub()
 	If hub
 		hub.Log("hub", "console: " + asLine)
 	EndIf

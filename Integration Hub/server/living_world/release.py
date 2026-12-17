@@ -20,7 +20,6 @@ releases.json in the channel folder, read here at the next request (poll_game). 
 marriage request when there is a marriage to end: the Relationships box is the question.
 
 The true record: <conversations>/<world>/living_world/true_record.json, per save; the NPC is never sent it."""
-import json
 import logging
 import os
 import threading
@@ -28,12 +27,12 @@ import time
 import uuid
 from dataclasses import dataclass
 
-from . import bio_evolve, command, contracts, facts_history, lw_state, memory
+from . import bio_evolve, command, contracts, facts_history, game_names, lw_state, memory
 
 logger = logging.getLogger('Mantella')
 
 RECORD_FILE = 'true_record.json'
-GAME_FILE = 'releases.json'
+GAME_FILE = game_names.RELEASES
 CHOICES = ('spell', 'forget', 'believe')
 CHOICE_TEXT = {'spell': 'remembers, and knows it was a spell', 'forget': 'forgets the whole period',
                'believe': 'keeps believing'}
@@ -67,10 +66,7 @@ def _save_record(store, data: dict) -> None:
     path = record_path(store)
     lw_state.guard_save(path)
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    temp = lw_state.temp_path(path)
-    with open(temp, 'w', encoding='utf-8') as f:
-        json.dump({'rows': data['rows'][-MAX_RECORD:], 'seen': data['seen'][-MAX_SEEN:]}, f, ensure_ascii=False, indent=1)
-    lw_state.replace_file(temp, path)
+    lw_state.save_json(path, {'rows': data['rows'][-MAX_RECORD:], 'seen': data['seen'][-MAX_SEEN:]})
 
 
 def write_record(store, kind: str, name: str, ref_id: str, what: str, by: str, days=None, **extra) -> dict:
@@ -117,7 +113,8 @@ def pronouns(store=None, name: str = '', ref_id: str = '', speakers=None) -> tup
             from . import worldlog
             known = worldlog.lookup(worldlog.read_people(store), worldlog.person(name, '', key)) or {}
             sex = contracts.low(known.get('sex'))
-        except Exception:
+        except Exception as e:
+            lw_state.log_failed(f"whether {name} is a man or a woman could not be read", e)
             sex = ''
     return {'female': ('her', 'her'), 'male': ('him', 'his')}.get(sex, ('them', 'their'))
 
@@ -185,7 +182,8 @@ def _hide_id(store, name: str, ref_id: str, memory_id: str, note: str) -> list[d
         try:
             db = store.archive_for(name, ref_id)
             text = next((r.get('text') or '' for r in (db.rows() if db.exists() else []) if r.get('id') == memory_id), '')
-        except Exception:
+        except Exception as e:
+            lw_state.log_failed(f"a memory of {name} could not be read from the archive", e)
             text = ''
     if not text:
         return []
@@ -435,7 +433,8 @@ def _talk_speakers() -> list:
     """The game's speakers of the talk going on, [] when none is."""
     try:
         return lw_state.load_conversation() if bio_evolve.busy() else []
-    except Exception:
+    except Exception as e:
+        lw_state.log_failed("the people of the running talk could not be read", e)
         return []
 
 

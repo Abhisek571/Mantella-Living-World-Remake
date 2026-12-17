@@ -13,7 +13,7 @@ Checks:
   polling      no update or wait loop under the design minimum (the interval the script's own docs give)
   properties   every Auto property of a quest script is filled in the plugin YAML
 """
-import glob, json, os, re, sys
+import glob, json, os, re, sys, tempfile
 
 
 def read_text(path, errors='strict'):
@@ -28,6 +28,9 @@ def read_json(path):
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CODING = os.path.dirname(ROOT)
+sys.path.insert(0, os.path.join(CODING, 'tools'))
+import shared_scripts  # noqa: E402  (needs the path above)
+
 SRC = os.path.join(ROOT, 'Source', 'Scripts')
 STUBS = os.path.join(ROOT, 'build', 'stubs')
 LOCAL_PATHS = os.path.join(CODING, 'Integration Hub', 'tools', 'local-paths.json')
@@ -88,7 +91,7 @@ class Script:
     def __init__(self, path):
         self.path = path
         self.file = os.path.basename(path)
-        raw = read_text(path, errors='replace')
+        self.text = raw = read_text(path, errors='replace')
         raw = re.sub(r'\{[^}]*\}', lambda m: '\n' * m.group(0).count('\n'), raw)  # doc comments
         raw = re.sub(r';/.*?/;', lambda m: '\n' * m.group(0).count('\n'), raw, flags=re.S)
         self.lines = [strip(l) for l in raw.split('\n')]
@@ -199,6 +202,9 @@ def calls(script, pattern):
 
 
 scripts = {s.name.lower(): s for s in (Script(p) for p in sorted(glob.glob(os.path.join(SRC, '*.psc'))))}
+with tempfile.TemporaryDirectory() as folder:  # and this module's copies of Shared/Scripts
+    shared_scripts.write_copies(folder)
+    scripts.update((s.name.lower(), s) for s in (Script(p) for p in sorted(glob.glob(os.path.join(folder, 'Survival', '*.psc')))))
 stubs = {s.name.lower(): s for s in (Script(p) for p in sorted(glob.glob(os.path.join(STUBS, '*.psc'))))}
 
 
@@ -421,8 +427,7 @@ for s in scripts.values():
 # optional plugins
 # ---------------------------------------------------------------------------------------------------------------------
 
-HELPERS = {'SURVIVAL_ESL()': 'ccqdrsse001-survivalmode.esl', 'HUB_PLUGIN()': 'mantella living world - integration hub.esp',
-           'SMI_ESP()': 'survivalmodeimproved.esp'}
+HELPERS = {'SURVIVAL_ESL()': 'ccqdrsse001-survivalmode.esl', 'SMI_ESP()': 'survivalmodeimproved.esp'}
 GUARDS = {'ccqdrsse001-survivalmode.esl': [r'PluginLoaded\((MLWS_Util\.)?SURVIVAL_ESL\(\)\)', r'PluginLoaded\(esl\)', r'SurvivalOn\(\)'],
           'mantella living world - integration hub.esp': [r'HubLoaded\(\)'],
           'survivalmodeimproved.esp': [r'SmiLoaded\(\)'],
@@ -448,9 +453,9 @@ for s in scripts.values():
 # actions
 # ---------------------------------------------------------------------------------------------------------------------
 
-util = scripts['mlws_util']
+util = scripts['mlws_common']
 done = util.funcs.get('actiondone')
-check('actions', 'MLWS_Util.ActionDone sends Mantella_ActionResponseCompleted with the identifier',
+check('actions', 'MLWS_Common.ActionDone sends Mantella_ActionResponseCompleted with the identifier',
       bool(done) and any('ModEvent.Create("Mantella_ActionResponseCompleted")' in l for _, l in done['body'])
       and any(re.search(r'ModEvent\.PushString\(handle,\s*asIdentifier\)', l) for _, l in done['body']))
 iface = os.path.join(os.path.dirname(MANTELLA), 'MantellaInterface.psc')
@@ -467,7 +472,7 @@ for path in sorted(glob.glob(ACTION_FILES)):
         for s, fn, i, args in found:
             h = s.funcs.get(args[1].strip('"').lower())
             body = h['body'] if h else []
-            dones = [(j, l) for j, l in body if re.search(r'MLWS_Util\.ActionDone\(', l)]
+            dones = [(j, l) for j, l in body if re.search(r'MLWS_Common\.ActionDone\(', l)]
             idents = {s.resolve(call_args(l, l.index('(', l.index('ActionDone')))[0], scripts) for _, l in dones}
             top = [l for _, l in body]
             indent = lambda l: len(l) - len(l.lstrip('\t'))
@@ -494,7 +499,7 @@ for path in sorted(glob.glob(ACTION_FILES)):
 # ---------------------------------------------------------------------------------------------------------------------
 
 for s in scripts.values():
-    doc = read_text(s.path)
+    doc = s.text
     stated = [float(x) for x in re.findall(r'every (\d+(?:\.\d+)?) real seconds', doc)]  # a slower one may follow
     # a one-shot delay the docs name as such ("3 real seconds after waking (not repeated)") is no poll
     stated += [float(x) for x in re.findall(r'(\d+(?:\.\d+)?) real seconds after \w+ \(not repeated\)', doc)]

@@ -5,31 +5,31 @@ Hub for these."""
 import logging
 import os
 
-from . import lw_state
+from . import game_names, lw_state
 
 ON_OFF = None  # the maximum of an on/off switch (stored 1 or 0, default on)
 
 # file -> (module, [(switch, label, what it does, default, maximum or ON_OFF)])
 SWITCHES = {
-    'missives_settings.json': ('Missives', [
+    game_names.MISSIVES_SETTINGS: ('Missives', [
         ('carry_count', 'Job givers see what you carry', 'The NPC who posted a job knows how much of the goods you have with you.', 1, ON_OFF),
-        ('follower_jobs', 'Followers know your jobs', 'Followers know the board jobs you took and have not finished.', 1, ON_OFF),
+        (game_names.FOLLOWER_JOBS, 'Followers know your jobs', 'Followers know the board jobs you took and have not finished.', 1, ON_OFF),
     ]),
-    'followers_settings.json': ('Followers', [
+    game_names.FOLLOWERS_SETTINGS: ('Followers', [
         ('orders', 'Standing orders', 'A follower remembers the standing orders you gave them.', 1, ON_OFF),
         ('party', 'Who else is in the party', 'A follower knows who else travels with you.', 1, ON_OFF),
         ('history', 'Time together', 'How long a follower has travelled with you and how they have grown with it.', 1, ON_OFF),
         ('waited', 'Left waiting, sent away', 'A follower remembers being told to wait or sent home, and for how long.', 1, ON_OFF),
         ('habits', 'Your habits', 'A follower notices habits of yours they have seen on the road.', 1, ON_OFF),
     ]),
-    'survival_settings.json': ('Survival', [
+    game_names.SURVIVAL_SETTINGS: ('Survival', [
         ('woke_together', 'Waking up together', 'The one who slept near you mentions the night when you both wake.', 1, ON_OFF),
         ('night_watch', 'Night watch', 'A follower kept watch while you slept outdoors and says so.', 1, ON_OFF),
-        ('offer_food', 'NPCs may give you food', 'While anyone can see you are hungry, an NPC outside the party may hand you some food of their own.', 1, ON_OFF),
+        (game_names.OFFER_FOOD, 'NPCs may give you food', 'While anyone can see you are hungry, an NPC outside the party may hand you some food of their own.', 1, ON_OFF),
         ('innkeeper_nights', 'Innkeeper notices your nights', 'The innkeeper hears of your first nights at the inn (this many; 0 = never), and of a night after heavy drinking there.', 3, 10),
     ]),
-    'world_settings.json': ('World', [
-        ('undress_line', 'Tell NPCs how undressed you are', 'NPCs who can see you are told when you wear little or nothing.', 1, ON_OFF),
+    game_names.WORLD_SETTINGS: ('World', [
+        (game_names.UNDRESS_LINE, 'Tell NPCs how undressed you are', 'NPCs who can see you are told when you wear little or nothing.', 1, ON_OFF),
         ('debts_real', 'Typed debts and contracts are real', 'A debt or contract you type with "deal:" or an Absolute Command is offered to you in a box and then counts in the game.', 1, ON_OFF),
     ]),
 }

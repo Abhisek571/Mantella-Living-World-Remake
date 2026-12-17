@@ -21,7 +21,8 @@ Switches: the Quests page of the Integration Hub's MCM. From the console, `set <
 |---|---|---|
 | MLWQ_On | on | The whole module |
 | MLWQ_AskQuestLines | on | The Yes/No box before a journal quest's line |
-| MLWQ_AllowService | off | Trade, room, training and goodbye lines too |
+| MLWQ_AllowService | off | Trade and goodbye lines too |
+| MLWQ_AllowWork | on | Rooms, training and carriages |
 | MLWQ_JournalFacts | on | Journal facts and quest roles |
 | MLWQ_FollowerObjective | on | Followers know the objective of the quests you track |
 | MLWQ_PrivateGuild | on | Guild secrets wait for a private moment |

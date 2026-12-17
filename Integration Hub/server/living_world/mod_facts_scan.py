@@ -11,12 +11,12 @@ Without Mod Organizer: the game's Data folder and its plugins.txt (%LOCALAPPDATA
 unless given); files go to Data\\SKSE\\Plugins\\StorageUtilData\\MantellaLivingWorld\\modfacts\\generated."""
 import configparser
 import glob
-import json
+import logging
 import os
 import threading
 import time
 
-from . import lw_state, mod_facts, mod_facts_gen
+from . import game_names, lw_state, mod_facts, mod_facts_gen
 
 RELATIVE = os.path.join('SKSE', 'Plugins', 'StorageUtilData', 'MantellaLivingWorld', 'modfacts')
 
@@ -61,7 +61,8 @@ def instance_dirs(instance: str) -> dict:
 
 
 def target(instance: str = '', data_dir: str = '', plugins_txt: str = '') -> dict:
-    """Where to scan and write: {'kind': 'mo2' | 'data', 'out', 'sources' (a function), 'where'} or {'error'}."""
+    """Where to scan and write: {'kind': 'mo2' | 'data', 'out', 'sources' and 'folders' (functions;
+    folders: every enabled mod folder, highest priority first), 'where'} or {'error'}."""
     if instance:
         if not os.path.isfile(os.path.join(instance, 'ModOrganizer.ini')):
             return {'error': f"No ModOrganizer.ini in {instance}."}
@@ -72,7 +73,11 @@ def target(instance: str = '', data_dir: str = '', plugins_txt: str = '') -> dic
 
         def sources():
             return mod_facts_gen.sources_mo2(instance, dirs['profile'], _game_data(instance), dirs['mods'], dirs['profiles'])
-        return {'kind': 'mo2', 'out': out, 'sources': sources, 'where': f"Mod Organizer 2 profile {dirs['profile']} in {instance}"}
+
+        def folders():
+            _, mods = mod_facts_gen.mo2_plugins(instance, dirs['profile'], dirs['profiles'])
+            return [os.path.join(dirs['mods'], mod) for mod in mods]
+        return {'kind': 'mo2', 'out': out, 'sources': sources, 'folders': folders, 'where': f"Mod Organizer 2 profile {dirs['profile']} in {instance}"}
     if data_dir:
         plugins_txt = plugins_txt or os.path.join(os.environ.get('LOCALAPPDATA', ''), 'Skyrim Special Edition', 'plugins.txt')
         if not os.path.isdir(data_dir):
@@ -80,7 +85,7 @@ def target(instance: str = '', data_dir: str = '', plugins_txt: str = '') -> dic
         if not os.path.isfile(plugins_txt):
             return {'error': f"No plugins.txt at {plugins_txt}."}
         return {'kind': 'data', 'out': os.path.join(data_dir, RELATIVE, 'generated'),
-                'sources': lambda: mod_facts_gen.sources_data(data_dir, plugins_txt), 'where': f"the Data folder {data_dir}"}
+                'sources': lambda: mod_facts_gen.sources_data(data_dir, plugins_txt), 'folders': lambda: [data_dir], 'where': f"the Data folder {data_dir}"}
     return {'error': 'Set your Mod Organizer 2 folder (or, without Mod Organizer, your game\'s Data folder) first.'}
 
 
@@ -181,8 +186,8 @@ def save_last(out_dir: str, result: dict) -> None:
     try:
         with open(os.path.join(os.path.dirname(out_dir), LAST), 'w', encoding='utf-8') as f:
             f.write(f"Last scan: {time.strftime('%Y-%m-%d %H:%M')}, written to {out_dir}\n\n" + result_table(result))
-    except OSError:
-        pass
+    except OSError as e:  # the scan itself is written; only its table is gone after a restart
+        logging.getLogger('Mantella').warning(f"Living World: the scan's table could not be saved ({e})")
 
 
 def last_result(out_dir: str) -> str:
@@ -197,7 +202,7 @@ def last_result(out_dir: str) -> str:
         return ''
 
 
-USE_FLAG = 'use_generated.json'  # the game side reads scanned files only while this says on (the Hub's setting)
+USE_FLAG = game_names.USE_GENERATED  # the game side reads scanned files only while this says on (the Hub's setting)
 
 
 def set_use_generated(out_dir: str, on: bool) -> bool:
@@ -206,10 +211,7 @@ def set_use_generated(out_dir: str, on: bool) -> bool:
         root = os.path.dirname(out_dir)
         os.makedirs(root, exist_ok=True)
         path = os.path.join(root, USE_FLAG)
-        temp = lw_state.temp_path(path)
-        with open(temp, 'w', encoding='utf-8') as f:
-            json.dump({'int': {'on': 1 if on else 0}}, f)
-        lw_state.replace_file(temp, path)
+        lw_state.save_json(path, {'int': {'on': 1 if on else 0}}, indent=None)
         return True
     except OSError:
         return False

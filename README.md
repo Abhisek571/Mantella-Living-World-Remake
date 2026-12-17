@@ -1,8 +1,8 @@
-# Mantella Living World - All in One
+# Mantella Living World - Remake Edition
 
-Mantella Living World is a set of mods for [Mantella](https://www.nexusmods.com/skyrimspecialedition/mods/98631) 0.14 on Skyrim Special Edition. It tells Mantella NPCs what fits their life and what is going on around them: relationships, your deeds and fame, what each NPC plausibly knows, how you are getting by, and more. The Integration Hub is the shared base, Direct AI Connect is the patched Mantella.exe that everything runs inside, and each of the modules works on its own.
+Mantella Living World built into [Mantella Remake](https://www.nexusmods.com/skyrimspecialedition/mods/200816) on Skyrim Special Edition. NPCs remember your talks, know what fits their life and what is going on around them: relationships, your deeds and fame, debts, news, followers and more. Everything Mantella Remake does stays.
 
-This repository holds the source of every Living World mod in one place and replaces the separate per-mod repositories.
+The mod itself is built from the [Remake Edition](Remake%20Edition/) folder; see its readme for what you get and how to install it. The other folders hold the source of each Living World part it is built from. The All in One for the original Mantella 0.14 lives in [Mantella-Living-World-AIO](https://github.com/Abhisek571/Mantella-Living-World-AIO).
 
 ## What is inside
 
@@ -22,6 +22,8 @@ This repository holds the source of every Living World mod in one place and repl
 | [OStim Expansion](OStim%20Expansion/) | OStim scenes and affection run by conversation (adult) | 1.3.0 |
 
 Each folder has the mod's own README, CHANGELOG and LICENSE.
+
+`Shared/Scripts` holds the Papyrus helpers several modules use, such as the child check. The build gives each module its own copy under its own script name (`MLWW_Common`, `MRB_Common`...), so a module still works without the others. Which module gets which helper is in `tools/shared_scripts.py`. Change a helper only there, never in a copy.
 
 `python tools/run_tests.py` runs every offline test (Python 3.11 and the packages in `tools/test-requirements.txt`); `python -m ruff check .` looks for likely bugs, such as undefined names (`ruff.toml`). GitHub runs both on every pull request.
 

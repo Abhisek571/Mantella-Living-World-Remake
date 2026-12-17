@@ -43,6 +43,9 @@ def test_crime_actions_never_repeat_trade_does():
     assert files['mantella_mlww_trade']['allow_repeat'] is True
     assert files['mantella_mlww_settle_crime']['allow_repeat'] is False
     assert files['mantella_mlww_report_crime']['allow_repeat'] is False
+    assert files['mantella_mlww_fine_disrespect']['allow_repeat'] is False
+    fine = json.loads(M.action_json(ACTIONS['mantella_mlww_fine_disrespect']))
+    assert fine['lw_gate'] == 'authority' and fine['description'].count('. ') == 0 and 'last warning' in fine['description']
 
 
 def test_gate_only_when_given():

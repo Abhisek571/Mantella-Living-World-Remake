@@ -19,13 +19,6 @@ string Function Sum(int aiGold) global
 	Return StringUtil.Substring(digits, 0, at) + out + " gold"
 EndFunction
 
-string Function Days(int aiDays) global
-	If aiDays == 1
-		Return "1 day"
-	EndIf
-	Return aiDays + " days"
-EndFunction
-
 ; Whole days from now until afDay, rounded up; below 0 it has passed.
 int Function DaysUntil(float afDay) global
 	Return Math.Ceiling(afDay - Utility.GetCurrentGameTime())
@@ -87,11 +80,11 @@ EndFunction
 string Function DueText(float afDue) global
 	int left = DaysUntil(afDue)
 	If left > 0
-		Return "due in " + Days(left)
+		Return "due in " + MLWW_Common.Days(left)
 	ElseIf left == 0
 		Return "due now"
 	EndIf
-	Return Days(-left) + " late"
+	Return MLWW_Common.Days(-left) + " late"
 EndFunction
 
 string Function Contract(int aiRow) global
@@ -100,8 +93,8 @@ string Function Contract(int aiRow) global
 	string pay = Sum(MLWW_Debts.Number(aiRow, "amount")) + PayTime(MLWW_Debts.Number(aiRow, "first") == 1)
 	string ending = MLWW_Debts.Text(aiRow, "state")
 	If MLWW_Debts.Is(aiRow, "follow")
-		string deal = "Agreed: " + who + " follows " + whom + " for " + Days(MLWW_Debts.Number(aiRow, "days")) + " for " + pay
-		string served = Days(MLWW_Debts.Number(aiRow, "served"))
+		string deal = "Agreed: " + who + " follows " + whom + " for " + MLWW_Common.Days(MLWW_Debts.Number(aiRow, "days")) + " for " + pay
+		string served = MLWW_Common.Days(MLWW_Debts.Number(aiRow, "served"))
 		If ending == "done"
 			Return deal + "; the days are served"
 		ElseIf ending == "left"

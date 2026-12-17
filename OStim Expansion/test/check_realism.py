@@ -109,10 +109,10 @@ def together(hub):
     m = re.search(r'Return lastDay \+ "(\|-1\|\d\|)([^"]+)" \+ TimesWord\(times\) \+ "([^"]*)"', function(src, 'Fact'))
     check(m is not None, 'Fact builds "<day>|-1|<priority>|<text>"')
     count = function(src, 'Count')
-    check('IsChildActor' in count and 'Game.GetPlayer()' in count, 'Count never counts a child or the player')
+    check('IsMinor' in count and 'Game.GetPlayer()' in count, 'Count never counts a child or the player')
     check('KeySkipped()' in count, 'Count keeps skipped scenes apart')
     start = function(src, 'StartNote')
-    check('IsChildActor' in start and 'first time' in start, 'StartNote: first time said, nothing for a child')
+    check('IsMinor' in start and 'first time' in start, 'StartNote: first time said, nothing for a child')
     state = hub_lw_state(hub)
     if m and state is not None:
         sample = '40' + m.group(1) + m.group(2) + 'twice' + m.group(3)
@@ -145,7 +145,7 @@ def favourites(hub):
     fact_key = constant(pos, 'FACT_FAVOURITES')
     check(fact_key == 'fact_mae_favourites', f'fact key {fact_key}')
     fact = function(pos, 'FavouritesFact')
-    check('MAE_Text.IsChildActor(akNpc)' in fact and 'akNpc == PlayerRef' in fact, 'no line for a child or the player')
+    check('MAE_Common.IsMinor(akNpc)' in fact and 'akNpc == PlayerRef' in fact, 'no line for a child or the player')
     check('Favourites(akNpc)' in fact and '"|-1|2|Favourite positions with " + PlayerRef.GetDisplayName() + ": "' in fact
           and 'list += ", " + fav[i]' in fact, 'the fact: "<day>|-1|2|Favourite positions with <player>: <name>, <name>."')
     write = function(pos, 'WriteFavourites')
@@ -169,7 +169,7 @@ def favourites(hub):
 def aftercare():
     print('== aftercare')
     src = code('MAE_Aftercare.psc')
-    check('IsChildActor' in function(src, 'Open') and 'Game.GetPlayer()' in function(src, 'Open'), 'never opens for a child or the player')
+    check('IsMinor' in function(src, 'Open') and 'Game.GetPlayer()' in function(src, 'Open'), 'never opens for a child or the player')
     is_open = function(src, 'IsOpen')
     check('IsInCombat' in is_open and 'GetPlayer().IsInCombat' in is_open, 'a fight (hers or the player\'s) ends it')
     check('left > Seconds()' in is_open, 'a stamp from an earlier launch counts as closed')
@@ -253,7 +253,7 @@ def scene_pace():
     move = function(src, 'MoveExcitement')
     check(all(f'"{w}"' in move for w in params['excitement']['enum'] if w != 'same'), 'every excitement word is handled')
     handler = function(src, 'OnPaceAdvanced')
-    for need in ('OActor.GetThreadID(npc) != threadID', 'npc == PlayerRef', 'MAE_Text.ChildInThread', 'MAE_Text.MinorInTalk',
+    for need in ('OActor.GetThreadID(npc) != threadID', 'npc == PlayerRef', 'MAE_Text.ChildInThread', 'MAE_Talk.MinorInTalk',
                  'MAE_Text.IsAffectionThread', 'MAE_Text.ClimaxBusy(threadID)'):
         check(need in handler, f'handler checks {need}')
     check('ModifyExcitement(akNpc' in move and 'ModifyExcitement(PlayerRef' not in src, 'only her own excitement, never the player\'s')
@@ -271,7 +271,7 @@ def onlookers(hub):
     src = code('MAE_Live.psc')
     poll = function(src, 'PollOnlookers')
     check('MAE_Text.ActorsAround(PlayerRef, ONLOOKER_RADIUS)' in poll, 'looks around the player, across cell borders too')
-    child_at, toggle_at = poll.find('IsChildActor(someone)'), poll.find('ElseIf noticed')
+    child_at, toggle_at = poll.find('IsMinor(someone)'), poll.find('ElseIf noticed')
     check(0 <= child_at < toggle_at, 'a child ends the scene whatever the setting')
     check('affection.StopThread(thread)' in function(src, 'EndForChild') and 'sceneThread = -1' in function(src, 'EndForChild'),
           'the scene is forgotten and stopped through the climax guard')
@@ -279,7 +279,7 @@ def onlookers(hub):
     end = function(src, 'EndForChild')
     check('Debug.Notification(' in end and end.find('StopThread(thread)') < end.find('Debug.Notification('), 'the player sees a HUD note after the stop (the stop is unchanged)')
     new = function(src, 'IsNewOnlooker')
-    for need in ('onlookersSeen.Find(akActor) >= 0', 'GetSleepState() < 3', 'MAE_Text.InTalk(akActor)', 'CanNoticePlayer(akActor)', 'OActor.IsInOStim(akActor)'):
+    for need in ('onlookersSeen.Find(akActor) >= 0', 'GetSleepState() < 3', 'MAE_Talk.InTalk(akActor)', 'CanNoticePlayer(akActor)', 'OActor.IsInOStim(akActor)'):
         check(need in new, f'an onlooker is new, awake, outside the talk and the scene, and sees the player: {need}')
     notice = function(src, 'CanNoticePlayer')
     check(0 <= notice.find('HasLOS(PlayerRef)') < notice.find('PlayerHidden()'), 'an onlooker needs line of sight first')
@@ -289,7 +289,7 @@ def onlookers(hub):
     check('0x01EA6F, "Skyrim.esm"' in hidden and 'HasMagicEffectWithKeyword(invisible)' in hidden,
           'invisibility counts as hidden (MagicInvisibility, Skyrim.esm 0x01EA6F)')
     check('CanNoticePlayer' not in poll[:toggle_at], 'a child ends the scene whether or not it sees the player')
-    child_line = next((line for line in poll.splitlines() if 'IsChildActor(someone)' in line), '')
+    child_line = next((line for line in poll.splitlines() if 'IsMinor(someone)' in line), '')
     check('OnlookersNoticed() && !UnderCover()' in poll and 'UnderCover' not in child_line and 'noticed' not in child_line,
           'under the Hub\'s cover nobody is named; a child still ends the scene')
     cover = function(src, 'UnderCover')
@@ -327,7 +327,7 @@ def place_pick():
     check(start.count('OThread.QuickStart(') == 2 and 'If thread < 0' in start, 'falls back to a start where they stand')
     scene = function(src, 'RequestScene')
     start_at = scene.find('StartAt(actors, akNpcs, asPlace)')
-    last_check = scene.rfind('MAE_Text.MinorInTalk() || !MAE_Text.PlayerCanConsent()')
+    last_check = scene.rfind('MAE_Talk.MinorInTalk() || MAE_Text.ChildSeesPlayer() || !MAE_Text.PlayerCanConsent()')
     check(0 <= last_check < start_at, 'the consent and child re-checks come before the start')
     check('OThread.QuickStart(' not in scene, 'no other start path in RequestScene')
     check(start.find('PartnerPicksPlace()') >= 0 and start.find('PartnerPicksPlace()') < start.find('PlaceFurniture('), 'the toggle is read before a bed or chair is searched')

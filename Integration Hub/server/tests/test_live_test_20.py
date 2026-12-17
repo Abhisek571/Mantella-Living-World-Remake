@@ -11,8 +11,8 @@ from pathlib import Path
 
 SERVER = Path(sys.argv[1]).resolve()
 sys.path.insert(0, str(SERVER))
-from living_world import embed, memory, trade
-memory.SUMMARY_RETRY_SECONDS = 0
+from living_world import embed, memory, memory_reply, trade
+memory_reply.SUMMARY_RETRY_SECONDS = 0
 embed.use(None)
 
 FAILS = []

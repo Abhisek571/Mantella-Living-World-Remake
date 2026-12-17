@@ -21,6 +21,7 @@ string Property KEY_WOLF = "MLWS_WolfAt" AutoReadOnly
 string Property KEY_BLOOD_AT = "MLWS_BloodAt" AutoReadOnly
 string Property KEY_SAW_LORD = "MLWS_SawLordAt" AutoReadOnly
 string Property KEY_CURED = "MLWS_CuredAt" AutoReadOnly
+float Property SAME_FEED = 0.01 AutoReadOnly  ; a quarter hour: the quest dates one feeding a moment after our own stamp
 
 ; Looked up on first use (None again if they ever fail to load).
 Keyword vampireKeyword
@@ -121,7 +122,7 @@ Function RaceSwitched()
 	EndIf
 	float t = Utility.GetCurrentGameTime()
 	Race lord = None
-	If MLWS_Util.PluginLoaded("Dawnguard.esm")
+	If MLWS_Common.PluginLoaded("Dawnguard.esm")
 		lord = Game.GetFormFromFile(0x00283A, "Dawnguard.esm") as Race  ; DLC1VampireBeastRace
 	EndIf
 	If now == Game.GetFormFromFile(0x0CDD84, "Skyrim.esm")  ; WerewolfBeastRace
@@ -241,7 +242,7 @@ Function PlayerFacts(Actor akNpc, string asPath, float afNow, int aiToday, strin
 	float fed = PlayerLastFed()
 	If isClose && fed >= 0.0
 		string victim = StorageUtil.GetStringValue(PlayerRef, KEY_VICTIM)
-		If victim != "" && StorageUtil.GetFloatValue(PlayerRef, KEY_FED_AT, -1.0) >= fed
+		If victim != "" && StorageUtil.GetFloatValue(PlayerRef, KEY_FED_AT, -1.0) >= fed - SAME_FEED
 			MLWS_Util.SetFact(asPath, "fact_surv_v_fed", fed as int, -1, 2, asPlayer + " last fed, on " + victim)
 		Else
 			MLWS_Util.SetFact(asPath, "fact_surv_v_fed", fed as int, -1, 2, asPlayer + " last fed")
@@ -299,7 +300,7 @@ EndFunction
 
 ; Better Vampires' Mortal's Mask hides the signs; so does a hood or helmet (MLWS_Util.FaceHidden, checked by the caller).
 bool Function Masked()
-	If !MLWS_Util.PluginLoaded("Better Vampires.esp")
+	If !MLWS_Common.PluginLoaded("Better Vampires.esp")
 		Return false
 	EndIf
 	MagicEffect mask = Game.GetFormFromFile(0x02793B, "Better Vampires.esp") as MagicEffect  ; VampireRemoveHate

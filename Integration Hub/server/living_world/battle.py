@@ -4,12 +4,13 @@ prompt (the hours set on the MCM's World page), each NPC in the conversation who
 their own side in the newest message, and a bystander gets one line that they saw it. A fight worth remembering becomes
 one memory entry for each NPC who was there: when a talk with them ends, or at the start of their first talk after the
 account has left the prompt. No model call; only what the game recorded, in words, never numbers."""
-from . import archive, memory, timeline
+from . import archive, lw_state, memory, timeline
 
 MAX_FIGHTS = 2   # accounts per NPC, newest first (one each in a group talk)
 MAX_NAMES = 6    # people listed by name per side, and items per list (kills, close calls, magic)
 MAX_ACCOUNT_CHARS = 1000  # one account at most (a big battle would otherwise fill the newest message every turn)
 MAX_GROUP_CHARS = 2400  # all accounts of a group talk together, at most (each NPC gets their share, never under 450)
+MAX_PLAN_CHARS = 220
 MAX_SEEN = 200  # fight ids kept per NPC once remembered, so a fight folded out of recent is never added again
 LOW = 0.15       # below this much health is a close call (World's plugin uses the same)
 HARM_ORDER = ('fire', 'frost', 'shock', 'poison', 'slow', 'paralysis', 'drain')
@@ -57,7 +58,7 @@ def fighters(fight: dict) -> list[dict]:
 def _passive_player(people: list[dict]) -> None:
     """A player World records as landing no real blow ("struck": 0, newer World) who cast no harm on anyone on the other
     side and has no summon that fought is not told as having fought or killed: his damage and kills are dropped and a
-    kill put down to him has no killer (live test 10: "dealt 23" and the wolf's killer in three fights he never joined,
+    kill put down to him has no killer (seen: "dealt 23" and the wolf's killer in three fights he never joined,
     from a cloak or aura on him). An older World writes no "struck": its record is told as it is."""
     side_of = {f['ref_id']: int(_num(f.get('side'))) for f in people}
     for p in people:
@@ -287,7 +288,7 @@ def _close_calls(fight: dict, side: int, me: dict | None) -> str:
 
 def area_casters(fight: dict) -> set:
     """Casters whose harmful magic also landed on their own side: an aura, cloak, ability or enchantment that touches
-    everyone near them, not a spell aimed at a foe (live test 7: drain and slow put down to the player on the wolf and on
+    everyone near them, not a spell aimed at a foe (seen: drain and slow put down to the player on the wolf and on
     Lydia, his own follower, in every fight, while he cast nothing). World's plugin records any harmful effect by its
     caster, whatever cast it, so such harm is not told as theirs."""
     side_of = {f['ref_id']: int(_num(f.get('side'))) for f in fighters(fight)}
@@ -304,7 +305,7 @@ def area_casters(fight: dict) -> set:
 
 def _party(f: dict, players: set) -> bool:
     """A member of the player's party (a follower, or the player's own summon), whatever side the record gives them: the player's
-    magic on them is never an attack (live test 9: drain and slow from the player on Lydia, still recorded after the
+    magic on them is never an attack (seen: drain and slow from the player on Lydia, still recorded after the
     plugin's cast check; a record whose sides are off must not turn it into one)."""
     return f.get('role') == 'party' or (f.get('role') == 'summon' and f.get('owner') in players)
 
@@ -379,10 +380,23 @@ def witness_line(fight: dict, me: dict, today: int | None) -> str:
     return f"{me['name']} saw a fight{_place(fight)}{f' ({head})' if head else ''}: {_sides_text(fight, None)}. {_dead_text(fight, None)}"
 
 
-def prompt_text(speakers: list[dict], fights: list[dict], today: int | None, ref, knows=None) -> str:
+def plan_for(fight: dict, kept) -> str:
+    """The plan agreed for this fight, from Followers' "start|end|text" (game days; end 0: still to come), else ''."""
+    parts = str(kept or '').split('|', 2)
+    if len(parts) != 3:
+        return ''
+    try:
+        made, over = float(parts[0]), float(parts[1])
+    except ValueError:
+        return ''
+    began = _num(fight.get('start'), -1.0)
+    return parts[2].strip() if made <= began and (over <= 0 or began <= over) else ''
+
+
+def prompt_text(speakers: list[dict], fights: list[dict], today: int | None, ref, knows=None, plan_of=None) -> str:
     """The accounts for everyone in the conversation who was in a fight World still keeps in the prompt. In a group talk
     each block says it is that NPC's alone (one model writes every line). knows(speaker) False: they do not know who the
-    hooded player is, so their account never names him (no knows: named, as before)."""
+    hooded player is, so their account never names him (no knows: named, as before). plan_of(speaker): the plan they agreed on (plan_for)."""
     live = [f for f in fights or [] if isinstance(f, dict) and _flag(f.get('in_prompt'))]
     if not live:
         return ''
@@ -398,8 +412,9 @@ def prompt_text(speakers: list[dict], fights: list[dict], today: int | None, ref
             if me is None:
                 continue
             text = _clip(witness_line(fight, me, today), limit) if me.get('role') == 'bystander' else account(fight, me, today, limit)
+            plan = plan_for(fight, plan_of(s)) if plan_of and me.get('role') != 'bystander' else ''
             if text:
-                texts.append(text)
+                texts.append(text + (f'\n- The plan agreed on before it: {_clip(plan, MAX_PLAN_CHARS)}' if plan else ''))
                 name = name or me['name']
             if len(texts) >= (MAX_FIGHTS if len(speakers) == 1 else 1):
                 break
@@ -551,7 +566,8 @@ def _remember_one(store, name: str, ref_id: str, mine: list, recognised: bool = 
     known = set(seen)
     try:
         stored = store.archive_for(name, ref_id).ids() if store.archive_for(name, ref_id).exists() else {}
-    except Exception:
+    except Exception as e:
+        lw_state.log_failed(f"which fights {name} already remembers could not be read from the archive", e)
         stored = {}
     new = 0
     branch = timeline.current(store)  # the save's talk counter: a fight remembered now belongs to this talk

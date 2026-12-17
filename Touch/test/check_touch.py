@@ -25,7 +25,7 @@
 12. Pacing: every answer without the player speaking goes through MLW_Pace.TryReact("touch"), after the burst wait;
     live lines (TellLive) reach only a talk the NPC is in and are never kept.
 
-usage: py -3 check_touch.py [--awwww E:/CODING/mod-research/awwww-199040]
+usage: py -3 check_touch.py [--awwww <folder with the Awwww mod's dll-strings.txt>]
 Exit code 1 on any failure.
 """
 import argparse, os, re, sys
@@ -168,7 +168,7 @@ def check_sleep(src):
     check(0 <= i_seen < after and 'Return' in awww[i_seen:after],
           'a sleeper is only told to onlookers, never kept or scored')
     seen = body(src, 'Function TellOnlookers')
-    check('KeepForLater' not in seen and 'InTalk(talk, akNpc)' in seen, 'onlookers only: nothing kept for the NPC')
+    check('KeepForLater' not in seen and 'InTalk(akNpc)' in seen, 'onlookers only: nothing kept for the NPC')
     check('slept through it' in body(src, 'string Function AwwwLine'), 'the onlooker line says they slept through it')
     check('woke up to it' in body(src, 'string Function SleepText'), 'one who woke is told they woke up to it')
 
@@ -241,7 +241,7 @@ def check_partner(src):
     who = body(src, 'bool Function IsPartnerWhoSaw')
     for need, what in (('akWitness == akNpc', 'not the touched NPC'), ('GetRelationshipRank(PlayerRef) < 4', 'spouse or lover'),
                        ('IsMinor(akWitness)', 'no child'), ('GetSleepState() >= 3', 'awake'),
-                       ('InTalk(akTalk, akWitness)', 'not already in the talk'), ('HasLOS(PlayerRef)', 'the player in sight')):
+                       ('InTalk(akWitness)', 'not already in the talk'), ('HasLOS(PlayerRef)', 'the player in sight')):
         check(need in who, 'witness: ' + what)
     records = os.path.join(REPO, 'tools', 'make_records.py')
     with open(records, encoding='utf-8') as f:
@@ -314,12 +314,14 @@ def check_pacing(src):
           'one answer per burst, and the pacing has the last word')
     check(number(src, 'REACT_COOLDOWN') == 20.0, 'twenty seconds between answers at Normal')
     live = body(src, 'Function TellLive')
-    check('!talk || !InTalk(talk, akNpc)' in live and 'KeepForLater' not in live and 'AskForAnswer(talk, akNpc)' in live,
+    check('!talk || !MLWT_Talk.InTalk(akNpc)' in live and 'KeepForLater' not in live and 'AskForAnswer(talk, akNpc)' in live,
           'live lines: only to a talk the NPC is in, never kept')
     check(src.count('AskForAnswer(') == src.count('AskForAnswer(talk, akNpc)') + 1, 'every caller names the NPC')
 
 
 def check_awwww(path):
+    if not path:  # the Awwww check runs only when its folder is given
+        return
     strings = os.path.join(path, 'dll-strings.txt')
     if not os.path.isfile(strings):
         return
@@ -333,7 +335,7 @@ def check_awwww(path):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--awwww', default='E:/CODING/mod-research/awwww-199040')
+    ap.add_argument('--awwww', default='')
     a = ap.parse_args()
     with open(SCRIPT, 'rb') as f:
         raw = f.read()

@@ -14,3 +14,9 @@ docs/superpowers/
 
 # local test kit: personal paths and recorded test audio, never published
 /TestKit/
+
+# the built page (Remake Edition/web, npm run build)
+/Integration Hub/server/living_world/web/static/
+
+# a local preview copy of the page
+/Remake Edition/web/preview/

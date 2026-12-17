@@ -140,5 +140,90 @@ with _tempfile.TemporaryDirectory() as tmp:
     finally:
         _os.environ.clear(); _os.environ.update(old)
 
+# two guards of one kind in a talk: the second has a file of their own ("<base id>-<reference id>"), so each keeps their own
+# standing; the files of an older game side are read as before
+import types
+
+
+def guard(data, file_id, ref_id, close, name='Whiterun Guard', minor=0):
+    (data / 'npc' / f'{file_id}.json').write_text(json.dumps(
+        {'string': {'name': name, 'ref_id': ref_id, 'base_full': '000' + file_id[:5]}, 'int': {'close': close, 'minor': minor}}), encoding='utf-8')
+
+
+def talk(data, speakers, ids=None, names='', only=None):
+    """load_conversation with these file names in conversation.json and, from Mantella, these base ids and names."""
+    (data / 'conversation.json').write_text(json.dumps({'stringList': {'speakers': speakers}}), encoding='utf-8')
+    registry = types.SimpleNamespace(speaking_ids=ids, speaking=names)
+    if only is not None:
+        registry.only_speaker = only
+    sys.modules['src.extensions'] = types.SimpleNamespace(_registry=registry)
+    try:
+        return lw_state.load_conversation()
+    finally:
+        del sys.modules['src.extensions']
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    data = Path(tmp)
+    lw_state.DATA_DIR = str(data)
+    (data / 'npc').mkdir()
+    guard(data, '01A2B3', '000AAAAA', 1)
+    guard(data, '01A2B3-000BBBBB', '000BBBBB', 0)
+    guard(data, '0A2C94', '000A2C94', 1, 'Lydia')
+    both = ['01A2B3', '01A2B3-000BBBBB']
+    for name, ids, names in (('from the game only', None, ''), ('with the ids and names from Mantella', ['01A2B3', '01A2B3'], 'Whiterun Guard, Whiterun Guard 2')):
+        found = talk(data, both, ids, names)
+        check(f'two guards, {name}: each with their own standing', [(s.get('ref_id'), s.get('close'), s['base_id']) for s in found]
+              == [('000AAAAA', 1, '01A2B3'), ('000BBBBB', 0, '01A2B3')], found)
+    found = talk(data, ['01A2B3'], ['01A2B3', '01A2B3'], 'Whiterun Guard, Whiterun Guard 2')
+    check('an older game side (one file for both) is read as before', len(found) == 1 and found[0]['close'] == 1, found)
+    check('a file of their own by its name', lw_state.load_npc('01A2B3-000BBBBB')['ref_id'] == '000BBBBB')
+    check('path tricks in it refused', lw_state.load_npc('01A2B3-../world') == {} and lw_state.load_npc('01A2B3-') == {})
+    guard(data, '01A2B3-0C0D0D0D', '0C0D0D0D', 0, 'Little Ina', minor=1)
+    found = talk(data, ['01A2B3', '01A2B3-0C0D0D0D'], ['01A2B3', '01A2B3'], 'Little Ina, Whiterun Guard')
+    check("two mods' NPCs whose base ids end alike: each reads their own file", {s.get('name'): s.get('minor') for s in found} == {'Whiterun Guard': 0, 'Little Ina': 1}, found)
+    found = talk(data, ['01A2B3'], ['01A2B3', '01A2B3'], 'Little Ina, Whiterun Guard')
+    check('...and the one the game has not written yet is there with no state', [s.get('minor') for s in found] == [0, None], found)
+
+    # Mantella Remake lets one person answer at a time
+    everyone = ['01A2B3', '0A2C94']
+    names = lambda found: [s.get('name') for s in found]
+    check('only the one who answers', names(talk(data, everyone, everyone, 'Whiterun Guard, Lydia', lambda: '0a2c94')) == ['Lydia'])
+    check('...also before the game wrote the speakers', names(talk(data, [], everyone, 'Whiterun Guard, Lydia', lambda: '0A2C94')) == ['Lydia'])
+    check('...both guards of one kind when one of them answers', len(talk(data, both + ['0A2C94'], only=lambda: '01A2B3')) == 2)
+    def broken(): raise RuntimeError('no talk')
+    for name, only in (('nobody named', lambda: ''), ('somebody who is not in the talk', lambda: '0FFFFF'), ('no id at all', lambda: 'Lydia'), ('None', lambda: None), ('an error', broken)):
+        check(f'everyone with {name}', names(talk(data, everyone, only=only)) == ['Whiterun Guard', 'Lydia'])
+
+    # a file that stays locked is not an empty one: what is added to it is written once it can be read
+    real_tries, lw_state.REPLACE_TRIES = lw_state.REPLACE_TRIES, 2
+    locked = set()
+    def locked_open(path, *args, **kw):
+        if Path(str(path)).name in locked:
+            raise PermissionError(13, 'locked', str(path))
+        return open(path, *args, **kw)
+    lw_state.open = locked_open
+    try:
+        lw_state.write_profile('0A2C94', {'talk': 3})
+        lw_state.ack_scenes(['Lydia|1.5'])
+        locked.update([lw_state.PROFILES, lw_state.SCENE_ACK])
+        lw_state._memo.clear()
+        try:
+            lw_state.write_profile('01A2B3', {'talk': 1})
+            refused = False
+        except OSError:
+            refused = True
+        check('a locked profiles file is not written over', refused and json.loads((data / lw_state.PROFILES).read_text(encoding='utf-8')) == {'int': {'0a2c94_talk': 3}})
+        check('a locked list of kept scenes is not written over', lw_state.ack_scenes(['Hod|2.5']) is False
+              and json.loads((data / lw_state.SCENE_ACK).read_text(encoding='utf-8'))['stringList']['stored'] == ['Lydia|1.5'])
+        lw_state.write_json(lw_state.PROFILES, {'int': {}}, whole=True)
+        check('a file written as a whole is', json.loads((data / lw_state.PROFILES).read_text(encoding='utf-8')) == {'int': {}})
+        locked.clear()
+        check('once it can be read, both are in it', lw_state.ack_scenes(['Hod|2.5']) is True
+              and json.loads((data / lw_state.SCENE_ACK).read_text(encoding='utf-8'))['stringList']['stored'] == ['Lydia|1.5', 'Hod|2.5'])
+    finally:
+        del lw_state.open
+        lw_state.REPLACE_TRIES = real_tries
+
 print('RESULT: ' + ('ALL PASS' if not FAILS else f'{len(FAILS)} FAILED: {FAILS}'))
 sys.exit(1 if FAILS else 0)

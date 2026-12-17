@@ -176,7 +176,7 @@ Event OnAwwwEnded(string asEventName, string asSummary, float afNum, Form akSend
 	EndIf
 	string[] uncounted = Consent().UncountedTouches(npc)  ; before SceneOver clears them
 	string consentNote = Consent().SceneOver(npc, asSummary, MoodWeight(Field(asSummary, "mood")))
-	If IsMinor(npc)
+	If MLWT_Common.IsMinor(npc)
 		Return
 	EndIf
 	int relation = RelationIndex(npc, Field(asSummary, "rel"))
@@ -202,7 +202,7 @@ EndEvent
 
 Event OnGyhHug(Form akSender, Form akTarget)
 	Actor npc = akTarget as Actor
-	If !npc || npc == PlayerRef || IsMinor(npc)
+	If !npc || npc == PlayerRef || MLWT_Common.IsMinor(npc)
 		Return
 	EndIf
 	Log("gyh hug: " + NameOf(npc))
@@ -498,45 +498,6 @@ EndFunction
 ; Partners who saw it
 ; ---------------------------------------------------------------------------
 
-; Everyone alive within afRadius of the player, animals and the player too. powerofthree's area search (when installed)
-; reaches over outdoor cell borders but misses a persistent NPC moved here by MoveTo; the cell's own list has those.
-; The cell functions go by the base form: 43, an NPC record. Not MiscUtil.ScanCellNPCs: it crashes Skyrim VR.
-Actor[] Function LivingAround(float afRadius)
-	ObjectReference[] inArea
-	int areaCount = 0
-	If SKSE.GetPluginVersion("powerofthree's Papyrus Extender") >= 0
-		inArea = PO3_SKSEFunctions.FindAllReferencesOfFormType(PlayerRef, 62, afRadius)
-		If inArea
-			areaCount = inArea.Length
-		EndIf
-	EndIf
-	Cell here = PlayerRef.GetParentCell()
-	int cellCount = 0
-	If here
-		cellCount = here.GetNumRefs(43)
-	EndIf
-	Actor[] found = PapyrusUtil.ActorArray(areaCount + cellCount)
-	int n = 0
-	int i = 0
-	While i < areaCount + cellCount
-		Actor who = None
-		If i < areaCount
-			who = inArea[i] as Actor
-		Else
-			who = here.GetNthRef(i - areaCount, 43) as Actor
-			If who && who.GetDistance(PlayerRef) > afRadius
-				who = None
-			EndIf
-		EndIf
-		If who && !who.IsDead() && !who.IsDisabled() && found.Find(who) < 0
-			found[n] = who
-			n += 1
-		EndIf
-		i += 1
-	EndWhile
-	Return PapyrusUtil.ResizeActorArray(found, n)
-EndFunction
-
 ; A kiss (or the lap) with someone who is not the player's spouse or lover: the player's spouse or lover who saw it
 ; keeps it for their next talk with the player, at most once a game day per partner (MLWT_PartnerSees 0 turns this off).
 Function TellPartnersWhoSaw(Actor akNpc, string asLine)
@@ -544,7 +505,7 @@ Function TellPartnersWhoSaw(Actor akNpc, string asLine)
 		Return
 	EndIf
 	MantellaConversation talk = PlayerTalk()
-	Actor[] nearby = LivingAround(PARTNER_SIGHT)
+	Actor[] nearby = MLWT_Around.LivingAround(PlayerRef, PARTNER_SIGHT)
 	int i = nearby.Length
 	While i > 0
 		i -= 1
@@ -570,11 +531,11 @@ EndFunction
 bool Function IsPartnerWhoSaw(Actor akWitness, Actor akNpc, MantellaConversation akTalk)
 	If !akWitness || akWitness == PlayerRef || akWitness == akNpc || akWitness.IsDead()
 		Return false
-	ElseIf akWitness.GetRelationshipRank(PlayerRef) < 4 || IsMinor(akWitness)
+	ElseIf akWitness.GetRelationshipRank(PlayerRef) < 4 || MLWT_Common.IsMinor(akWitness)
 		Return false
 	ElseIf akWitness.GetSleepState() >= 3
 		Return false  ; asleep
-	ElseIf akTalk && InTalk(akTalk, akWitness)
+	ElseIf akTalk && MLWT_Talk.InTalk(akWitness)
 		Return false
 	EndIf
 	Return akWitness.HasLOS(PlayerRef)
@@ -727,8 +688,8 @@ EndFunction
 
 Function Tell(Actor akNpc, string asLine)
 	MantellaConversation talk = PlayerTalk()
-	If talk && InTalk(talk, akNpc)
-		AddEvent(asLine + UnseenNote(talk, akNpc))
+	If talk && MLWT_Talk.InTalk(akNpc)
+		MLWT_Common.AddEvent(asLine + UnseenNote(talk, akNpc))
 		Log("told now: " + asLine)
 		AskForAnswer(talk, akNpc)
 		Return
@@ -743,10 +704,10 @@ EndFunction
 ; through the pacing like any touch. Nothing is kept: the scene's own line comes when it ends.
 Function TellLive(Actor akNpc, string asLine)
 	MantellaConversation talk = PlayerTalk()
-	If !talk || !InTalk(talk, akNpc)
+	If !talk || !MLWT_Talk.InTalk(akNpc)
 		Return
 	EndIf
-	AddEvent(asLine + UnseenNote(talk, akNpc))
+	MLWT_Common.AddEvent(asLine + UnseenNote(talk, akNpc))
 	Log("told live: " + asLine)
 	AskForAnswer(talk, akNpc)
 EndFunction
@@ -754,7 +715,7 @@ EndFunction
 ; A touch of someone outside the talk: told to the talk only when someone in it could see it, and then who did.
 Function TellAsSeen(MantellaConversation akTalk, Actor akNpc, string asLine)
 	If !EarshotOn()
-		AddEvent(asLine)
+		MLWT_Common.AddEvent(asLine)
 		Log("told to the talk as seen: " + asLine)
 		Return
 	EndIf
@@ -769,7 +730,7 @@ Function TellAsSeen(MantellaConversation akTalk, Actor akNpc, string asLine)
 	If unseen[0] != ""
 		line += " Only " + JoinParts(seen, seenCount) + " saw it."
 	EndIf
-	AddEvent(line)
+	MLWT_Common.AddEvent(line)
 	Log("told to the talk as seen: " + line)
 EndFunction
 
@@ -841,7 +802,7 @@ EndFunction
 ; A touch the NPC never knew about (asleep through it): only the people in a talk without them saw it; nothing is kept.
 Function TellOnlookers(Actor akNpc, string asLine)
 	MantellaConversation talk = PlayerTalk()
-	If !talk || InTalk(talk, akNpc)
+	If !talk || MLWT_Talk.InTalk(akNpc)
 		Log("slept through, not told: " + asLine)
 		Return
 	EndIf
@@ -850,8 +811,8 @@ EndFunction
 
 ; Mantella's talk when it is running with the player in it and no child; else None.
 MantellaConversation Function PlayerTalk()
-	MantellaConversation talk = Talk()
-	If talk && talk.IsRunning() && talk.IsPlayerInConversation() && !MinorInTalk(talk)
+	MantellaConversation talk = MLWT_Talk.Conversation()
+	If talk && talk.IsRunning() && talk.IsPlayerInConversation() && !MLWT_Talk.MinorInTalk()
 		Return talk
 	EndIf
 	Return None
@@ -921,8 +882,8 @@ Event OnNpcAdded(Form akActor)
 	If !npc || npc == PlayerRef || StorageUtil.StringListCount(npc, KEY_PENDING) == 0
 		Return
 	EndIf
-	MantellaConversation talk = Talk()
-	If !talk || !talk.IsPlayerInConversation() || MinorInTalk(talk)
+	MantellaConversation talk = MLWT_Talk.Conversation()
+	If !talk || !talk.IsPlayerInConversation() || MLWT_Talk.MinorInTalk()
 		Return
 	EndIf
 	float now = Utility.GetCurrentGameTime()
@@ -932,21 +893,13 @@ Event OnNpcAdded(Form akActor)
 		int bar = StringUtil.Find(entry, "|")
 		If bar > 0
 			float at = StringUtil.Substring(entry, 0, bar) as float
-			AddEvent("Earlier (" + AgoText(now - at) + "), with no conversation going on: " + StringUtil.Substring(entry, bar + 1))
+			MLWT_Common.AddEvent("Earlier (" + AgoText(now - at) + "), with no conversation going on: " + StringUtil.Substring(entry, bar + 1))
 		EndIf
 		i += 1
 	EndWhile
 	StorageUtil.StringListClear(npc, KEY_PENDING)
 	Log("told " + npc.GetDisplayName() + " " + i + " earlier touch(es)")
 EndEvent
-
-Function AddEvent(string asLine)
-	int handle = ModEvent.Create("MantellaAddEvent")
-	If handle
-		ModEvent.PushString(handle, asLine)
-		ModEvent.Send(handle)
-	EndIf
-EndFunction
 
 ; Care for the Relationships module: warm moods up, angry ones down (it keeps at most one change per game hour).
 Function Score(Actor akNpc, float afWeight)
@@ -965,42 +918,6 @@ EndFunction
 ; ---------------------------------------------------------------------------
 ; Helpers
 ; ---------------------------------------------------------------------------
-
-MantellaConversation Function Talk()
-	Return Game.GetFormFromFile(0x03D41A, "Mantella.esp") as MantellaConversation
-EndFunction
-
-bool Function InTalk(MantellaConversation akTalk, Actor akActor)
-	int i = akTalk.CountActorsInConversation()
-	While i > 0
-		i -= 1
-		If akTalk.GetActorInConversationByIndex(i) == akActor
-			Return true
-		EndIf
-	EndWhile
-	Return false
-EndFunction
-
-bool Function MinorInTalk(MantellaConversation akTalk)
-	int i = akTalk.CountActorsInConversation()
-	While i > 0
-		i -= 1
-		If IsMinor(akTalk.GetActorInConversationByIndex(i))
-			Return true
-		EndIf
-	EndWhile
-	Return false
-EndFunction
-
-bool Function IsMinor(Actor akActor)
-	If !akActor
-		Return false
-	ElseIf akActor.IsChild()
-		Return true
-	EndIf
-	Race actorRace = akActor.GetRace()
-	Return actorRace && StringUtil.Find(MiscUtil.GetRaceEditorID(actorRace), "Child") >= 0
-EndFunction
 
 ; "less than an hour ago", "about 3 hours ago", "2 days ago" for a span of game days.
 string Function AgoText(float afDays)
@@ -1027,8 +944,5 @@ string Function NameOf(Actor akActor)
 EndFunction
 
 Function Log(string asText)
-	MLW_Hub hub = Game.GetFormFromFile(0x000820, HUB_PLUGIN) as MLW_Hub
-	If hub
-		hub.Log("touch", asText)
-	EndIf
+	MLWT_HubLink.Log("touch", asText)
 EndFunction

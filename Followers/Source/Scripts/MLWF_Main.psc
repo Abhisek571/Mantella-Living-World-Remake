@@ -101,7 +101,7 @@ EndFunction
 
 ; The hub's troubleshooting report asks every module for its state: every party member.
 Event OnReportRequest()
-	MLW_Hub hub = Hub()
+	MLW_Hub hub = MLWF_HubLink.Hub()
 	nwsFollowerControllerScript nff = Controller()
 	If !hub
 		Return
@@ -121,12 +121,12 @@ Event OnReportRequest()
 EndEvent
 
 Event OnConversationStarted()
-	TimingRow("OnConversationStarted_start")
+	MLWF_Common.TimingRow("MLWF_Main", "OnConversationStarted_start")
 	If registeredVersion != REGISTER_VERSION
 		Register()
 	EndIf
 	LookAtParty()
-	TimingRow("OnConversationStarted_end")
+	MLWF_Common.TimingRow("MLWF_Main", "OnConversationStarted_end")
 EndEvent
 
 ; Once per talk: who joined, left, waits or follows again since the last look (NFF's own menu included), and every
@@ -142,18 +142,17 @@ Function LookAtParty()
 	Actor[] leavers = MLWF_Facts.NoticeLeavers(members)
 	int i = 0
 	While i < leavers.Length && leavers[i]
-		MLWF_Facts.Write(nff, leavers[i], NpcPath(leavers[i]), members, false, partyOrders)
+		MLWF_Facts.Write(nff, leavers[i], MLWF_Common.NpcFile(leavers[i]), members, false, partyOrders)
 		i += 1
 	EndWhile
-	MantellaConversation talk = Talk()
 	int[] stats = MLWF_Facts.ReadStats()
 	i = 0
 	While i < members.Length && members[i]
 		If !members[i].IsDead()
 			MLWF_Facts.Track(members[i])
 			MLWF_Facts.CountHabits(members[i], stats)
-			MLWF_Facts.Write(nff, members[i], NpcPath(members[i]), members, true, partyOrders)
-			If InTalk(talk, members[i])
+			MLWF_Facts.Write(nff, members[i], MLWF_Common.NpcFile(members[i]), members, true, partyOrders)
+			If MLWF_Talk.InTalk(members[i])
 				TellNote(members[i])
 			EndIf
 		EndIf
@@ -165,7 +164,7 @@ EndFunction
 
 ; One follower's facts now (after an order, or as they join a talk), and a note waiting for them told to this talk.
 Function FactsFor(nwsFollowerControllerScript akNff, Actor akActor)
-	MLWF_Facts.Write(akNff, akActor, NpcPath(akActor), PartyMembers(akNff), InParty(akNff, akActor), MLWF_Facts.PartyOrders(akNff))
+	MLWF_Facts.Write(akNff, akActor, MLWF_Common.NpcFile(akActor), PartyMembers(akNff), InParty(akNff, akActor), MLWF_Facts.PartyOrders(akNff))
 	TellNote(akActor)
 EndFunction
 
@@ -350,7 +349,7 @@ Event OnAttackAdvanced(Form akSpeaker, Form akConversation, int aiArguments)
 					target = FindTarget(nff, source, targetName, members)
 					scanned = true
 				EndIf
-				MLW_Hub hub = Hub()
+				MLW_Hub hub = MLWF_HubLink.Hub()
 				If hub
 					hub.Log("followers", "attack " + targetName + " for " + source.GetDisplayName())
 				EndIf
@@ -466,7 +465,7 @@ Function PartyOrder(bool abWait)
 		Tell("", "Nothing happened: the party order could not be given (no follower framework).")
 		Return
 	EndIf
-	MLW_Hub hub = Hub()
+	MLW_Hub hub = MLWF_HubLink.Hub()
 	If hub
 		hub.Log("followers", "party order, wait=" + abWait)
 	EndIf
@@ -489,7 +488,6 @@ EndFunction
 ; so the members who wait, or follow again, get today as the day. Who is in this talk also gets their facts and note now.
 Function AfterPartyOrder(nwsFollowerControllerScript akNff, bool abWait)
 	Actor[] members = PartyMembers(akNff)
-	MantellaConversation talk = Talk()
 	int i = 0
 	While i < members.Length && members[i]
 		Actor member = members[i]
@@ -500,7 +498,7 @@ Function AfterPartyOrder(nwsFollowerControllerScript akNff, bool abWait)
 			ElseIf !abWait && !waiting
 				MLWF_Facts.PickedUp(member)
 			EndIf
-			If InTalk(talk, member)
+			If MLWF_Talk.InTalk(member)
 				FactsFor(akNff, member)
 			EndIf
 		EndIf
@@ -636,7 +634,7 @@ Function Order(int aiOrder, Actor akActor, string asOption = "")
 		Return
 	EndIf
 	string name = akActor.GetDisplayName()
-	MLW_Hub hub = Hub()
+	MLW_Hub hub = MLWF_HubLink.Hub()
 	If hub
 		hub.Log("followers", OrderName(aiOrder) + " " + asOption + " for " + name)
 	EndIf
@@ -717,23 +715,13 @@ EndFunction
 ; file). The party actions are gated on it, so a teammate under another framework is not offered orders that only
 ; move NFF's party.
 Function WriteNffField(nwsFollowerControllerScript akNff, Actor akActor)
-	string path = NpcPath(akActor)
+	string path = MLWF_Common.NpcFile(akActor)
 	int value = (akNff && InParty(akNff, akActor)) as int
-	If JsonUtil.GetIntValue(path, "nff", -1) == value
-		Return  ; unchanged: no write
+	If JsonUtil.GetIntValue(path, "nff", -1) == value || MLWF_Common.FileIsOthers(akActor, path)
+		Return  ; unchanged, or another NPC's file: no write
 	EndIf
 	JsonUtil.SetIntValue(path, "nff", value)
 	JsonUtil.Save(path)
-EndFunction
-
-; The NPC's Living World file (the Integration Hub's, shared by the modules).
-string Function NpcPath(Actor akActor)
-	Return "MantellaLivingWorld/npc/" + BaseId(akActor) + ".json"
-EndFunction
-
-; The base record's FormID as its last 6 hex digits, the Integration Hub's npc file name.
-string Function BaseId(Actor akActor)
-	Return StringUtil.Substring(MLWF_Facts.FullBaseId(akActor), 2)
 EndFunction
 
 ; After a join or leave mid-talk: the Integration Hub rewrites this NPC's file, so follower actions appear or go.
@@ -746,24 +734,18 @@ Function RefreshLivingWorldNpc(Actor akActor)
 EndFunction
 
 ; Why this NPC may not join, as the line Mantella is told; "" when she may. NFF itself only refuses the dead
-; (RecruitFollower), so the checks are ours: children, guards, the Jarl, the steward and the player's house steward keep their place, and someone
-; who already travels with the player under another framework is left to it. A party member (rejoin) and Mantella's
-; own follower (moved over to NFF by Join) pass.
+; (RecruitFollower), so the checks are ours: children, Jarls (their hold's quests need them) and the player's house steward
+; keep their place, and someone who already travels with the player under another framework is left to it. A party member
+; (rejoin) and Mantella's own follower (moved over to NFF by Join) pass. Guards and stewards decide for themselves. A guard
+; needs nothing more: NFF keeps every member in quest aliases, which hold them in the game until they leave the party.
 string Function JoinRefusal(nwsFollowerControllerScript akNff, Actor akActor)
 	string name = akActor.GetDisplayName()
 	If InParty(akNff, akActor)
 		Return ""
 	ElseIf IsMinor(akActor)
 		Return name + " is a child and cannot join the player's party."
-	ElseIf akActor.IsGuard()
-		Return name + " is a guard on duty and cannot leave their post to join the player's party."
-	EndIf
-	Faction jarl = Game.GetFormFromFile(0x050920, "Skyrim.esm") as Faction  ; JobJarlFaction
-	Faction steward = Game.GetFormFromFile(0x050922, "Skyrim.esm") as Faction  ; JobStewardFaction
-	If jarl && akActor.IsInFaction(jarl)
+	ElseIf IsJarl(akActor)
 		Return name + " rules the hold and cannot leave to join the player's party."
-	ElseIf steward && akActor.IsInFaction(steward)
-		Return name + " is the hold's steward and cannot leave their duties to join the player's party."
 	EndIf
 	Faction houseSteward = Game.GetFormFromFile(0x00308E, "HearthFires.esm") as Faction  ; BYOHHouseStewardFaction
 	If houseSteward && akActor.IsInFaction(houseSteward)
@@ -774,13 +756,14 @@ string Function JoinRefusal(nwsFollowerControllerScript akNff, Actor akActor)
 	Return ""
 EndFunction
 
+bool Function IsJarl(Actor akActor)
+	Faction jarl = Game.GetFormFromFile(0x050920, "Skyrim.esm") as Faction  ; JobJarlFaction
+	Return jarl && akActor.IsInFaction(jarl)
+EndFunction
+
 ; Some mods clear the child flag, so the race is checked too (as the Integration Hub does).
 bool Function IsMinor(Actor akActor)
-	If akActor.IsChild()
-		Return true
-	EndIf
-	Race actorRace = akActor.GetRace()
-	Return actorRace && StringUtil.Find(MiscUtil.GetRaceEditorID(actorRace), "Child") >= 0
+	Return MLWF_Common.IsMinor(akActor)
 EndFunction
 
 Function Join(nwsFollowerControllerScript akNff, Actor akActor)
@@ -811,10 +794,10 @@ EndFunction
 ; Passive: never starts a fight and does not help in one (aggression 0, assistance 0). Fights freely: attacks
 ; enemies and helps allies (aggression 1, assistance 2). Set through NFF, which keeps the value in its own
 ; factions; the faction ranks are set too because NFF only writes them the first time.
-Function Behave(nwsFollowerControllerScript akNff, Actor akActor, bool abPassive)
+Function Behave(nwsFollowerControllerScript akNff, Actor akActor, bool abPassive, int aiAggression = 1, int aiAssistance = 2)
 	ReferenceAlias slot = akNff.SearchAlias(akActor, 1)
-	int aggression = 1
-	int assistance = 2
+	int aggression = aiAggression
+	int assistance = aiAssistance
 	If abPassive
 		aggression = 0
 		assistance = 0
@@ -895,7 +878,7 @@ Actor Function FindTarget(nwsFollowerControllerScript akNff, Actor akActor, stri
 	; The reference scan misses persistent NPCs that have moved (PO3 FindAllReferencesOfFormType): look for the named
 	; target among the people in Mantella's conversation too.
 	If !named && asTarget != ""
-		MantellaConversation talk = Talk()
+		MantellaConversation talk = MLWF_Talk.Conversation()
 		If talk && talk.IsRunning()
 			int j = talk.CountActorsInConversation()
 			While j > 0 && !named
@@ -1131,6 +1114,9 @@ Function Gather()
 		Return
 	EndIf
 	nff.DoTaskAll(14, 0)
+	If nff.varScript && nff.varScript.nwsAllowSandbox && nff.varScript.nwsAllowSandbox.GetValue() >= 1.0
+		nff.ToggleSandbox()  ; while they relax they would wander off again at once
+	EndIf
 	float angle = PlayerRef.GetAngleZ()
 	int moved = 0
 	int i = 0
@@ -1186,7 +1172,7 @@ EndFunction
 ; ---------------------------------------------------------------------------
 
 Event OnNpcAdded(Form akActor)
-	TimingRow("OnNpcAdded_start")
+	MLWF_Common.TimingRow("MLWF_Main", "OnNpcAdded_start")
 	Actor npc = akActor as Actor
 	nwsFollowerControllerScript nff = Controller()
 	If npc && npc != PlayerRef
@@ -1196,11 +1182,12 @@ Event OnNpcAdded(Form akActor)
 			FactsFor(nff, npc)
 		Else
 			; The file is shared by every save: someone not in this party keeps only what this save knows of them.
-			MLWF_Facts.Write(nff, npc, NpcPath(npc), None, false, "")
+			Actor[] noMembers  ; a bare None for an array is a script error
+			MLWF_Facts.Write(nff, npc, MLWF_Common.NpcFile(npc), noMembers, false, "")
 		EndIf
 	EndIf
 	CheckClothes(npc)
-	TimingRow("OnNpcAdded_end")
+	MLWF_Common.TimingRow("MLWF_Main", "OnNpcAdded_end")
 EndEvent
 
 ; Sends "(Mjoll wears Steel Armor, which Player gave her.)" when she wears body, hand, foot or head armor the player
@@ -1315,7 +1302,7 @@ Event OnMenuClose(string asMenuName)
 	EndIf
 	Lock()
 	; Changing clothes floods Mantella with equip lines; the hub mutes them for a few seconds.
-	MLW_Hub hub = Hub()
+	MLW_Hub hub = MLWF_HubLink.Hub()
 	If hub
 		hub.Quiet("followers")
 	EndIf
@@ -1349,7 +1336,7 @@ Event OnMenuClose(string asMenuName)
 			EndIf
 		EndIf
 		If SaveOutfit(npc, situation, WornArmor(npc), true)
-			Hud(npc.GetDisplayName() + " now wears this as the " + SituationName(situation) + " outfit.")
+			MLWF_Common.Hud(npc.GetDisplayName() + " now wears this as the " + SituationName(situation) + " outfit.")
 			Tell("", npc.GetDisplayName() + " put on the clothes the player gave: " + names + ".")
 		Else
 			Tell("", npc.GetDisplayName() + " put on the clothes, but Nether's Follower Framework could not store them as an outfit.")
@@ -1468,7 +1455,7 @@ bool Function SaveOutfit(Actor akActor, int aiType, Form[] akItems, bool abTakeF
 	If isNew
 		slot = sets.outfitActors.Find(None)
 		If slot < 0
-			Hud("Nether's Follower Framework has no free outfit slot.")
+			MLWF_Common.Hud("Nether's Follower Framework has no free outfit slot.")
 			Return false
 		EndIf
 		ReferenceAlias follower = nff.SearchAlias(akActor, 1)
@@ -1526,30 +1513,6 @@ EndFunction
 ; Helpers
 ; ---------------------------------------------------------------------------
 
-MLW_Hub Function Hub()
-	Return Game.GetFormFromFile(0x000820, "Mantella Living World - Integration Hub.esp") as MLW_Hub
-EndFunction
-
-; Mantella's conversation quest (None without Mantella).
-MantellaConversation Function Talk()
-	Return Game.GetFormFromFile(0x03D41A, "Mantella.esp") as MantellaConversation
-EndFunction
-
-; True when akActor is in the running Mantella talk akTalk.
-bool Function InTalk(MantellaConversation akTalk, Actor akActor)
-	If !akTalk || !akTalk.IsRunning()
-		Return false
-	EndIf
-	int i = akTalk.CountActorsInConversation()
-	While i > 0
-		i -= 1
-		If akTalk.GetActorInConversationByIndex(i) == akActor
-			Return true
-		EndIf
-	EndWhile
-	Return false
-EndFunction
-
 nwsFollowerControllerScript Function Controller()
 	Return Game.GetFormFromFile(0x00434F, NFF_PLUGIN) as nwsFollowerControllerScript
 EndFunction
@@ -1592,30 +1555,11 @@ EndFunction
 
 ; Shows a notification (if any) and tells the NPCs in the conversation what happened.
 Function Tell(string asNotification, string asEvent)
-	Hud(asNotification)
+	MLWF_Common.Hud(asNotification)
 	If asEvent != ""
 		lastEvent = asEvent
 	EndIf
-	int handle = ModEvent.Create("MantellaAddEvent")
-	If handle
-		ModEvent.PushString(handle, asEvent)
-		ModEvent.Send(handle)
-	EndIf
-EndFunction
-
-; A HUD line, unless the Integration Hub's "Action notifications" (its global 0x80D) is off; without the Hub it shows.
-Function Hud(string asText) global
-	If asText == ""
-		Return
-	EndIf
-	string hubPlugin = "Mantella Living World - Integration Hub.esp"
-	GlobalVariable on = None
-	If Game.GetModByName(hubPlugin) != 255 || Game.GetLightModByName(hubPlugin) != 65535
-		on = Game.GetFormFromFile(0x00080D, hubPlugin) as GlobalVariable
-	EndIf
-	If !on || on.GetValueInt() != 0
-		Debug.Notification(asText)
-	EndIf
+	MLWF_Common.AddEvent(asEvent)
 EndFunction
 
 ; A holder needs a few seconds at most (Join waits out JOIN_TIMEOUT). A lock older than LOCK_TIMEOUT, or taken in an
@@ -1652,16 +1596,9 @@ string Function TestState(Actor akActor)
 	Return text + " looting=" + nff.QueryLooting() + " combat=" + akActor.IsInCombat() + " sit=" + akActor.GetSitState()
 EndFunction
 
-; Speed testing (off by default): one stage-time row for this script.
-Function TimingRow(string asStage)
-	If StorageUtil.GetIntValue(None, "MLW_TimingOn", 0) == 1
-		MiscUtil.WriteToFile("Data/SKSE/Plugins/StorageUtilData/MantellaLivingWorld/timing_game.csv", StorageUtil.GetIntValue(None, "MLW_TimingTalk", 0) + "," + Utility.GetCurrentRealTime() + ",MLWF_Main," + asStage + ",\n", true, false)
-	EndIf
-EndFunction
-
 ; Testing: the NPC's Followers facts in their file, " || " between them.
 string Function TestFacts(Actor akActor)
-	string path = NpcPath(akActor)
+	string path = MLWF_Common.NpcFile(akActor)
 	string[] factKeys = new string[8]
 	factKeys[0] = "fact_mlwf_orders"
 	factKeys[1] = "fact_mlwf_party"

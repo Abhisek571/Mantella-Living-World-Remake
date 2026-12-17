@@ -241,9 +241,9 @@ EndFunction
 
 ; Never a child, the dead or one person with themselves. Only a debt between NPCs can do with a creditor's name alone.
 bool Function Possible(string asKind, Actor akWho, Actor akWhom)
-	If !akWho || akWho == akWhom || akWho.IsChild() || akWho.IsDead()
+	If !akWho || akWho == akWhom || MLWW_Common.IsMinor(akWho) || akWho.IsDead()
 		Return false
-	ElseIf akWhom && (akWhom.IsChild() || akWhom.IsDead())
+	ElseIf akWhom && (MLWW_Common.IsMinor(akWhom) || akWhom.IsDead())
 		Return false
 	ElseIf asKind == "owe"
 		Return akWhom || akWho != PlayerRef
@@ -265,7 +265,7 @@ string Function Question(string asKind, Actor akWho, string asWhomName, Actor ak
 		whom = "you"
 	EndIf
 	string gold = MLWW_DebtText.Sum(aiGold)
-	string days = MLWW_DebtText.Days(aiDays)
+	string days = MLWW_Common.Days(aiDays)
 	If asKind == "owe"
 		Return owes + whom + " " + gold + MLWW_DebtText.ForWhat(asWhy) + ", due in " + days + "."
 	EndIf

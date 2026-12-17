@@ -2,6 +2,12 @@
 
 Every change to Mantella Living World - OStim Expansion. The Nexus page lists only the main changes for each version.
 
+## Unreleased
+
+### Fixed
+- How many more scenes you had before the last three is no longer lost when the talk breaks off: it is told again until it is remembered.
+- Two people of one kind in a talk (two guards), or of different mods whose ids end in the same digits, each keep their own affection facts.
+
 ## 1.3.1 (2026-12-04)
 
 ### Fixed

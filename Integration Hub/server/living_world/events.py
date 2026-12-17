@@ -32,7 +32,6 @@ Taking an event back or editing it: while the talk goes on, every request is sen
 that memory is hidden (memory.hide_matching, so Unhide on the Memory page brings it back) and, when the model is
 reachable, replaced by the same memory rewritten without the event, or with the edited one."""
 import copy
-import json
 import logging
 import os
 import re
@@ -163,11 +162,12 @@ def blocked_actions(messages) -> set[str]:
         if not any(GOLD_WORDS.search(e) for e in events):
             blocked |= set(GOLD_ACTIONS)
         return blocked
-    except Exception:
+    except Exception as e:
+        lw_state.log_failed("the actions a custom event already did could not be read; they stay on offer", e)
         return set()
 
 
-def _without_kinds(tool, blocked: set):
+def without_kinds(tool, blocked: set):
     """A tool whose "kind" choice (World's Trade) lists blocked kinds: a copy without them, None when no kind is left.
     Any other tool comes back as it is."""
     function = tool.get('function') or tool
@@ -189,7 +189,7 @@ def filter_tools(tools, messages) -> list:
     if not blocked:
         return tools
     name = lambda t: (t.get('function') or t).get('name') if isinstance(t, dict) else None
-    kept = [_without_kinds(t, blocked) if isinstance(t, dict) else t for t in tools or [] if name(t) not in blocked]
+    kept = [without_kinds(t, blocked) if isinstance(t, dict) else t for t in tools or [] if name(t) not in blocked]
     return [t for t in kept if t is not None]
 
 
@@ -252,10 +252,7 @@ def save(store, rows: list[dict]) -> None:
     os.makedirs(store.root, exist_ok=True)
     path = journal_path(store)
     lw_state.guard_save(path)
-    tmp = lw_state.temp_path(path)
-    with open(tmp, 'w', encoding='utf-8', errors='replace') as f:
-        json.dump({'events': rows[-MAX_EVENTS:]}, f, ensure_ascii=False, indent=1)
-    lw_state.replace_file(tmp, path)
+    lw_state.save_json(path, {'events': rows[-MAX_EVENTS:]})
 
 
 def current_talk() -> str:
@@ -290,7 +287,6 @@ def process(events: list, ctx: dict, store=None, silent_default: bool = False, a
         if not any(is_custom(e) for e in events or []):
             return _note_nothing(events, store)
         talk = current_talk()
-        day, hour = memory.day_hour(ctx.get('game_days'))
         npcs = [{'name': c.name, 'ref_id': str(c.ref_id)} for c in ctx.get('characters') or [] if getattr(c, 'name', None)]
         line = _line_fields(store)
         out, added, taken_back, undone = [], [], [], 0
@@ -310,38 +306,10 @@ def process(events: list, ctx: dict, store=None, silent_default: bool = False, a
                 continue
             if not text:
                 continue
-            found = effects.classify(found, text, _player(ctx), [n['name'] for n in npcs])
-            shown = sent_text(text, kind, found)
-            row = {'id': uuid.uuid4().hex[:12], 'text': text, 'original': text, 'mode': kind, 'shown': shown, 'day': day,
-                   'hour': hour, 'at': time.time(), 'talk': talk, 'npcs': npcs, 'status': 'active', 'remembered': [], **line}
-            if _player(ctx):
-                row['player'] = _player(ctx)  # also for an edit that adds an effect later
-            masks = _masks(ctx, npcs)
-            if masks:
-                row['masks'] = masks  # listeners who know the player only as a (hooded) stranger: effects.py masks the name
-            if found:
-                row.update(_effect_fields(ctx, found))
+            row = _new_row(ctx, kind, text, found, npcs, talk, line)
             added.append((row, len(out)))
-            out.append(shown + '\n')
-        remembered = []  # (row, places): undone events already in a memory (a trim mid-talk wrote it)
-        if store is not None:
-            with _lock:
-                rows = load(store)
-                for _ in range(undone):
-                    target = next((r for r in reversed(rows) if r.get('talk') == talk and r.get('status') == 'active'), None)
-                    if target is None:
-                        logger.log(23, 'Living World: undo typed, but this talk has no custom event to take back')
-                        break
-                    target.update(status='removed', removed_by='undo', removed_at=time.time())
-                    effects.revert(store, target)
-                    logger.log(23, f"Living World: custom event taken back: {target['text']}")
-                    if target.get('remembered'):
-                        remembered.append((dict(target), [dict(p) for p in target['remembered']]))
-                for row, _ in added:
-                    effects.apply(store, row)
-                rows += taken_back + [row for row, _ in added]
-                rows.sort(key=lambda r: r.get('at', 0))
-                save(store, rows)
+            out.append(row['shown'] + '\n')
+        remembered = _save_batch(store, talk, undone, taken_back, [row for row, _ in added]) if store is not None else []
         for row, places in remembered:  # model requests: never on the request thread
             threading.Thread(target=_fix_places, args=(store, row, places, row['text'], None, ask), daemon=True,
                              name='living-world-undo').start()
@@ -349,6 +317,47 @@ def process(events: list, ctx: dict, store=None, silent_default: bool = False, a
     except Exception as e:
         logger.warning(f"Living World: custom events could not be handled ({e}); they go on as typed")
         return events
+
+
+def _new_row(ctx: dict, kind: str, text: str, found, npcs: list[dict], talk, line: dict) -> dict:
+    """The journal's row of a custom event typed just now. found: its effects as typed; line: the talk's stamp."""
+    day, hour = memory.day_hour(ctx.get('game_days'))
+    player = _player(ctx)
+    found = effects.classify(found, text, player, [n['name'] for n in npcs])
+    row = {'id': uuid.uuid4().hex[:12], 'text': text, 'original': text, 'mode': kind, 'shown': sent_text(text, kind, found), 'day': day,
+           'hour': hour, 'at': time.time(), 'talk': talk, 'npcs': npcs, 'status': 'active', 'remembered': [], **line}
+    if player:
+        row['player'] = player  # also for an edit that adds an effect later
+    masks = _masks(ctx, npcs)
+    if masks:
+        row['masks'] = masks  # listeners who know the player only as a (hooded) stranger: effects.py masks the name
+    if found:
+        row.update(_effect_fields(ctx, found))
+    return row
+
+
+def _save_batch(store, talk, undone: int, taken_back: list[dict], added: list[dict]) -> list[tuple]:
+    """Writes one message's custom events to the journal: the newest `undone` ones of this talk are taken back first, then the
+    new ones take effect. Returns [(row, places)] of the undone ones a trim mid-talk already put into a memory."""
+    remembered = []
+    with _lock:
+        rows = load(store)
+        for _ in range(undone):
+            target = next((r for r in reversed(rows) if r.get('talk') == talk and r.get('status') == 'active'), None)
+            if target is None:
+                logger.log(23, 'Living World: undo typed, but this talk has no custom event to take back')
+                break
+            target.update(status='removed', removed_by='undo', removed_at=time.time())
+            effects.revert(store, target)
+            logger.log(23, f"Living World: custom event taken back: {target['text']}")
+            if target.get('remembered'):
+                remembered.append((dict(target), [dict(p) for p in target['remembered']]))
+        for row in added:
+            effects.apply(store, row)
+        rows += taken_back + added
+        rows.sort(key=lambda r: r.get('at', 0))
+        save(store, rows)
+    return remembered
 
 
 def _speakers(ctx: dict) -> list:
@@ -386,7 +395,8 @@ def _masks(ctx: dict, npcs: list[dict]) -> dict:
     for n in npcs:
         try:
             word = mask_for(n['name'], n.get('ref_id', ''))
-        except Exception:
+        except Exception as e:
+            lw_state.log_failed(f"whether {n['name']} knows the player could not be read; they count as knowing the name", e)
             word = ''
         if word:
             out[n['name']] = word
@@ -441,7 +451,8 @@ def _note_nothing(events: list, store) -> list:
         if not any(r.get('talk') == talk and r.get('status') == 'active' for r in load(store)):
             return events
         return [e + NOTHING_NOTE if _nothing(e) and NOTHING_NOTE not in e else e for e in events]
-    except Exception:
+    except Exception as e:
+        lw_state.log_failed("a trade that came to nothing could not be marked", e)
         return events
 
 
@@ -804,7 +815,7 @@ def _fix_places(store, row: dict, places: list[dict], old: str, new: str | None,
         for place in places:
             try:
                 notes.append(_fix_memory(store, row, place, old, new, ask))
-            except Exception as e:
+            except Exception as e:  # shown to the player in the result, and the other memories are still changed
                 notes.append(f"{place.get('name', '?')}: could not change the memory ({e}).")
         with _lock:
             rows = load(store)

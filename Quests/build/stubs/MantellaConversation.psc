@@ -14,3 +14,17 @@ bool Function IsPlayerInConversation()
 EndFunction
 Function TriggerApproachMoveAction(Actor approachingActor)
 EndFunction
+Function RemoveActorsFromConversation(Actor[] actorsToRemove)
+EndFunction
+bool Function GetIsTalking()
+EndFunction
+Function AddIngameEvent(string eventText)
+EndFunction
+Function AddExtraRequestAction(string extraAction)
+EndFunction
+Function RequestContinueConversation(bool updateInGameEvents = false)
+EndFunction
+Function AddActorsToConversation(Actor[] actorsToAdd)
+EndFunction
+Function AddTeammatesInEarshot()
+EndFunction

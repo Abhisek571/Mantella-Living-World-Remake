@@ -1,0 +1,16 @@
+FormKey: 000824:Mantella Living World - Integration Hub.esp
+EditorID: MLW_QuestTalkBox
+VirtualMachineAdapter:
+  Scripts:
+  - Name: MLW_TalkBox
+    Properties:
+    - MutagenObjectType: ScriptObjectProperty
+      Name: PlayerRef
+      Object: 000014:Skyrim.esm
+  FileName: ''
+Name:
+  TargetLanguage: English
+  Value: Mantella Living World - Talk box
+Flags:
+- StartGameEnabled
+NextAliasID: 0

@@ -138,6 +138,9 @@ string[] Function Rows() global
 	rows[53] = "reminders|hub|" + H + "|intimacy_lines|1"
 	rows[54] = "reminders|json|" + WJ + "|meeting_changes|1"
 	rows[55] = "followers|json|" + S + "|follower_needs|1"
+	rows[56] = "hearing|hub|" + H + "|fight_cuts_in|1"
+	rows[57] = "hearing|hub|" + H + "|walk_away_ends|1"
+	rows[58] = "hearing|hub|" + H + "|shout_joins|1"
 	Return rows
 EndFunction
 
@@ -378,10 +381,7 @@ Function Fresh(string asFile) global
 EndFunction
 
 bool Function PluginLoaded(string asPlugin) global
-	If asPlugin == "-"
-		Return true
-	EndIf
-	Return Game.GetModByName(asPlugin) != 255 || Game.GetLightModByName(asPlugin) != 65535
+	Return asPlugin == "-" || MLW_Common.PluginLoaded(asPlugin)
 EndFunction
 
 int Function HexToInt(string asHex) global
@@ -395,10 +395,7 @@ int Function HexToInt(string asHex) global
 EndFunction
 
 Function Log(string asText) global
-	MLW_Hub hub = Game.GetFormFromFile(0x000820, HUB_PLUGIN()) as MLW_Hub
-	If hub
-		hub.Log("annoyances", asText)
-	EndIf
+	MLW_HubLink.Log("annoyances", asText)
 EndFunction
 
 ; ---------------------------------------------------------------------------

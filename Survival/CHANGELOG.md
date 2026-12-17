@@ -2,6 +2,13 @@
 
 Every change to Mantella Living World - Survival. The Nexus page lists only the main changes for each version.
 
+## Unreleased
+
+### Fixed
+- Two people of one kind in a talk (two guards), or of different mods whose ids end in the same digits, each keep their own facts.
+- A child asleep near you is never told as someone who slept beside you, and never starts the line on waking up together.
+- Close companions hear whom you last fed on also when the game dates the feeding a moment later.
+
 ## 1.1.1 (2026-12-04)
 
 ### Fixed

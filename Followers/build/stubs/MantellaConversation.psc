@@ -20,3 +20,11 @@ EndFunction
 ; this mod
 Actor function GetActorByName(string actorName)
 EndFunction
+
+; Called by the Integration Hub's own scripts.
+Function AddActorsToConversation(Actor[] actorsToAdd)
+EndFunction
+Function AddTeammatesInEarshot()
+EndFunction
+Function EndConversation()
+EndFunction

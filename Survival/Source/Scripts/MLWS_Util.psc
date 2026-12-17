@@ -2,10 +2,6 @@ Scriptname MLWS_Util Hidden
 {Shared helpers for Mantella Living World - Survival. Nothing here needs another Living World module: the Hub is only
 looked up, and without it the fact files simply are not read.}
 
-string Function HUB_PLUGIN() global
-	Return "Mantella Living World - Integration Hub.esp"
-EndFunction
-
 string Function SURVIVAL_ESL() global
 	Return "ccqdrsse001-survivalmode.esl"
 EndFunction
@@ -18,22 +14,13 @@ string Function SETTINGS() global
 	Return "MantellaLivingWorld/survival_settings.json"
 EndFunction
 
-; A full plugin answers GetModByName, a light one GetLightModByName.
-bool Function PluginLoaded(string asName) global
-	Return Game.GetModByName(asName) != 255 || Game.GetLightModByName(asName) != 65535
-EndFunction
-
 bool Function SmiLoaded() global
-	Return PluginLoaded(SMI_ESP())
-EndFunction
-
-bool Function HubLoaded() global
-	Return PluginLoaded(HUB_PLUGIN())
+	Return MLWS_Common.PluginLoaded(SMI_ESP())
 EndFunction
 
 ; Survival Mode is installed and switched on.
 bool Function SurvivalOn() global
-	If !PluginLoaded(SURVIVAL_ESL())
+	If !MLWS_Common.PluginLoaded(SURVIVAL_ESL())
 		Return false
 	EndIf
 	GlobalVariable on = Game.GetFormFromFile(0x000826, SURVIVAL_ESL()) as GlobalVariable
@@ -49,12 +36,7 @@ float Function SettingFloat(string asKey, float afDefault) global
 EndFunction
 
 Function Log(string asText) global
-	If HubLoaded()
-		MLW_Hub hub = Game.GetFormFromFile(0x000820, HUB_PLUGIN()) as MLW_Hub
-		If hub
-			hub.Log("survival", asText)
-		EndIf
-	EndIf
+	MLWS_HubLink.Log("survival", asText)
 EndFunction
 
 ; One event line for the running Mantella conversation (Mantella keeps it for the next talk when none runs).
@@ -62,11 +44,7 @@ Function Send(string asLine) global
 	If asLine == ""
 		Return
 	EndIf
-	int handle = ModEvent.Create("MantellaAddEvent")
-	If handle
-		ModEvent.PushString(handle, asLine)
-		ModEvent.Send(handle)
-	EndIf
+	MLWS_Common.AddEvent(asLine)
 	Log(asLine)
 EndFunction
 
@@ -75,7 +53,7 @@ EndFunction
 ; the Hub's pacing refused (without the Hub the caller's own cooldown is enough). aiPriority is the Hub's: 3 urgent (a
 ; critical warning gets past the Chattiness waits), 2 owed (waking up together).
 bool Function SayToPlayer(Actor akSpeaker, string asLine, float afPaceCooldown, int aiPriority) global
-	If !PluginLoaded("Mantella.esp")
+	If !MLWS_Common.PluginLoaded("Mantella.esp")
 		Return false
 	EndIf
 	MantellaConversation talk = Game.GetFormFromFile(0x03D41A, "Mantella.esp") as MantellaConversation
@@ -89,7 +67,7 @@ bool Function SayToPlayer(Actor akSpeaker, string asLine, float afPaceCooldown, 
 		Send(asLine)
 		Return true
 	EndIf
-	If HubLoaded() && !MLW_Pace.TrySpeak("survival", aiPriority, akSpeaker, afPaceCooldown)
+	If MLWS_Common.HubLoaded() && !MLW_Pace.TrySpeak("survival", aiPriority, akSpeaker, afPaceCooldown)
 		Return false
 	EndIf
 	; Mantella sends its waiting events with the first request, so the line goes first.
@@ -103,70 +81,8 @@ bool Function SayToPlayer(Actor akSpeaker, string asLine, float afPaceCooldown, 
 	Return true
 EndFunction
 
-; Tells Mantella an action that requires a response has finished. Sent on every path.
-Function ActionDone(string asIdentifier) global
-	int handle = ModEvent.Create("Mantella_ActionResponseCompleted")
-	If handle
-		ModEvent.PushString(handle, asIdentifier)
-		ModEvent.Send(handle)
-	EndIf
-EndFunction
-
-; Everyone alive within afRadius of akCenter, animals and the player too. powerofthree's area search (when installed)
-; reaches over outdoor cell borders but misses a persistent NPC moved here by MoveTo; the cell's own list has those.
-; The cell functions go by the base form: 43, an NPC record. Not MiscUtil.ScanCellNPCs: it crashes Skyrim VR.
-Actor[] Function LivingAround(ObjectReference akCenter, float afRadius) global
-	ObjectReference[] inArea
-	int areaCount = 0
-	If SKSE.GetPluginVersion("powerofthree's Papyrus Extender") >= 0
-		inArea = PO3_SKSEFunctions.FindAllReferencesOfFormType(akCenter, 62, afRadius)
-		If inArea
-			areaCount = inArea.Length
-		EndIf
-	EndIf
-	Cell here = akCenter.GetParentCell()
-	int cellCount = 0
-	If here
-		cellCount = here.GetNumRefs(43)
-	EndIf
-	Actor[] found = PapyrusUtil.ActorArray(areaCount + cellCount)
-	int n = 0
-	int i = 0
-	While i < areaCount + cellCount
-		Actor who = None
-		If i < areaCount
-			who = inArea[i] as Actor
-		Else
-			who = here.GetNthRef(i - areaCount, 43) as Actor
-			If who && who.GetDistance(akCenter) > afRadius
-				who = None
-			EndIf
-		EndIf
-		If who && !who.IsDead() && !who.IsDisabled() && found.Find(who) < 0
-			found[n] = who
-			n += 1
-		EndIf
-		i += 1
-	EndWhile
-	Return PapyrusUtil.ResizeActorArray(found, n)
-EndFunction
-
 string Function PlayerName() global
 	Return Game.GetPlayer().GetDisplayName()
-EndFunction
-
-; The file the Hub reads for an NPC: the base record's FormID as its last 6 hex digits.
-string Function NpcFile(Actor akNpc) global
-	string digits = "0123456789ABCDEF"
-	int v = akNpc.GetActorBase().GetFormID()
-	string out = ""
-	int i = 0
-	While i < 6
-		out = StringUtil.GetNthChar(digits, Math.LogicalAnd(v, 15)) + out
-		v = Math.RightShift(v, 4)
-		i += 1
-	EndWhile
-	Return "MantellaLivingWorld/npc/" + out + ".json"
 EndFunction
 
 ; day and expires are game days, -1 = none. The Hub adds "(N days ago)" when day is set.
@@ -191,11 +107,7 @@ bool Function IsParty(Actor akActor) global
 	If akActor.IsCommandedActor()
 		Return false  ; summons and raised thralls are teammates, not party members
 	EndIf
-	If akActor.IsPlayerTeammate()
-		Return true
-	EndIf
-	Faction current = Game.GetFormFromFile(0x05C84E, "Skyrim.esm") as Faction  ; CurrentFollowerFaction
-	Return current && akActor.GetFactionRank(current) >= 0
+	Return MLWS_Common.IsFollower(akActor)
 EndFunction
 
 ; Party members the player is close to: a set relationship rank, or marked close by another module. Another module's
@@ -207,10 +119,10 @@ bool Function IsClose(Actor akActor) global
 	If akActor.GetRelationshipRank(Game.GetPlayer()) >= SettingInt("close_rank", 4)
 		Return true
 	EndIf
-	If PluginLoaded("Mantella Living World - Arousal.esp") && StorageUtil.GetIntValue(akActor, "MLW_IsClose", 0) > 0
+	If MLWS_Common.PluginLoaded("Mantella Living World - Arousal.esp") && StorageUtil.GetIntValue(akActor, "MLW_IsClose", 0) > 0
 		Return true
 	EndIf
-	Return PluginLoaded("Mantella Living World - Relationships.esp") && StorageUtil.GetIntValue(akActor, "MRB_Close", 0) > 0
+	Return MLWS_Common.PluginLoaded("Mantella Living World - Relationships.esp") && StorageUtil.GetIntValue(akActor, "MRB_Close", 0) > 0
 EndFunction
 
 ; Werewolf or Vampire Lord form.
@@ -222,7 +134,7 @@ bool Function InBeastForm(Actor akActor) global
 	If now == Game.GetFormFromFile(0x0CDD84, "Skyrim.esm")  ; WerewolfBeastRace
 		Return true
 	EndIf
-	If !PluginLoaded("Dawnguard.esm")
+	If !MLWS_Common.PluginLoaded("Dawnguard.esm")
 		Return false
 	EndIf
 	Return now == Game.GetFormFromFile(0x00283A, "Dawnguard.esm")  ; DLC1VampireBeastRace
@@ -249,7 +161,7 @@ bool Function IsPureBlood(Actor akActor) global
 		Return false
 	EndIf
 	ActorBase base = akActor.GetActorBase()
-	If base && PluginLoaded("Dawnguard.esm")
+	If base && MLWS_Common.PluginLoaded("Dawnguard.esm")
 		If base == Game.GetFormFromFile(0x002B6C, "Dawnguard.esm") || base == Game.GetFormFromFile(0x003B8B, "Dawnguard.esm") \
 			|| base == Game.GetFormFromFile(0x003BA7, "Dawnguard.esm") || base == Game.GetFormFromFile(0x01A93D, "Dawnguard.esm")
 			Return true

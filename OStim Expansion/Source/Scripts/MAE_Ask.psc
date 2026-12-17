@@ -92,7 +92,7 @@ EndFunction
 ; begin. Nothing is said with a child in the talk.
 Function NothingStarts(string asLog, string asWhy)
 	Log("NOTHING|" + asLog)
-	If !MAE_Text.MinorInTalk()
+	If !MAE_Talk.MinorInTalk()
 		Positions.AddMantellaEvent("Nothing starts: " + asWhy)
 	EndIf
 EndFunction
@@ -120,7 +120,7 @@ bool Function Declined(Form akSpeaker, Form akConversation, int aiArguments, int
 	If decision == "" || decision == "accept"
 		Return false
 	EndIf
-	If MAE_Text.MinorInTalk()
+	If MAE_Talk.MinorInTalk()
 		Log("DECLINED|a child is in the conversation")
 		Return true
 	EndIf
@@ -131,7 +131,7 @@ bool Function Declined(Form akSpeaker, Form akConversation, int aiArguments, int
 	int i = 0
 	While conversation && names && i < names.Length && count < aiMax
 		Actor npc = MAE_Text.TalkActor(conversation, names[i])
-		If npc && npc != PlayerRef && found.Find(npc) < 0 && !MAE_Text.IsChildActor(npc)
+		If npc && npc != PlayerRef && found.Find(npc) < 0 && !MAE_Common.IsMinor(npc)
 			found[count] = npc
 			count += 1
 		EndIf
@@ -255,14 +255,18 @@ Function RequestScene(Actor[] akNpcs, bool abAfterAffection, bool abNamePeople =
 		EndIf
 		Return
 	EndIf
-	If MAE_Text.MinorInTalk()
+	If MAE_Talk.MinorInTalk()
 		Log("REFUSED|a child is in the conversation")
 		Positions.AddMantellaEvent(Names(akNpcs) + " will not start anything with a child in the conversation.")
+		Return
+	ElseIf MAE_Text.ChildSeesPlayer()
+		Log("REFUSED|a child can see the player")
+		Positions.AddMantellaEvent(Names(akNpcs) + " will not start anything where a child can see them.")
 		Return
 	EndIf
 	int i = 0
 	While i < akNpcs.Length
-		If MAE_Text.IsChildActor(akNpcs[i]) || MAE_Text.CannotConsent(akNpcs[i])
+		If MAE_Common.IsMinor(akNpcs[i]) || MAE_Text.CannotConsent(akNpcs[i])
 			Log("REFUSED|" + akNpcs[i].GetDisplayName() + " cannot agree now")
 			Positions.AddMantellaEvent(akNpcs[i].GetDisplayName() + " is in no state for that right now.")
 			Return
@@ -280,7 +284,7 @@ Function RequestScene(Actor[] akNpcs, bool abAfterAffection, bool abNamePeople =
 	EndIf
 	Log("ANSWER|" + answer + "|" + Names(akNpcs))
 	; The box can stay open a long time: a child who joined meanwhile hears nothing about a scene, whatever the answer.
-	If answer != "Yes" && MAE_Text.MinorInTalk()
+	If answer != "Yes" && MAE_Talk.MinorInTalk()
 		Log("REFUSED|a child joined while the box was open")
 		Positions.AddMantellaEvent("Nothing starts: this is no moment for it.")
 		Return
@@ -308,7 +312,7 @@ Function RequestScene(Actor[] akNpcs, bool abAfterAffection, bool abNamePeople =
 			EndIf
 			i += 1
 		EndWhile
-		If MAE_Text.MinorInTalk() || !MAE_Text.PlayerCanConsent()
+		If MAE_Talk.MinorInTalk() || MAE_Text.ChildSeesPlayer() || !MAE_Text.PlayerCanConsent()
 			Log("REFUSED|a child joined or the player cannot agree now")
 			Positions.AddMantellaEvent("Nothing starts: this is no moment for it.")
 			Return
@@ -452,7 +456,7 @@ Function Skip(Actor[] akNpcs)
 		line += " in " + here.GetName()
 	EndIf
 	line += "." + AfterSkip(akNpcs)
-	; with a turn of its own, as a real scene's end line (MAE_Live.SendEndLine; live tests 18 and 19: it went out only
+	; with a turn of its own, as a real scene's end line (MAE_Live.SendEndLine: else it goes out only
 	; with the player's next line); a mod event, so this request is not held while that turn waits
 	SendModEvent("MAE_SceneEndLine", line)
 EndFunction
@@ -490,7 +494,7 @@ string Function Names(Actor[] akNpcs)
 	string list = ""
 	int i = 0
 	While i < akNpcs.Length
-		list = MAE_Text.ListAdd(list, akNpcs[i].GetDisplayName(), i == akNpcs.Length - 1 && i > 0)
+		list = MAE_Common.ListAdd(list, akNpcs[i].GetDisplayName(), i == akNpcs.Length - 1 && i > 0)
 		i += 1
 	EndWhile
 	Return list

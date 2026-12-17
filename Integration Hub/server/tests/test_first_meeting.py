@@ -11,8 +11,8 @@ from pathlib import Path
 SERVER = Path(sys.argv[1])
 sys.path.insert(0, str(SERVER))
 import living_world
-from living_world import (bio_evolve as B, characters as C, command, embed, lw_state, memory, npc_block, worldlog as W)
-memory.SUMMARY_RETRY_SECONDS = 0
+from living_world import (bio_evolve as B, characters as C, command, embed, lw_state, memory, memory_reply, npc_block, worldlog as W)
+memory_reply.SUMMARY_RETRY_SECONDS = 0
 embed.use(None)
 
 FAILS = []

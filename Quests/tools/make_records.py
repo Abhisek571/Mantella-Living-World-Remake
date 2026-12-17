@@ -7,7 +7,7 @@ QUEST = ('000800', 'MLWQ_QuestMain', 'MLWQ_Main', 'Mantella Living World - Quest
 # form id, editor id, default (the Hub's MCM page Quests shows them)
 GLOBALS = [('000810', 'MLWQ_On', 1), ('000811', 'MLWQ_AskQuestLines', 1), ('000812', 'MLWQ_AllowService', 0),
            ('000813', 'MLWQ_JournalFacts', 1), ('000814', 'MLWQ_PrivateGuild', 1),
-           ('000815', 'MLWQ_GreetingFollowUp', 1), ('000816', 'MLWQ_FollowerObjective', 1)]
+           ('000815', 'MLWQ_GreetingFollowUp', 1), ('000816', 'MLWQ_FollowerObjective', 1), ('000817', 'MLWQ_AllowWork', 1)]
 
 
 def write(path, text):

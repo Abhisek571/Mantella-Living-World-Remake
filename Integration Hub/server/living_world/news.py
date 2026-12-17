@@ -27,6 +27,7 @@ comes in: an event logged earlier on that day is never taken for one from the fu
 import logging
 import re
 
+from . import game_names, lw_state
 from . import worldlog as W
 
 logger = logging.getLogger('Mantella')
@@ -47,17 +48,9 @@ _fresh: dict = {}  # NPC name -> the line for their next request's newest messag
 _index: dict = {}  # (root, version) -> prepared events
 
 
-def _memory():
-    try:
-        from . import memory
-        return memory
-    except Exception:
-        return None
-
-
 def _mantella_day() -> int:
-    memory = _memory()
-    return getattr(memory, 'MANTELLA_DAY', 1) if memory else 1
+    from . import memory
+    return memory.MANTELLA_DAY
 
 
 # --- prepared view of the log ------------------------------------------------------------------------------------------
@@ -99,7 +92,7 @@ def _tie_ids(ties: list) -> list:
 
 def close_to_dead(e: dict, me: dict, ties: list) -> bool:
     """A death or murder is "close" (the death_close flag) only when the dead was one of this person's own circle (family,
-    household, workers, from ties) or a fellow follower of the player; a stranger dying nearby is not (live test 15: a
+    household, workers, from ties) or a fellow follower of the player; a stranger dying nearby is not (seen: a
     hostile mercenary killed near Faendal). Never raises."""
     try:
         if not (e.get('kind') == 'death' or (e.get('kind') in ('crime', 'killing') and e.get('crime') == 'murder')):
@@ -110,7 +103,8 @@ def close_to_dead(e: dict, me: dict, ties: list) -> bool:
             if any(W.ident_match(ids, t['_ids'] if '_ids' in t else _ids(W.person(t.get('name'), t.get('base')))) for t in ties or []):
                 return True
         return _is_follower((me or {}).get('base')) and any(_is_follower(p.get('base')) for p in dead)
-    except Exception:
+    except Exception as e:
+        lw_state.log_failed("whether a death was of someone close could not be read", e)
         return False
 
 
@@ -126,10 +120,10 @@ def _is_follower(base) -> bool:
     if not base:
         return False
     try:
-        from . import lw_state
         flag = (lw_state.load_npc(base) or {}).get('follower')
         return isinstance(flag, int) and not isinstance(flag, bool) and flag > 0
-    except Exception:
+    except Exception as e:
+        lw_state.log_failed(f"whether {base} is a follower could not be read", e)
         return False
 
 
@@ -278,6 +272,36 @@ def news_text(e: dict, ring: int, town: str = '', named: bool = False) -> str:
     return f"word has come from {origin}: {_short(public, 110)}" if origin else f"word has come from elsewhere in the hold: {_short(public, 110)}"
 
 
+def _from_someone_here(prep, ids: set, with_people, now: float) -> dict | None:
+    """An event wiped from them comes back when someone else in this talk knows it and is outside the wipe."""
+    for other in with_people or ():
+        o_ids = _ids(other)
+        if not o_ids or W.ident_match(o_ids, ids):
+            continue
+        _, o_k = _entry_for(prep, o_ids)
+        if not _knows(knowers(prep), o_ids) or inside_wipe(prep['e'], o_ids, other.get('town', ''), W._int((o_k or {}).get('reentry'), -1)):
+            continue
+        return {'ring': 0, 'due': now, 'by': other.get('name', ''), 'source': 'told'}
+    return None
+
+
+def _through_tie(e: dict, me: dict, ties: list, who, now: float) -> dict | None:
+    """The earliest of their family, household or workplace (ring 2) to tell them by now, one with a name first."""
+    best = None
+    victim = _victim_idents(e)
+    for t in ties:
+        tie_ids = t['_ids'] if '_ids' in t else _ids(W.person(t.get('name'), t.get('base')))
+        hit = _knows(who, tie_ids)
+        if hit is None:
+            continue
+        due = hit[0] + RING2_DAYS + RING2_SPREAD * W.jitter(me.get('key'), e['id'], 2)
+        # the dead person's family hears of it this early because of the tie, but never from the dead person
+        by = '' if victim and W.ident_match(victim, tie_ids) else (t.get('name') or hit[1])
+        if due <= now and (best is None or (due, not by) < (best['due'], not best['by'])):
+            best = {'ring': 2, 'due': due, 'by': by, 'source': 'told'}
+    return best
+
+
 def _evaluate(prep, me: dict, ids: set, ties: list, now: float, with_people=(), horizon: float | None = None) -> dict | None:
     """How (and when) this event reaches me by now: {ring, due, by, source}, or None. ring 0 = came back into a wiped
     scope from someone in this talk. horizon: the latest game time an event may have and still count as past (now
@@ -296,16 +320,7 @@ def _evaluate(prep, me: dict, ids: set, ties: list, now: float, with_people=(), 
     private = W.is_private(e)  # between two people, under a cover or only for the record: never passed on as news
     wipe = inside_wipe(e, ids, me.get('town', ''), W._int((k or {}).get('reentry'), -1))
     if wipe is not None or _blocked_entry(k):
-        for other in with_people or ():
-            o_ids = _ids(other)
-            if not o_ids or W.ident_match(o_ids, ids):
-                continue
-            o_key, o_k = _entry_for(prep, o_ids)
-            who = knowers(prep)
-            if not _knows(who, o_ids) or inside_wipe(e, o_ids, other.get('town', ''), W._int((o_k or {}).get('reentry'), -1)):
-                continue
-            return {'ring': 0, 'due': now, 'by': other.get('name', ''), 'source': 'told'}
-        return None
+        return _from_someone_here(prep, ids, with_people, now)
     age = now - day
     if _present(prep, ids) and not (k and _blocked_entry(k)):
         if age <= MAX_AGE[1]:
@@ -313,21 +328,9 @@ def _evaluate(prep, me: dict, ids: set, ties: list, now: float, with_people=(), 
     if private:
         return None
     who = knowers(prep)
-    best = None
-    if age <= MAX_AGE[2]:
-        victim = _victim_idents(e)
-        for t in ties:
-            tie_ids = t['_ids'] if '_ids' in t else _ids(W.person(t.get('name'), t.get('base')))
-            hit = _knows(who, tie_ids)
-            if hit is None:
-                continue
-            due = hit[0] + RING2_DAYS + RING2_SPREAD * W.jitter(me.get('key'), e['id'], 2)
-            # the dead person's family hears of it this early because of the tie, but never from the dead person
-            by = '' if victim and W.ident_match(victim, tie_ids) else (t.get('name') or hit[1])
-            if due <= now and (best is None or (due, not by) < (best['due'], not best['by'])):
-                best = {'ring': 2, 'due': due, 'by': by, 'source': 'told'}
-    if best:
-        return best
+    told = _through_tie(e, me, ties, who, now) if age <= MAX_AGE[2] else None
+    if told:
+        return told
     if not who:
         return None
     town = W.norm(me.get('town'))
@@ -352,14 +355,51 @@ def _context_with_store(store, context):
     return context
 
 
+def _reached(prepared: list, me: dict, ties: list, now: float, context: dict) -> list[tuple]:
+    """[(event, how it reaches them)] of what they do not know yet, the most important first."""
+    ids = _ids(me)
+    found = []
+    seen_only = bool(context.get('seen_only'))
+    for prep in reversed(prepared[-MAX_SCAN:]):
+        how = _evaluate(prep, me, ids, ties, now, context.get('with') or (), W._float(context.get('horizon'), now))
+        if how and (how['ring'] == 1 or not seen_only):
+            found.append((prep['e'], how))
+    found.sort(key=lambda pair: (pair[0].get('size') != 'big', pair[1]['ring'], -W._float(pair[0].get('importance')),
+                                 -W._float(pair[0].get('day'))))
+    return found
+
+
+def _deliver(store, e: dict, how: dict, me: dict, ties: list, now: float, knows) -> dict | None:
+    """One event becomes a memory of theirs; None when there is nothing to say of it. knows(name, ref): they know a hooded
+    player personally, so the news names him to them."""
+    from . import memory
+    named = bool(e.get('masked') and callable(knows) and knows(me.get('name'), me.get('ref')))
+    text = news_text(e, how['ring'] or 2, me.get('town', ''), named)
+    if not text:
+        return None
+    if how['ring'] == 1 and now - W._float(e.get('day')) <= FRESH_DAYS:
+        _fresh[me['name']] = (f"({me['name']} saw this happen a short while ago, and it is still on "
+                              f"{me['name']}'s mind: {text})")
+    due = how['due']
+    day = int(due) + _mantella_day() if due >= 0 else None
+    hour = int((due - int(due)) * 24) if due >= 0 else -1
+    importance = W._float(e.get('importance'), 0.4) - (0.1 if how['ring'] >= 3 else 0)
+    close_death = how['ring'] in (1, 2) and close_to_dead(e, me, ties)
+    mem_id = memory.add_memory(store, me['name'], me['ref'], text, source=how['source'], told_by=how['by'],
+                               day=day, hour=hour, importance=max(0.1, importance), key=NEWS_KEY + e['id'],
+                               kind='knowledge', tags=['news', e.get('kind', '')],
+                               flags={'unrecognised': bool(e.get('masked')) and not named, 'death_close': close_death})
+    return {'id': e['id'], 'ring': how['ring'], 'how': HOW[how['ring']], 'by': how['by'], 'memory': mem_id,
+            'since': due, 'text': text}
+
+
 def catch_up(store, npc, now_day, context=None) -> list[dict]:
     """At talk start, for one NPC in the talk: every logged event that should have reached them by now_day (game days)
     and has not, added as a memory (at most MAX_PER_TALK, most important first). context: {speakers (the game's
     speaker dicts), people ([(Mantella name, ref)]), with (the other people in this talk, identify() results),
     ties, max, horizon (see _evaluate), seen_only (only ring 1, what they saw themselves: gossip is off)}. Returns [{id, ring, how, by, memory}]. Never raises."""
     try:
-        memory = _memory()
-        if store is None or memory is None or now_day is None:
+        if store is None or now_day is None:
             return []
         now = W._float(now_day, -1.0)
         if now < 0:
@@ -378,38 +418,10 @@ def catch_up(store, npc, now_day, context=None) -> list[dict]:
                  tuple(sorted(p.get('key', '') for p in context.get('with') or [])), _line_key(prepared[0]['branch']))
         if cache in _seen:
             return []
-        ids = _ids(me)
         ties = _tie_ids(W.ties_for(me, ties_data, people))
-        found = []
-        seen_only = bool(context.get('seen_only'))
-        for prep in reversed(prepared[-MAX_SCAN:]):
-            how = _evaluate(prep, me, ids, ties, now, context.get('with') or (), W._float(context.get('horizon'), now))
-            if how and (how['ring'] == 1 or not seen_only):
-                found.append((prep['e'], how))
-        found.sort(key=lambda pair: (pair[0].get('size') != 'big', pair[1]['ring'], -W._float(pair[0].get('importance')),
-                                     -W._float(pair[0].get('day'))))
         limit = W._int(context.get('max'), MAX_PER_TALK)
-        delivered = []
-        knows = context.get('knows')
-        for e, how in found[:limit]:
-            named = bool(e.get('masked') and callable(knows) and knows(me.get('name'), me.get('ref')))
-            text = news_text(e, how['ring'] or 2, me.get('town', ''), named)
-            if not text:
-                continue
-            if how['ring'] == 1 and now - W._float(e.get('day')) <= FRESH_DAYS:
-                _fresh[me['name']] = (f"({me['name']} saw this happen a short while ago, and it is still on "
-                                      f"{me['name']}'s mind: {text})")
-            due = how['due']
-            day = int(due) + _mantella_day() if due >= 0 else None
-            hour = int((due - int(due)) * 24) if due >= 0 else -1
-            importance = W._float(e.get('importance'), 0.4) - (0.1 if how['ring'] >= 3 else 0)
-            close_death = how['ring'] in (1, 2) and close_to_dead(e, me, ties)
-            mem_id = memory.add_memory(store, me['name'], me['ref'], text, source=how['source'], told_by=how['by'],
-                                       day=day, hour=hour, importance=max(0.1, importance), key=NEWS_KEY + e['id'],
-                                       kind='knowledge', tags=['news', e.get('kind', '')],
-                                       flags={'unrecognised': bool(e.get('masked')) and not named, 'death_close': close_death})
-            delivered.append({'id': e['id'], 'ring': how['ring'], 'how': HOW[how['ring']], 'by': how['by'], 'memory': mem_id,
-                              'since': due, 'text': text})
+        given = [_deliver(store, e, how, me, ties, now, context.get('knows')) for e, how in _reached(prepared, me, ties, now, context)[:limit]]
+        delivered = [row for row in given if row]
         if delivered:
             _mark_known(store, me, delivered)
         version = W.read_log(store).get('eversion')
@@ -464,11 +476,12 @@ def _new_talk(store, characters) -> bool:
     refs = tuple(sorted(W.ref_key(getattr(c, 'ref_id', None) or (c.get('ref_id') if isinstance(c, dict) else '')) for c in characters))
     talk = ''
     try:
-        from . import contracts, lw_state
-        data = contracts.game_flat(lw_state._read('conversation.json'))  # keys without case (Papyrus strings)
-        if data.get('talk_open') == 1 and isinstance(data.get('talk_id'), str):
-            talk = data['talk_id'].strip()
-    except Exception:
+        from . import contracts
+        data = contracts.game_flat(lw_state._read(game_names.CONVERSATION))  # keys without case (Papyrus strings)
+        if data.get(game_names.TALK_OPEN) == 1 and isinstance(data.get(game_names.TALK_ID), str):
+            talk = data[game_names.TALK_ID].strip()
+    except Exception as e:
+        lw_state.log_failed("the running talk's id could not be read for the news", e)
         talk = ''
     key = (getattr(store, 'root', ''), refs)
     last = _talks.get(key)
@@ -517,7 +530,6 @@ def talk_start(store, characters, today=None, context=None, force: bool = False)
     try:
         if store is None or not characters:
             return 0
-        from . import lw_state
         context = dict(context or {})
         speakers = context.get('speakers')
         if speakers is None:
@@ -584,6 +596,9 @@ def _member(e, ids, k) -> bool:
     return any(_in_wipe(w, ids) and W._int(w.get('seq')) > reentry for w in _wipes(e))
 
 
+DEATH_KINDS = ('death', 'killing')
+
+
 def who_knows(store, event_id: str) -> list[dict]:
     """[{name, ref, how, by, since, wiped}] for one event: those present and those it reached."""
     e = W.find(store, event_id)
@@ -596,7 +611,9 @@ def who_knows(store, event_id: str) -> list[dict]:
         out.append({'key': key, 'name': k.get('name', ''), 'ref': k.get('ref', ''), 'how': k.get('how', 'seen'),
                     'by': k.get('by', ''), 'since': k.get('since'), 'wiped': _blocked_entry(k)})
         seen.append(_key_idents(key, k))
-    for p in (e.get('present') or []) + (e.get('involved') or []):
+    # The one who died or was killed did not live to know it
+    involved = [] if e.get('kind') in DEATH_KINDS else (e.get('involved') or [])
+    for p in (e.get('present') or []) + involved:
         if p.get('key') == W.PLAYER or any(W.ident_match(_ids(p), s) for s in seen):
             continue
         wiped = any(_in_wipe(w, _ids(p)) for w in _wipes(e))
@@ -608,10 +625,10 @@ def who_knows(store, event_id: str) -> list[dict]:
 def tell_event(store, npc, event_id: str, told_by: str = '', now_day=None, context=None) -> str:
     """The Hub user tells an NPC about an event now (also inside a wiped scope): one memory, told by told_by (or plainly
     told). Returns the memory id ('' when nothing was added)."""
-    memory = _memory()
+    from . import memory
     e = W.find(store, event_id)
     me = _resolve(store, npc, context)
-    if memory is None or e is None or e.get('retracted') or not me.get('name') or not me.get('ref'):
+    if e is None or e.get('retracted') or not me.get('name') or not me.get('ref'):
         return ''
     if (me.get('minor') or me.get('unconfirmed')) and e.get('kind') in W.NO_CHILD_KINDS:
         return ''
@@ -619,11 +636,7 @@ def tell_event(store, npc, event_id: str, told_by: str = '', now_day=None, conte
     if not text:
         return ''
     if now_day is None:
-        try:
-            from . import lw_state
-            now_day = lw_state.load_today()
-        except Exception:
-            now_day = None
+        now_day = lw_state.load_today()
     day = int(now_day) + _mantella_day() if now_day is not None else None
     # a key of its own: an earlier delivery (since wiped) keeps its key, so this one must not collide with it
     seq = max([W._int(w.get('seq')) for w in _wipes(e)] or [0])
@@ -861,18 +874,14 @@ def apply_wipe(store, scope: str, npc=None, event_id: str = '', day_from=None, d
     Returns {events, wipes, targets, hidden}. Never raises."""
     report = {'events': [], 'wipes': [], 'targets': [], 'hidden': 0}
     try:
-        memory = _memory()
-        if store is None or memory is None or scope not in SCOPES:
+        from . import memory
+        if store is None or scope not in SCOPES:
             return report
         me = _resolve(store, npc, context) if npc is not None else None
         if scope in ('npc', 'circle') and not me:
             return report
         if now_day is None:
-            try:
-                from . import lw_state
-                now_day = lw_state.load_today()
-            except Exception:
-                now_day = None
+            now_day = lw_state.load_today()
         if event_id:
             ids = [event_id]
         elif day_from is not None and day_to is not None:
@@ -940,10 +949,7 @@ def _now_back(store, hidden: list[dict], game_day: float) -> None:
     forget does. Never raises."""
     if not hidden or game_day is None or W._float(game_day) < 0:
         return
-    try:
-        from . import bio_evolve
-    except Exception:
-        return
+    from . import bio_evolve
     day = int(W._float(game_day)) + _mantella_day()
     for name, ref in {(h['name'], h['ref']) for h in hidden if h.get('name') and h.get('ref')}:
         try:
@@ -955,9 +961,7 @@ def _now_back(store, hidden: list[dict], game_day: float) -> None:
 
 def undo_wipe(store, wipe_id: str) -> int:
     """Gives back what one wipe hid and lets the event reach that scope again. Returns memories given back."""
-    memory = _memory()
-    if memory is None:
-        return 0
+    from . import memory
     found = {'hidden': [], 'seq': None}
 
     def apply(log):

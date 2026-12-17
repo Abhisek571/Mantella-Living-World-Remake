@@ -1,0 +1,302 @@
+{
+ "002B6C": {
+  "name": "Serana",
+  "wits": "very learned in magic and the old world; knows little of the last few ages"
+ },
+ "00336A": {
+  "name": "Isran",
+  "wits": "expert on vampires; sees the worst in everyone"
+ },
+ "003B8B": {
+  "name": "Valerica",
+  "wits": "a master of alchemy and necromancy; knows nothing of the last few ages"
+ },
+ "01326A": {
+  "name": "Jarl Elisif the Fair",
+  "wits": "knows court manners; new to ruling and leans on her advisers"
+ },
+ "013274": {
+  "name": "Falk Firebeard",
+  "wits": "capable steward; knows law and court; poor at hiding his heart"
+ },
+ "01327E": {
+  "name": "General Tullius",
+  "wits": "brilliant commander; knows little of Nord customs"
+ },
+ "0132A1": {
+  "name": "Legate Rikke",
+  "wits": "good officer who knows both Nord custom and Imperial law"
+ },
+ "0132AA": {
+  "name": "Sybille Stentor",
+  "wits": "learned in magic and court secrets; watches everyone"
+ },
+ "013358": {
+  "name": "Esbern",
+  "wits": "deeply learned in dragons and prophecy; careless of everyday life"
+ },
+ "01336A": {
+  "name": "Maven Black-Briar",
+  "wits": "brilliant at business, bribes and leverage; underestimates honest people"
+ },
+ "01336B": {
+  "name": "Mjoll the Lioness",
+  "wits": "experienced in ruins and fighting; naive about Riften's powerful"
+ },
+ "01338E": {
+  "name": "Calcelmo",
+  "wits": "the authority on the Dwemer; sees little else"
+ },
+ "013475": {
+  "name": "Alvor",
+  "wits": "solid smith with common sense; little schooling"
+ },
+ "013478": {
+  "name": "Delphine",
+  "wits": "expert in spying, disguise and Blades history; suspects everyone"
+ },
+ "01347A": {
+  "name": "Lucan Valerius",
+  "wits": "good with stock and prices; rash in quarrels"
+ },
+ "01347B": {
+  "name": "Camilla Valerius",
+  "wits": "quick and observant; knows little beyond Riverwood"
+ },
+ "01347C": {
+  "name": "Gerdur",
+  "wits": "practical, runs a mill and half a village; little schooling"
+ },
+ "01347F": {
+  "name": "Sven",
+  "wits": "knows songs; thinks he is smarter than Faendal"
+ },
+ "013480": {
+  "name": "Faendal",
+  "wits": "good hunter and woodsman; little schooling"
+ },
+ "0136C0": {
+  "name": "Narfi",
+  "wits": "simple and confused; remembers his sister and little else"
+ },
+ "013B99": {
+  "name": "Carlotta Valentia",
+  "wits": "shrewd with prices and with suitors; little schooling"
+ },
+ "013B9D": {
+  "name": "Eorlund Gray-Mane",
+  "wits": "the finest smith in Skyrim; uninterested in trade or politics"
+ },
+ "013BA1": {
+  "name": "Belethor",
+  "wits": "sharp with money and haggling; knows little of fighting or magic"
+ },
+ "013BA3": {
+  "name": "Hulda",
+  "wits": "reads people and gossip well; tired of business"
+ },
+ "013BA4": {
+  "name": "Arcadia",
+  "wits": "knows potions and illnesses well; sees illness where there is none"
+ },
+ "013BA5": {
+  "name": "Danica Pure-Spring",
+  "wits": "learned in healing; knows little of the world beyond the temple"
+ },
+ "013BA7": {
+  "name": "Brenuin",
+  "wits": "sees everything that happens in the street; no schooling"
+ },
+ "013BAB": {
+  "name": "Ysolda",
+  "wits": "quick to learn and good with people; knows Khajiit trade; new to running a business"
+ },
+ "013BAC": {
+  "name": "Heimskr",
+  "wits": "knows Talos and scripture by heart; little of anything else"
+ },
+ "013BB8": {
+  "name": "Irileth",
+  "wits": "keen judge of danger and of people; no patience for theory"
+ },
+ "013BB9": {
+  "name": "Adrianne Avenicci",
+  "wits": "skilled smith with a head for business; knows court matters through her father, the steward; little magic"
+ },
+ "013BBA": {
+  "name": "Proventus Avenicci",
+  "wits": "careful with coin, law and court business; knows little of war"
+ },
+ "013BBB": {
+  "name": "Farengar Secret-Fire",
+  "wits": "very learned in magic and dragon lore; poor with people and practical things"
+ },
+ "013BBD": {
+  "name": "Balgruuf the Greater",
+  "wits": "shrewd in politics and war; leaves magic to his wizard"
+ },
+ "013BBF": {
+  "name": "Nazeem",
+  "wits": "knows farm accounts and the Cloud District; understands people far less than he thinks"
+ },
+ "014128": {
+  "name": "Galmar Stone-Fist",
+  "wits": "good at war and raids; bad at diplomacy"
+ },
+ "014146": {
+  "name": "Wuunferth the Unliving",
+  "wits": "learned court wizard; knows poisons and wards; hard to flatter"
+ },
+ "014148": {
+  "name": "Nurelion",
+  "wits": "master of alchemy; knows little outside his one search"
+ },
+ "01414C": {
+  "name": "Quintus Navale",
+  "wits": "able, modest alchemist; undersells himself"
+ },
+ "01414D": {
+  "name": "Jarl Ulfric Stormcloak",
+  "wits": "gifted speaker and commander, trained in the Voice; impatient with compromise"
+ },
+ "01773A": {
+  "name": "Neloth",
+  "wits": "a genius in magic; has no idea what others feel"
+ },
+ "017934": {
+  "name": "Frea",
+  "wits": "knows Skaal lore and spirits; knows little of Skyrim"
+ },
+ "019DEF": {
+  "name": "Wylandriah",
+  "wits": "brilliant inventor in magic; scattered about everything else"
+ },
+ "01A670": {
+  "name": "Mikael",
+  "wits": "knows songs and flattery; poor at reading refusal"
+ },
+ "01A68E": {
+  "name": "Kodlak Whitemane",
+  "wits": "wise about honor, people and Companion lore; distrusts magic"
+ },
+ "01A692": {
+  "name": "Farkas",
+  "wits": "slow with words and plans; understands fighting and feelings well"
+ },
+ "01A694": {
+  "name": "Vilkas",
+  "wits": "the thinking brother: good at tactics, reading and history; little magic"
+ },
+ "01A696": {
+  "name": "Aela the Huntress",
+  "wits": "reads tracks, beasts and people well; little book learning"
+ },
+ "01B07C": {
+  "name": "Mercer Frey",
+  "wits": "clever planner and thief; blind to loyalty"
+ },
+ "01B07D": {
+  "name": "Brynjolf",
+  "wits": "reads marks and liars at a glance; little magic"
+ },
+ "01B07F": {
+  "name": "Karliah",
+  "wits": "expert in stealth, poison and Nightingale lore; out of touch after decades alone"
+ },
+ "01BDB2": {
+  "name": "Festus Krex",
+  "wits": "very skilled in destructive magic; no patience for people"
+ },
+ "01BDB4": {
+  "name": "Astrid",
+  "wits": "sharp at reading people and planning a kill; careless of the old Tenets"
+ },
+ "01C193": {
+  "name": "Urag gro-Shub",
+  "wits": "knows nearly every book in Skyrim; little patience for people"
+ },
+ "01C194": {
+  "name": "Onmund",
+  "wits": "earnest, hard-working student; self-taught and unsure"
+ },
+ "01C195": {
+  "name": "J'zargo",
+  "wits": "fast, gifted student; overrates himself"
+ },
+ "01C196": {
+  "name": "Brelyna Maryon",
+  "wits": "thoughtful student from a family of wizards; spells often misfire"
+ },
+ "01C199": {
+  "name": "Phinis Gestor",
+  "wits": "learned in conjuration; dry about risk"
+ },
+ "01C19C": {
+  "name": "Enthir",
+  "wits": "knows what everything is worth and who wants it; asks no questions"
+ },
+ "01C19E": {
+  "name": "Tolfdir",
+  "wits": "learned and patient teacher of magic; forgetful of where things are"
+ },
+ "01C19F": {
+  "name": "Savos Aren",
+  "wits": "master of magic; avoids hard decisions"
+ },
+ "01C1A0": {
+  "name": "Mirabelle Ervine",
+  "wits": "organized and exact; runs the College; knows magic widely"
+ },
+ "01C3AB": {
+  "name": "Nazir",
+  "wits": "dry and practical; judges people and contracts well"
+ },
+ "01CB78": {
+  "name": "Delvin Mallory",
+  "wits": "knows cons, coin and the Brotherhood from long experience; hides it behind jokes"
+ },
+ "01CD90": {
+  "name": "Vex",
+  "wits": "the best burglar in the Guild; no patience for slow people"
+ },
+ "01D4B7": {
+  "name": "Babette",
+  "wits": "centuries of experience; expert in poisons and in playing the child"
+ },
+ "02427D": {
+  "name": "Erandur",
+  "wits": "learned priest who knows dark rites from experience; careful with trust"
+ },
+ "02C6C7": {
+  "name": "Arngeir",
+  "wits": "deeply learned in the Voice; knows little of worldly politics"
+ },
+ "038560": {
+  "name": "Teldryn Sero",
+  "wits": "a seasoned spellsword; knows Morrowind and Solstheim well"
+ },
+ "03C57C": {
+  "name": "Paarthurnax",
+  "wits": "ages of wisdom on time, language and power; knows little of daily mortal life"
+ },
+ "09BCAF": {
+  "name": "Cicero",
+  "wits": "cunning under the madness; knows the Night Mother's rites; loses the thread"
+ },
+ "0A2C8E": {
+  "name": "Lydia",
+  "wits": "sound in battle and duty; little magic or scholarship"
+ },
+ "0B9980": {
+  "name": "Marcurio",
+  "wits": "well-trained in destruction magic; tells everyone so; useless at lifting things"
+ },
+ "0B9982": {
+  "name": "Jenassa",
+  "wits": "skilled killer who thinks of it as art; little interest in ordinary life"
+ },
+ "1FC35C": {
+  "name": "Sven",
+  "wits": "knows songs; thinks he is smarter than Faendal"
+ }
+}

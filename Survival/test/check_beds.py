@@ -7,6 +7,8 @@ new sleep after getting up counts from its own start.
 The bed's owner, the innkeeper and the bedmates are found by powerofthree's area search (over an outdoor cell border too)
 or, when it misses them or is not installed, by the cell's own list; nobody dead, disabled or too far away.
 
+A child is never a bedmate nor the owner who holds the night against the player.
+
 usage: py -3 check_beds.py
 Exit code 1 on any failure.
 """
@@ -102,12 +104,15 @@ def other_sleep():
 
 class Person(Sleeper):
     """Someone near the bed, who is their own base record."""
-    def __init__(self, name, distance=100.0, dead=False, disabled=False, innkeeper=False, rank=0):
+    def __init__(self, name, distance=100.0, dead=False, disabled=False, innkeeper=False, rank=0, race='NordRace'):
+        self.race = race
         super().__init__(name)
         self.distance, self.dead, self.disabled, self.innkeeper, self.rank, self.bed = distance, dead, disabled, innkeeper, rank, None
 
     def GetActorBase(self): return self
     def GetDistance(self, other): return self.distance
+    def IsChild(self): return self.race == 'NordRaceChild'
+    def GetRace(self): return self.race
     def IsDead(self): return self.dead
     def IsDisabled(self): return self.disabled
     def GetFactionRank(self, faction): return 0 if self.innkeeper else -2
@@ -119,7 +124,8 @@ def room(in_area=(), in_cell=(), po3=True):
     """The player's bed with these people found by the area search and by the cell's own list."""
     fakes = {'PO3_SKSEFunctions': Namespace(FindAllReferencesOfFormType=lambda center, kind, radius: Array(in_area if kind == 62 else ()))} if po3 else {}
     game = script_sim.load(os.path.join(SURVIVAL, 'Source', 'Scripts'), ['MLWS_Beds', 'MLWS_Util'],
-                           SKSE=Namespace(GetPluginVersion=lambda plugin: 1 if po3 else -1), **fakes)
+                           SKSE=Namespace(GetPluginVersion=lambda plugin: 1 if po3 else -1),
+                           MiscUtil=Namespace(GetRaceEditorID=lambda race: race), **fakes)
     game.player = Person('Hadvar')
     # a cell lists its references by the type of their base: 43, an NPC record
     game.player.GetParentCell = lambda: Namespace(GetNumRefs=lambda kind: len(in_cell) if kind == 43 else 0, GetNthRef=lambda i, kind: in_cell[i])
@@ -154,8 +160,42 @@ def people_around():
         check(game.beds.NearByBase(who, game.player) is None and not game.remembered, f'{name}: not found')
 
 
+def children():
+    for race in ('NordRaceChild', 'ModBretonRaceChildVampire'):  # the second: a mod's race without the child flag
+        child = Person('Lucia', rank=4, race=race)
+        game = room(in_cell=[child])
+        child.bed = bed = Namespace(GetParentCell=game.player.GetParentCell, GetActorOwner=lambda: child)
+        game.beds.NoteBedmates(bed, True)
+        check(not game.storage._list('listForm', game.beds.self, game.beds.KEY_MATES), f'{race}: asleep near the player, no bedmate')
+        game.player.GetActorBase = lambda: 'player'
+        game.beds.startBed, game.beds.startKind, game.beds.startPlace = bed, 4, 'Honorhall'
+        game.beds.NoteOwner(game.day, 8, 'Hadvar')
+        check(not game.remembered, f'{race}: the owner of the bed, nothing is remembered')
+
+
+def last_victim():
+    """The vampire quest dates a feeding a moment after the event: it is the same one, with its victim."""
+    for later, told in ((0.0, 'Kai last fed, on Nazeem'), (0.0003, 'Kai last fed, on Nazeem'), (2.0, 'Kai last fed')):
+        facts = {}
+        util = Namespace(IsClose=lambda who: True, SettingInt=lambda key, missing: missing, FaceHidden=lambda who: True,
+                         SetFact=lambda path, name, day, until, priority, text: facts.__setitem__(name, text),
+                         SetNowFact=lambda *fact: None, ClearFact=lambda *fact: None)
+        game = script_sim.load(os.path.join(SURVIVAL, 'Source', 'Scripts'), ['MLWS_Vampire'], MLWS_Util=util)
+        vampire, player = game.MLWS_Vampire, Person('Kai')
+        vampire.PlayerRef, vampire.InSun, vampire.Masked = player, (lambda: False), (lambda: False)
+        vampire.VampireQuest = lambda: Namespace(LastFeedTime=50.0 + later, VampireStatus=1)
+        game.storage.SetFloatValue(player, vampire.KEY_FED_AT, 50.0)
+        game.storage.SetStringValue(player, vampire.KEY_VICTIM, 'Nazeem')
+        serana = Person('Serana')
+        serana.IsUnique = lambda: True
+        vampire.PlayerFacts(serana, 'file', 53.0, 53, 'Kai', True)
+        check(facts.get('fact_surv_v_fed') == told, f'the quest says {later} days later: {facts.get("fact_surv_v_fed")}')
+
+
 shared_night()
 other_sleep()
 people_around()
+children()
+last_victim()
 print(f'\n{len(fails)} failure(s)')
 sys.exit(1 if fails else 0)

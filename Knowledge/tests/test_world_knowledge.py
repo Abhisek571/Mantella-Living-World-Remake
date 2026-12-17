@@ -772,6 +772,29 @@ class Page(unittest.TestCase):
             H.CHANNEL_DIR = old
 
 
+class Saving(unittest.TestCase):
+    def test_file_in_use_for_a_moment_is_still_written(self):
+        real, refusals = os.replace, [PermissionError(13, 'in use'), PermissionError(13, 'in use')]
+
+        def busy_at_first(source, target):
+            if refusals:
+                raise refusals.pop()
+            real(source, target)
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(os, 'replace', busy_at_first):
+            path = os.path.join(tmp, 'state.json')
+            WK.save_state({'packs': {}, 'entries': {}, 'budget': 70}, path)
+            self.assertEqual(WK.load_state(path)['budget'], 70)
+            self.assertEqual(os.listdir(tmp), ['state.json'])
+
+    def test_a_failing_lookup_is_logged_once(self):
+        with mock.patch.object(WK, '_passes', side_effect=TypeError('odd data')), \
+                self.assertLogs('Mantella', 'WARNING') as logs:
+            for _ in range(3):  # it runs for every entry at every reply
+                self.assertFalse(WK.passes({'hold': 'Whiterun'}, npc(), NO_GAME, {}, 'test pack'))
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn('test pack', logs.output[0])
+
+
 def tearDownModule():
     # the hooks cache read-only connections to data/lore.sqlite for the whole server run; close them here
     L.reset()

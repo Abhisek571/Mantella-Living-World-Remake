@@ -36,7 +36,7 @@ EndFunction
 
 ; One more time together with the player (abSkipped: the scene was faded to black).
 Function Count(Actor akNpc, bool abSkipped) Global
-	If !akNpc || akNpc == Game.GetPlayer() || MAE_Text.IsChildActor(akNpc)
+	If !akNpc || akNpc == Game.GetPlayer() || MAE_Common.IsMinor(akNpc)
 		Return
 	EndIf
 	string counter = KeyScenes()
@@ -87,7 +87,7 @@ EndFunction
 ; Said once as a scene starts: "It is the first time Mjoll and the player are intimate." or "Mjoll and the player have
 ; been intimate 6 times before, the last time 3 days ago."
 string Function StartNote(Actor akNpc) Global
-	If !akNpc || MAE_Text.IsChildActor(akNpc)
+	If !akNpc || MAE_Common.IsMinor(akNpc)
 		Return ""
 	EndIf
 	string name = akNpc.GetDisplayName()

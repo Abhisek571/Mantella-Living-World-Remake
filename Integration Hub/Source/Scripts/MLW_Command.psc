@@ -38,7 +38,7 @@ Function FlagNpcs(MantellaConversation akTalk, MLW_Channel akChannel, string asR
 	int i = 0
 	While i < akTalk.CountActorsInConversation()
 		Actor npc = akTalk.GetActorInConversationByIndex(i)
-		If npc && npc != player && !akChannel.IsMinor(npc) && !akChannel.NpcFlag(npc, "ignore_commands") && StringUtil.Find(refs, "," + akChannel.Hex(npc.GetFormID()) + ",") >= 0
+		If npc && npc != player && !MLW_Common.IsMinor(npc) && !akChannel.NpcFlag(npc, "ignore_commands") && StringUtil.Find(refs, "," + akChannel.Hex(npc.GetFormID()) + ",") >= 0
 			StorageUtil.SetFloatValue(npc, "MLW_CommandUntil", until)
 		EndIf
 		i += 1
@@ -58,7 +58,7 @@ Function Give() global
 	int i = 0
 	While i < talk.CountActorsInConversation()
 		Actor npc = talk.GetActorInConversationByIndex(i)
-		If npc && npc != player && !channel.IsMinor(npc) && !channel.NpcFlag(npc, "ignore_commands")
+		If npc && npc != player && !MLW_Common.IsMinor(npc) && !channel.NpcFlag(npc, "ignore_commands")
 			If refs != ""
 				refs += ","
 				names += "|"
@@ -101,7 +101,7 @@ Function Give() global
 		shown += "..."
 	EndIf
 	Debug.Notification("Absolute Command: " + shown)
-	MLW_Hub hub = Game.GetFormFromFile(0x000820, "Mantella Living World - Integration Hub.esp") as MLW_Hub
+	MLW_Hub hub = MLW_HubLink.Hub()
 	If hub
 		hub.Log("hub", "absolute command for " + names + ": " + text)
 	EndIf
@@ -118,9 +118,19 @@ Function AskForTurn(MantellaConversation akTalk, MLW_Channel akChannel, string a
 	RequestEventTurn(akTalk, akChannel)
 EndFunction
 
+; Mantella Remake with an open microphone: the player's turn is one running request until they speak, so nothing else can
+; be answered in it. Events then go with their next line. (MantellaQuestChecks is a plugin only Remake has.)
+bool Function MicHoldsTurn() global
+	MantellaRepository repository = Game.GetFormFromFile(0x000D62, "Mantella.esp") as MantellaRepository
+	Return SKSE.GetPluginVersion("MantellaQuestChecks") >= 0 && repository && repository.microphoneEnabled && !repository.useHotkeyToStartMic
+EndFunction
+
 ; Waits (up to 30 seconds) until Mantella waits for the player and nobody is speaking. False when that never came or
 ; the talk ended. Other modules pair it with RequestEventTurn for their own events (Touch).
 bool Function WaitForPlayerTurn(MantellaConversation akTalk, MLW_Channel akChannel) global
+	If MicHoldsTurn()
+		Return false
+	EndIf
 	int tries = 0
 	While (!akChannel.AwaitingPlayer() || akTalk.GetIsTalking()) && tries < 60 && akTalk.IsRunning()
 		Utility.Wait(0.5)
@@ -136,11 +146,7 @@ Function RequestEventTurn(MantellaConversation akTalk, MLW_Channel akChannel) gl
 	akTalk.AddExtraRequestAction("mantella_event_turn")
 	; RequestContinueConversation(true) waits (up to 5 s) for an action result, then re-arms that wait for the next
 	; action. Answer it first: sent after the call, it would cancel the next real action's wait instead.
-	int done = ModEvent.Create("Mantella_ActionResponseCompleted")
-	If done
-		ModEvent.PushString(done, "mantella_event_turn")
-		ModEvent.Send(done)
-	EndIf
+	MLW_Common.ActionDone("mantella_event_turn")
 	akTalk.RequestContinueConversation(true)
 EndFunction
 

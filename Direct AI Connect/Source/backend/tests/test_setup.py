@@ -38,9 +38,11 @@ check('1-hour cache added to the LLM tab, after Claude Prompt Caching', 'get_cla
 check('...then the 1-hour cache for the shared part', 'get_anthropic_long_cache_config_value())\n        llm_category.add_config_value(LLMDefinitions.get_anthropic_shared_long_cache_config_value())' in registered)
 check('settings list: nothing else changed', registered.replace('        llm_category.add_config_value(LLMDefinitions.get_anthropic_long_cache_config_value())\n', '')
       .replace('        llm_category.add_config_value(LLMDefinitions.get_anthropic_shared_long_cache_config_value())\n', '')
+      .replace('        tts_category.add_config_value(TTSDefinitions.get_backup_tts_service_config_value())\n', '')
       .replace('        actions_category.add_config_value(ActionDefinitions.get_group_earshot_config_value())\n', '')
       .replace('        actions_category.add_config_value(ActionDefinitions.get_group_followers_config_value())\n', '')
-      .replace('        actions_category.add_config_value(ActionDefinitions.get_combat_short_replies_config_value())\n', '') == stock)
+      .replace('        actions_category.add_config_value(ActionDefinitions.get_combat_short_replies_config_value())\n', '')
+      .replace('        vision_category.add_config_value(VisionDefinitions.get_vision_when_config_value())\n', '') == stock)
 check('earshot, followers-join and short-replies settings added to the Actions tab, last',
       'get_function_llm_params_config_value())\n        actions_category.add_config_value(ActionDefinitions.get_group_earshot_config_value())\n'
       '        actions_category.add_config_value(ActionDefinitions.get_group_followers_config_value())\n'

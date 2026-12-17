@@ -143,7 +143,8 @@ def lore_tags(article: dict, profile: dict) -> tuple:
     try:
         make = _ARTICLE_TAGS.get((article or {}).get('kind'))
         return make(article, profile if isinstance(profile, dict) else {}) if make else (None, None)
-    except Exception:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001
+        K.log_failed("what a lore article is about could not be worked out", e)
         return None, None
 
 

@@ -23,7 +23,9 @@ FACT_ASLEEP = 'lw_asleep'
 
 NORMAL_RANGE_M = 12.0   # normal speech
 WHISPER_RANGE_M = 2.0   # a whisper
+SHOUT_RANGE_M = 30.0    # a shout
 WALL_RANGE_M = 3.0      # no line of sight: heard through a wall or door only this close
+SHOUT_WALL_RANGE_M = 12.0
 
 WHISPER_PREFIX = 'Whispered to '
 SAID_TO_PREFIX = 'Said to '
@@ -33,9 +35,9 @@ NOT_HEARD_SUFFIX = ' did not hear this.'
 _WHISPER_LINE = re.compile(r"^\W*(?:i\s+)?whispers?\s+(?:to\s+)?(?P<rest>.+)$", re.IGNORECASE | re.DOTALL)
 
 
-def hears(facts: dict | None, whisper: bool = False) -> bool:
-    """Whether an NPC with these hearing facts hears the player: awake, same space, within the range (whisper or
-    normal), and with line of sight or close enough to hear through a wall."""
+def hears(facts: dict | None, whisper: bool = False, shout: bool = False) -> bool:
+    """Whether an NPC with these hearing facts hears the player: awake, same space, within the range (whisper, normal or
+    shout), and with line of sight or close enough to hear through a wall."""
     if not facts or FACT_SAME_SPACE not in facts:
         return True
     if facts.get(FACT_ASLEEP) or not facts.get(FACT_SAME_SPACE):
@@ -44,10 +46,11 @@ def hears(facts: dict | None, whisper: bool = False) -> bool:
         distance = float(facts.get(FACT_DISTANCE, 0.0))
     except (TypeError, ValueError):
         return True
-    reach = WHISPER_RANGE_M if whisper else NORMAL_RANGE_M
+    reach = WHISPER_RANGE_M if whisper else SHOUT_RANGE_M if shout else NORMAL_RANGE_M
+    wall = SHOUT_WALL_RANGE_M if shout else WALL_RANGE_M
     if distance > reach:
         return False
-    return bool(facts.get(FACT_LOS, True)) or distance <= min(WALL_RANGE_M, reach)
+    return bool(facts.get(FACT_LOS, True)) or distance <= min(wall, reach)
 
 
 def _name_forms(name: str) -> list[str]:
@@ -71,13 +74,13 @@ def parse_whisper(text: str, names: list[str]) -> tuple[str, str] | None:
     return None
 
 
-def hearing(npc_facts: dict[str, dict | None], addressee: str | None, whisper: bool) -> dict:
+def hearing(npc_facts: dict[str, dict | None], addressee: str | None, whisper: bool, shout: bool = False) -> dict:
     """{'addressee', 'whisper', 'heard_by', 'not_heard'} for the NPCs of npc_facts ({name: facts}), in their order.
     A whisper reaches only the addressee (if close enough); the others did not hear the words."""
     if whisper and addressee:
         heard_by = [addressee] if hears(npc_facts.get(addressee), whisper=True) else []
     else:
-        heard_by = [name for name, facts in npc_facts.items() if hears(facts)]
+        heard_by = [name for name, facts in npc_facts.items() if hears(facts, shout=shout)]
     not_heard = [name for name in npc_facts if name not in heard_by]
     return {'addressee': addressee, 'whisper': bool(whisper and addressee), 'heard_by': heard_by, 'not_heard': not_heard}
 

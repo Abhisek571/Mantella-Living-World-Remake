@@ -39,7 +39,7 @@ def player_line(messages) -> str:
     return spoken_words(_newest_user_text(messages))
 
 
-# Event lines that do make a trade turn (live test 10): a barter menu opened, a barter trade, a sale refused as not for sale
+# Event lines that do make a trade turn: a barter menu opened, a barter trade, a sale refused as not for sale
 TRADE_EVENTS = re.compile(r"barter menu opened|in the barter menu|for sale\b", re.I)
 
 
@@ -67,7 +67,7 @@ HANDOVER = re.compile(r"\b(picked up|took|dropped|gave|given|handed|received|bou
 CLOCK_SLACK = 1.0  # seconds: file times and time.time() can differ a little; when unsure the numbers go
 WORLD_TRADE = 'it was handed over'  # the end of World's own trade result line (MLWW_Trade Done)
 _seen: dict = {}  # npc name (lower case) -> [hand-over event lines seen in the talk, time.time() when that grew]
-# live test 16: World's talk-start recap of the day's trades ("(Player bought 52 gold worth of goods from Lucan Valerius
+# Seen: World's talk-start recap of the day's trades ("(Player bought 52 gold worth of goods from Lucan Valerius
 # today.)", MLWW_Personal) tells an earlier trade, written into the file before this talk: no hand-over of this talk
 DAY_RECAP = re.compile(r"\bgold (?:worth of goods from .+|for goods) today\b", re.I)  # "... paid Player 30 gold for goods today"
 
@@ -131,25 +131,25 @@ def carry_line(npc: dict, messages=None) -> str:
         return ''
     changed = messages is not None and changed_since(name, messages, _written(npc))
     if changed and gold_moved(name, messages):
-        # live test 11: "what the newest events say Lydia picked up ... is Lydia's now" came back spoken as reasoning about
+        # Seen: "what the newest events say Lydia picked up ... is Lydia's now" came back spoken as reasoning about
         # her ("She just picked up 100 gold, so she can cover thirty"): a plain fact, no events to reason from
-        # live test 16: this line returned at once and a merchant lost his wares with it (Lucan, after a sale earlier
+        # Seen: this line returned at once and a merchant lost his wares with it (Lucan, after a sale earlier
         # that day, was asked for an Iron Sword with no wares line and opened Barter); the shop's wares go on below
         line = f"({name}'s purse and pack hold what {name} had plus what {name} picked up or was handed in this talk"
     else:
         items = _text(npc.get('carry_items'))
         have = f"{max(gold, 0)} gold" + (f" and {items}" if items else '')
-        # live test 12: an ale picked up dropped her gold count too, and Lydia with 100 gold said she might not have twenty;
+        # Seen: an ale picked up dropped her gold count too, and Lydia with 100 gold said she might not have twenty;
         # a hand-over of goods only keeps the gold, with the goods added
         line = f"({name} carries {have}" + (f", plus what {name} picked up or was handed in this talk" if changed else '')
     wares = npc.get('wares')
     stock = wares_text(wares) or _text(npc.get('stock'))
     if _int(npc.get('merchant')) == 1 and stock:
-        # live test 8: "I'd like to buy the Candlelight spell tome" always went to stock Barter (the barter menu); a
-        # named ware for a price talked out is World's Trade offer_trade, so verbal haggling works. Live test 9: the
+        # Seen: "I'd like to buy the Candlelight spell tome" always went to stock Barter (the barter menu); a
+        # named ware for a price talked out is World's Trade offer_trade, so verbal haggling works. Seen: the
         # list named only the dearest wares and Lucan denied having the Oakflesh tome his chest held, so it says it
         # is not complete (the sale itself checks the real chest and says when a ware is truly not there)
-        # live test 15: with 5 of 58 wares named, "I'd like to buy a Potion of Minor Healing" (an unnamed ware) went to
+        # Seen: with 5 of 58 wares named, "I'd like to buy a Potion of Minor Healing" (an unnamed ware) went to
         # Barter; every ware is now named with its price when the chest fits (trade turns only), so the list is the
         # whole stock and a ware not in it is not in the shop. Only when World read the chest to its end
         # (wares_complete): a chest past World's scan limit gave a list that only looked whole.
@@ -165,7 +165,7 @@ def carry_line(npc: dict, messages=None) -> str:
     return line + '.)'
 
 
-# Live test 10: the barter menu restocks the merchant's chest when it opens (Goat Hide gone, 57 -> 59 wares), but World
+# Seen: the barter menu restocks the merchant's chest when it opens (Goat Hide gone, 57 -> 59 wares), but World
 # writes the wares when the NPC joins and after a trade, so Lucan's list still named a Goat Hide he no longer had. After
 # his barter menu opened or a sale with him in this talk, his line says the stock changed and to check before promising.
 STOCK_CHANGED = ("{name}'s stock has changed during this talk (the barter menu restocks it), so the list may be out of "
@@ -195,19 +195,19 @@ def stock_changed(name: str, messages) -> bool:
 
 
 
-# live test 11: "not a full list, offer to check" still made Lucan refuse an Iron Helmet and an Iron Sword his chest held
+# Seen: "not a full list, offer to check" still made Lucan refuse an Iron Helmet and an Iron Sword his chest held
 # ("isn't among the wares I can name"); the game checks the real chest when offer_trade runs and says when a ware is not
 # there, so the line says the list is a sample and to let the sale decide
-# live test 14: with "you give only what you carry" Lucan read his pack as his whole stock and refused a potion his chest
+# Seen: with "you give only what you carry" Lucan read his pack as his whole stock and refused a potion his chest
 # held ("not among what I'm carrying"), and with no price for an unnamed ware he never called the sale: the wares are
 # the shop's, and a sale with no agreed price goes at the shop price (OfferTrade takes no price as the shop price)
 NOT_ALL = ("a sample: {name} sells any shop ware asked for, listed or not, with Trade offer_trade (no price agreed: shop "
            "price); the game refuses a missing one")
-# live test 15: the whole stock named (World wrote it; the chest is the shop's): any ware of it is sold with offer_trade,
+# With the whole stock named (World wrote it; the chest is the shop's): any ware of it is sold with offer_trade,
 # and one not in it is not in the shop (stock Barter still opens the menu for browsing)
 ALL_STOCK = ("shop prices each; {name}'s whole shop stock: {name} sells any of it asked for with Trade offer_trade (no "
              "price agreed: shop price); a ware not listed is not in the shop")
-MAX_NAMED = 100  # wares named in the line (live test 15: 5 was too few); a bigger chest names this many across kinds and prices
+MAX_NAMED = 100  # wares named in the line (5 was too few); a bigger chest names this many across kinds and prices
 MAX_KINDS = 3   # kinds counted by name in "and 14 more: ..."; the rest are "N other"
 MAX_WARES = 200
 
@@ -282,7 +282,7 @@ def wares_text(raw) -> str:
     return text
 
 
-# live test 15: "I'd like to buy a Potion of Minor Healing, please." went to stock Barter ("Let me see what I have on
+# Seen: "I'd like to buy a Potion of Minor Healing, please." went to stock Barter ("Let me see what I have on
 # the shelf"): the potion was in Lucan's chest (2 at 52 gold) but not in the 5-ware sample, so neither its being there
 # nor its price was known. A ware the player's own line names is told with its count and shop price.
 ASKED = "the ware asked for is in {name}'s shop: {wares}"
@@ -332,11 +332,11 @@ def asked_text(raw, said: str) -> str:
 
 NEED_WORDS = re.compile(r"\b(food|eat|eating|hungry|starving|bread|meal|cheese|meat|stew|drink|ale|mead|wine|water|thirsty|"
                         r"cold|freezing|warm|blanket|cloak|potion|spare|share|lend|give)\b", re.I)
-# live test 19: Gerdur (no merchant) agreed to sell cheese for 10 gold, the player said "Here you go" with no gold moved,
+# Seen: Gerdur (no merchant) agreed to sell cheese for 10 gold, the player said "Here you go" with no gold moved,
 # and she called give_item on his word ("I'll trust that you've handed over the ten gold"); the gate refused it. Her
 # next talk went right only because her memory of the first said coin first. Someone who is no merchant sells in two
 # hand-overs, in this order.
-# live test round 2: "after the game shows ... (Trade ask_gold first)" came back aloud as "The game shows no gold in my hand
+# Seen: "after the game shows ... (Trade ask_gold first)" came back aloud as "The game shows no gold in my hand
 # yet", so the line says what is in whose hand, as a plain fact, and names the action the way the wares lines do.
 SALE_FIRST = ("In a sale {name} asks for the gold first with Trade ask_gold and hands the goods over only once "
               "{player}'s gold is in {name}'s hand; {player} saying it was paid puts no gold there.")
@@ -363,7 +363,7 @@ def _asks(text: str) -> bool:
 
 
 def sale_talk(messages) -> bool:
-    """True when any player line of this talk asked for, bought or sold something (live test 20: Gerdur acted out the
+    """True when any player line of this talk asked for, bought or sold something (seen: Gerdur acted out the
     sale on "How is your family doing", a line with no trade word, so the gate line was not in that request)."""
     return any(_asks(text) for text in _user_texts(messages))
 
@@ -429,9 +429,9 @@ def ledger_sentence(record: dict, npc: str, player: str) -> str:
     return _side(player, npc, record['paid'], record['goods_in']) + '; ' + _side(npc, player, record['back'], record['goods_out'])
 
 
-# live test 20: Hod took the player's 10 gold through the gold box, then said "Here's your beef" with no give_item, so
+# Seen: Hod took the player's 10 gold through the gold box, then said "Here's your beef" with no give_item, so
 # nothing reached the player. While a sale with someone who is no merchant is talked about, what really changed hands
-# in this talk goes with every reply (live test round 2: worded as "Game record of this talk", it was read out as a
+# in this talk goes with every reply (seen: worded as "Game record of this talk", it was read out as a
 # record about the player, so it is a plain fact of the talk).
 LEDGER_LINE = "(In this talk so far, {sentence}.)"
 PAID_NOTHING_BACK = "The goods are in {player}'s hands only once {name} hands them over with Trade give_item."
@@ -447,7 +447,7 @@ def ledger_line(npc: str, player: str, messages) -> str:
 
 
 def gate_text(speakers: list[dict], messages, player: str, survival: bool = False) -> str:
-    """World's trade gate, told before the NPC answers (live test 18: Gerdur offered goat cheese and wine aloud, then the
+    """World's trade gate, told before the NPC answers (seen: Gerdur offered goat cheese and wine aloud, then the
     gate turned the hand-over down, since she does not know the player well). On a line asking for something: one line
     per NPC who gives nothing for free (not close, not in the party), and with Survival, food for a party member goes
     through Survival's ShareFood action (the action the game expects for food eaten now), not Trade. For someone who is

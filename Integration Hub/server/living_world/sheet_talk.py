@@ -16,7 +16,6 @@ save did have shows again (seen_by). A change without a talk (made before this w
 counter) always counts.
 
 Read and written like facts_history.json: a file that exists but could not be read is never saved over."""
-import json
 import os
 import re
 
@@ -157,7 +156,4 @@ def save(store, data: dict) -> None:
     file = path(store)
     lw_state.guard_save(file)
     os.makedirs(os.path.dirname(file), exist_ok=True)
-    temp = lw_state.temp_path(file)
-    with open(temp, 'w', encoding='utf-8') as f:
-        json.dump(data, f, ensure_ascii=False, indent=1)
-    lw_state.replace_file(temp, file)
+    lw_state.save_json(file, data)

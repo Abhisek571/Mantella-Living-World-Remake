@@ -2,6 +2,21 @@
 
 Every change to Mantella Living World - World. The Nexus page lists only the main changes for each version.
 
+## Unreleased
+
+### New
+- Services by talk, for gold and after a Yes or No: a priest's blessing at a working shrine, a smith tempering what you hold or wear, a court wizard recharging your weapon.
+- Keep this safe for me: hand an NPC items and ask for them back later. If the keeper dies, you get them back.
+
+### Fixed
+- Paying somebody you owe a little: only that part goes into the debt, the rest still counts as payment. Before, owing 10 gold and paying 500 for a sword lost the other 490.
+- The same when part of your gold goes towards what somebody else owes them.
+- Gold you give instead of an item they asked for now pays off your debt to them too.
+- Somebody who pays back what they owe you and more can no longer be asked for the extra gold twice in one talk.
+- A lender whose gold does not reach you no longer keeps it.
+- Two people of one kind in a talk (two guards), or of different mods whose ids end in the same digits, each keep their own facts, services and trade.
+- A gift worn or gone, or something of theirs you wear, is no longer lost when there was no room to mention it: they mention it at the next talk.
+
 ## 1.4.1 (2026-12-04)
 
 ### Fixed

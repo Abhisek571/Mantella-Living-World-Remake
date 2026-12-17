@@ -8,8 +8,8 @@ from pathlib import Path
 
 SERVER = Path(sys.argv[1])
 sys.path.insert(0, str(SERVER))
-from living_world import archive, embed, memory, memory_ui
-memory.SUMMARY_RETRY_SECONDS = 0
+from living_world import archive, embed, memory, memory_reply, memory_ui
+memory_reply.SUMMARY_RETRY_SECONDS = 0
 embed.use(None)  # keyword search unless a test puts an engine in place
 
 FAILS = []

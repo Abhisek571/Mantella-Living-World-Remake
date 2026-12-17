@@ -475,6 +475,7 @@ talk('Faendal')
 st = line_store(7)
 talk('Sigrid', day=42)
 W.from_death(st, '013BA0', 'Alvor', 40.1, 'Riverwood', False, True, [], '00013BA5', 'Riverwood', 'Whiterun', 'death-alvor')
+check('the news page does not list the dead man among those who know', [k['name'] for k in N.who_knows(st, 'death-alvor')] == [])
 got = N.catch_up(st, W.identify(speaker('Sigrid'), {'store': st}), 42.0, {'store': st})
 told = [(memory._line(e), e.get('flags')) for e in st.load('Sigrid', REF_OF('Sigrid'))['recent']]
 check('a death: the widow hears of it as early as before, but not from him', [d['ring'] for d in got] == [2] and len(told) == 1

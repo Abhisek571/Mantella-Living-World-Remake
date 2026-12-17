@@ -70,7 +70,7 @@ def new_game(loan_mod=0, **switches):
     loans = LoanMod(loan_mod)
     util = papyrus_sim.Namespace(
         SettingOn=lambda key: switches.get(key, True), PlayerName=lambda: 'Kai', Today=lambda: int(game.day),
-        Quote=lambda text: '"' + text.replace('"', '\\"') + '"', Log=lambda text: None, Hud=lambda text: game.notes.append(text))
+        Quote=lambda text: '"' + text.replace('"', '\\"') + '"', Log=lambda text: None)
     facts = papyrus_sim.Namespace(Sync=synced.append, Times=lambda n: {1: 'once', 2: 'twice'}.get(n, f'{n} times'))
     people = papyrus_sim.Namespace(Find=lambda name, ref, talk: game.people.get(name))
     game = papyrus_sim.Game(SCRIPTS, NAMES, MLWW_Util=util, MLWW_Facts=facts, MLWW_People=people, SOC_Loans=loans)
@@ -295,16 +295,17 @@ loans.Lend(nazeem, 400, 7)
 check('with the loan mod it keeps what the player owes', game.loans.owed[nazeem] == 400 and loans.Own(nazeem) == 0)
 loans.Lend(nazeem, 100, 7)
 check('more on top of a loan mod loan is not counted twice', loans.Owed(nazeem) == 500 and loans.Own(nazeem) == 100)
-clause = loans.Repay(nazeem, 450)
+clause = loans.RepaidText(nazeem, 450, loans.Repay(nazeem, 450))
 check('paying back clears the loan mod first', game.loans.owed[nazeem] == 0 and loans.Own(nazeem) == 50 and clause.endswith('50 gold still unpaid'), clause)
 loans.Lend(nazeem, -80, 7)
 check('lending to a lender pays them, the rest is theirs', loans.Owed(nazeem) == -30 and loans.TheyOwe(nazeem) == 30)
-check('they pay back no more than they owe', loans.Repay(nazeem, -100) == "; that repays Nazeem's loan in full" and loans.Owed(nazeem) == 0)
+check('they pay back no more than they owe', loans.Repay(nazeem, -100) == 30 and loans.RepaidText(nazeem, -100, 30)
+      == "; 30 gold of it repays Nazeem's loan in full, the other 70 gold is not for the loan" and loans.Owed(nazeem) == 0)
 for given, left, told in ((400, 40, '; that repays 400 gold of the player\'s loan, 40 gold still unpaid'), (420, 20, '; that repays 420 gold of the player\'s loan, 20 gold still unpaid'),
-                          (440, 0, "; that repays the player's loan in full"), (900, 0, "; that repays the player's loan in full")):
+                          (440, 0, "; that repays the player's loan in full"), (900, 0, "; 440 gold of it repays the player's loan in full, the other 460 gold is not for the loan")):
     loans.Lend(nazeem, 400, 7)
     game.loans.interest_due[nazeem] = 40
-    clause = loans.Repay(nazeem, given)
+    clause = loans.RepaidText(nazeem, given, loans.Repay(nazeem, given))
     check(f'interest that is added while paying {given} of 400 counts', loans.Owed(nazeem) == left and clause == told, (loans.Owed(nazeem), clause))
     loans.Repay(nazeem, left)
 loans.Lend(nazeem, 1_000_000_000, 7)

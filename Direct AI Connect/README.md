@@ -21,6 +21,8 @@ A patched Mantella.exe for [Mantella](https://www.nexusmods.com/skyrimspecialedi
 | Fallback models | Optional list: when a model is out or rate limited and has said nothing yet, the next one answers that reply. See Reliability settings |
 | Cost log | On Anthropic (Native, cached), each reply's token use (cache read, cache write, uncached, output) and dollar cost is logged for extensions |
 | Safety | Mantella's settings server answers only this PC; the model can only run actions it was offered, and keyword actions ("Name: ...") follow the same rule |
+| Backup voice | Pick a second voice service on the Text-to-Speech tab. It speaks while the first one does not answer, and the first takes over again by itself. Off by default |
+| When NPCs see your screen | Vision tab: Automatic, Only when I ask, or Every reply |
 
 ## Install
 

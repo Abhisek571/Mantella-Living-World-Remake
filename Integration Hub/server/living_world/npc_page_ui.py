@@ -13,7 +13,7 @@ import re
 import shutil
 import time
 
-from . import (action_filter, archive, arcs, bio_evolve, bio_optimise, characters, command, contracts, embed, facts_history, lw_state, memory,
+from . import (action_filter, archive, arcs, bio_evolve, bio_optimise, characters, command, contracts, embed, facts_history, keeps, lw_state, memory,
                memory_ui, npc_block, release, timeline, ui_help, ui_overrides)
 from . import awareness, fill_all, mod_facts, ui_mode
 
@@ -495,7 +495,8 @@ def background_view(ctx: Ctx) -> dict:
     try:  # fact files for this NPC (a scan just made), before the game has read them at their next talk
         from . import mod_facts_scan, ui_overrides as _uo
         files = mod_facts_scan.preview(str(npc.get('base_id') or ''), (_uo.mod_facts_where() or {}).get('out', ''))
-    except Exception:
+    except Exception as e:
+        lw_state.log_failed("the fact files of other mods could not be read for the page", e)
         files = []
     if files:
         game_md += ('\n\n**Fact files for this NPC (read-only; the game picks the line from its values when they next join '
@@ -873,7 +874,8 @@ def facts_view(ctx: Ctx) -> dict:
     found = facts_history.history(ctx.store, ctx.name, ctx.ref)
     try:
         commands = {c['id']: c['text'] for c in command.load(ctx.store)['commands']}
-    except Exception:
+    except Exception as e:
+        lw_state.log_failed("the absolute commands could not be read for the facts table", e)
         commands = {}
     rows, choices = [], []
     for line in found['lines']:
@@ -1008,6 +1010,8 @@ def end_fact(ctx: Ctx, label: str, today=None) -> str:
 
 def _known(entry: dict) -> str:
     source = archive.source_of(entry)
+    if 'moment' in (entry.get('flags') or []):
+        return 'moment'
     if source == 'told':
         by = _norm(entry.get('told_by'))[:40]
         return f"told by {by}" if by else 'told'
@@ -1049,8 +1053,22 @@ def memory_label(m: dict) -> str:
     return f"{when} {text[:80]}{'...' if len(text) > 80 else ''}{' (hidden)' if m['hidden'] else ''} #{m['id']}"
 
 
+KEEP_LABELS = {'joke': 'Joke', 'nickname': 'Nickname', 'advice': 'Advice they gave', 'about_self': 'About themselves',
+               'treat_me': 'How you asked to be treated', 'wish': 'Wish'}
+
+
+def keep_label(row: dict) -> str:
+    return f"{KEEP_LABELS[row['kind']]}: {row['text'][:100]} #{row['id']}"
+
+
+def delete_keep(ctx: Ctx, label: str) -> str:
+    if ctx.store is None or not label:
+        return 'Pick one of the small things kept first.'
+    return 'Deleted.' if keeps.remove(ctx.store, ctx.name, ctx.ref, label.rpartition('#')[2]) else 'It was already gone.'
+
+
 def memories_view(ctx: Ctx, query: str = '') -> dict:
-    empty = {'m_mood': '', 'm_count': '', 'm_table': [], 'm_pick': upd(choices=[], value=None), 'm_edit': '',
+    empty = {'k_keep': upd(choices=[], value=None), 'm_mood': '', 'm_count': '', 'm_table': [], 'm_pick': upd(choices=[], value=None), 'm_edit': '',
              'm_feeling': '', 'm_long': [['', '']], 'a_table': [], 'a_pick': upd(choices=[], value=None),
              'a_merge': upd(choices=[], value=[])}
     if ctx.store is None:
@@ -1069,7 +1087,8 @@ def memories_view(ctx: Ctx, query: str = '') -> dict:
     arc_list = arcs.list_arcs(ctx.store, ctx.name, ctx.ref)
     arc_choices = [f"{a['label']} ({len(a['memories'])}) #{a['id']}" for a in arc_list]
     promises = memory.open_promises(mem, timeline.current(ctx.store))
-    return {'m_mood': f"**Mood:** {mood}" if mood else '**Mood:** neutral (nothing since their last talk).',
+    return {'k_keep': upd(choices=[keep_label(k) for k in mem.get('keeps') or [] if timeline.usable(timeline.current(ctx.store), k)], value=None),
+            'm_mood': f"**Mood:** {mood}" if mood else '**Mood:** neutral (nothing since their last talk).',
             'm_count': count + '.' + (f" Open promises: {'; '.join(promises)}" if promises else ''),
             'm_table': rows, 'm_pick': upd(choices=[memory_label(m) for m in reversed(cut)], value=None), 'm_edit': '',
             'm_feeling': mem.get('feeling') or '',
@@ -1429,7 +1448,8 @@ def knows_text(store, name: str, ref_id: str) -> str:
     try:
         from . import news
         found = news.known_events(store, {'name': name, 'ref_id': ref_id})
-    except Exception:
+    except Exception as e:
+        lw_state.log_failed(f"the news {name} knows could not be read", e)
         return 'Nothing recorded yet.'
     taken = sum(1 for e in found if e['wiped'])
     if not found:
@@ -1617,7 +1637,8 @@ def summary_parts(ctx: Ctx) -> list[str]:
     if ctx.store is not None:
         try:
             commands = [r for r in release.releasable(ctx.store, [ctx.speaker]) if _binds(r, ctx)]
-        except Exception:
+        except Exception as e:
+            lw_state.log_failed("the absolute commands could not be read for the summary line", e)
             commands = []
         if commands:
             out.append(f"under {len(commands)} absolute command{'s' if len(commands) > 1 else ''}")
@@ -1722,6 +1743,7 @@ BUTTON_TIPS = {
     'lw-b-fact-add': "Adds your line from today, to the facts history and their Background. A belief changes what they "
                      "believe, never the game.",
     'lw-b-mem-search': "Shows only the memories that match the search box; empty shows them all. Changes nothing.",
+    'lw-b-keep-delete': "Removes the picked joke, nickname, wish or story for good. They no longer bring it up.",
     'lw-b-mem-save': "Puts your text in place of the picked memory; its day, source and story stay. The old text is "
                      "gone for good.",
     'lw-b-mem-hide': "Hides the picked memory: kept, but never sent. Unhide brings it back.",
@@ -1973,6 +1995,9 @@ def build(gr, config=None, game_fn=lambda: None, conversations_dir=None, last_wo
                 c['m_pick'] = gr.Dropdown(choices=[], value=None, label='Memory', interactive=True, filterable=True)
                 c['m_edit'] = gr.Textbox(label='Text of the picked memory', lines=3)
                 with gr.Row():
+                    c['k_keep'] = gr.Dropdown(choices=[], value=None, label='Small things kept between you', interactive=True, scale=3)
+                    k_keep_btn = gr.Button('Delete it', size='sm', scale=0, min_width=100, elem_id='lw-b-keep-delete')
+                with gr.Row():
                     m_save_btn = gr.Button('Save edit', variant='primary', scale=0, min_width=130, elem_id='lw-b-mem-save')
                     m_hide_btn = gr.Button('Hide', scale=0, min_width=100, elem_id='lw-b-mem-hide')
                     m_unhide_btn = gr.Button('Unhide', scale=0, min_width=100, elem_id='lw-b-mem-unhide')
@@ -2069,7 +2094,7 @@ def build(gr, config=None, game_fn=lambda: None, conversations_dir=None, last_wo
                        'b_stances', 'b_custom', 'b_mismatch'] + ['flag_' + k for k in characters.FLAG_KEYS] + SHEET_KEYS,
         'now': ['n_status', 'n_mismatch', 'n_text', 'n_lock', 'n_others', 'n_gaps'],
         'facts': ['f_table', 'f_pick', 'f_mismatch', 'f_note'],
-        'memories': ['m_mood', 'm_count', 'm_table', 'm_pick', 'm_edit', 'm_feeling', 'm_long', 'a_table', 'a_pick', 'a_merge'],
+        'memories': ['k_keep', 'm_mood', 'm_count', 'm_table', 'm_pick', 'm_edit', 'm_feeling', 'm_long', 'a_table', 'a_pick', 'a_merge'],
         'commands': ['c_list', 'c_pick', 'c_marriage', 'c_record'],
         'knows': ['k_text', 'k_table', 'k_pick', 'k_tell_pick', 'k_who'],
         'awareness': list(AW_KEYS),
@@ -2246,6 +2271,7 @@ def build(gr, config=None, game_fn=lambda: None, conversations_dir=None, last_wo
         trigger(act(lambda ctx, q: (search(ctx, q), *outs(SECTION['memories'], memories_view(ctx, q))), [],
                     len(SECTION['memories']))[0], inputs=[world, pick, m_search], outputs=[m_said] + comps(SECTION['memories']))
     wire(m_save_btn, edit_memory, ['memories', 'preview'], [c['m_pick'], c['m_edit']], m_said)
+    wire(k_keep_btn, delete_keep, ['memories', 'preview'], [c['k_keep']], m_said)
     wire(m_hide_btn, hide_memory, ['memories', 'commands', 'preview'], [c['m_pick']], m_said)
     wire(m_unhide_btn, unhide_memory, ['memories', 'preview'], [c['m_pick']], m_said)
     wire_sure(m_delete_btn, delete_memory, ['memories', 'commands', 'preview'], [c['m_pick']], m_said,

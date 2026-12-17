@@ -58,26 +58,22 @@ EndEvent
 Function CheckModules()
 	Never = false
 	HasHub = true
-	HasOStimExpansion = Loaded("Mantella Living World - OStim Expansion.esp")
-	HasArousal = Loaded("Mantella Living World - Arousal.esp")
-	HasRelationships = Loaded("Mantella Living World - Relationships.esp")
-	HasFollowers = Loaded("Mantella Living World - Followers.esp")
-	HasWorld = Loaded("Mantella Living World - World.esp")
-	HasMantella = Loaded("Mantella.esp")
-	HasOStim = Loaded("OStim.esp")
-	HasOSL = Loaded("OSLAroused.esp")
-	HasMARAS = Loaded("TT_MARAS.esp")
+	HasOStimExpansion = MLW_Common.PluginLoaded("Mantella Living World - OStim Expansion.esp")
+	HasArousal = MLW_Common.PluginLoaded("Mantella Living World - Arousal.esp")
+	HasRelationships = MLW_Common.PluginLoaded("Mantella Living World - Relationships.esp")
+	HasFollowers = MLW_Common.PluginLoaded("Mantella Living World - Followers.esp")
+	HasWorld = MLW_Common.PluginLoaded("Mantella Living World - World.esp")
+	HasMantella = MLW_Common.PluginLoaded("Mantella.esp")
+	HasOStim = MLW_Common.PluginLoaded("OStim.esp")
+	HasOSL = MLW_Common.PluginLoaded("OSLAroused.esp")
+	HasMARAS = MLW_Common.PluginLoaded("TT_MARAS.esp")
 	HasLedger = SKSE.GetPluginVersion("LoversLedger") >= 0 ; an SKSE plugin, no .esp
 	HasRelationsFinder = SKSE.GetPluginVersion("RelationsFinder") >= 0 ; an SKSE plugin, no .esp
-	HasNFF = Loaded("nwsFollowerFramework.esp")
-EndFunction
-
-bool Function Loaded(string asPlugin)
-	Return Game.GetModByName(asPlugin) != 255 || Game.GetLightModByName(asPlugin) != 65535
+	HasNFF = MLW_Common.PluginLoaded("nwsFollowerFramework.esp")
 EndFunction
 
 Function WriteReport()
-	MLW_Hub hub = Game.GetFormFromFile(0x000820, "Mantella Living World - Integration Hub.esp") as MLW_Hub
+	MLW_Hub hub = MLW_HubLink.Hub()
 	If hub
 		hub.WriteReport()
 	EndIf
@@ -118,14 +114,10 @@ Function PickTarget()
 		target = aimed
 	Else
 		Actor last = StorageUtil.GetFormValue(None, "MLW_LastNpc") as Actor
-		If last && !last.IsDead() && !IsChildActor(last)
+		If last && !last.IsDead() && !MLW_Common.IsMinor(last)
 			target = last
 		EndIf
 	EndIf
-EndFunction
-
-bool Function IsChildActor(Actor akActor)
-	Return akActor.IsChild() || StringUtil.Find(MiscUtil.GetRaceEditorID(akActor.GetRace()), "Child") >= 0
 EndFunction
 
 ; The target, or None with a message saying why there is none.
@@ -134,7 +126,7 @@ Actor Function Target()
 		Debug.MessageBox("No target. Aim at an NPC (or talk to one), then open this menu again.")
 		Return None
 	EndIf
-	If IsChildActor(target)
+	If MLW_Common.IsMinor(target)
 		Debug.MessageBox("The debug menu does not work on children.")
 		Return None
 	EndIf
@@ -201,11 +193,11 @@ Function ShowCanDo()
 		Return
 	EndIf
 	MLW_Channel channel = Game.GetFormFromFile(0x000823, "Mantella Living World - Integration Hub.esp") as MLW_Channel
-	string path = "MantellaLivingWorld/npc/" + channel.BaseId(npc) + ".json"
+	string path = "MantellaLivingWorld/npc/" + channel.FileId(npc) + ".json"
 	; other modules write this file too; PapyrusUtil keeps one shared copy in memory, so it is never unloaded here
 	int close = channel.CloseValue(npc)
 	int intimate = channel.IntimateValue(npc)
-	bool follower = channel.IsFollower(npc)
+	bool follower = MLW_Common.IsFollower(npc)
 	bool guard = npc.IsGuard()
 	string text = npc.GetDisplayName() + "\n\n"
 	text += "Close: " + YesNo(close > 0) + "  (rank " + npc.GetRelationshipRank(Game.GetPlayer()) + ", follower " + YesNo(follower) + ")\n"

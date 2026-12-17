@@ -2,6 +2,11 @@
 
 Every change to Mantella Living World - Touch. The Nexus page lists only the main changes for each version.
 
+## Unreleased
+
+### Fixed
+- Two people of one kind in a talk (two guards), or of different mods whose ids end in the same digits, each keep their own touch preferences.
+
 ## 1.0.1 (2026-12-04)
 
 ### Fixed

@@ -11,7 +11,7 @@
 5. Affection: the intimate kinds (lap dance, dance from a chair) need the intimate standing in PickScene and the fact;
    hug and cuddle have any-pair lists; a kind that works only one way round says so.
 6. Change position in a same-sex or group scene points to OStim's menu instead of failing every time.
-7. The Actions For Mantella fix (D:/coding/ActionsForMantella-OStim, when present): conversation members only, no
+7. The Actions For Mantella fix (ActionsForMantella-OStim next to this repository, when present): conversation members only, no
    child.
 8. The Hub's standing (Integration Hub next to this repo): an absolute command makes an NPC close and
    intimate for these re-checks only after the child check, only until its game time, and never in the NPC file
@@ -29,7 +29,7 @@
 13. The scene end line (a real scene's and Skip's) asks for a turn of its own once Mantella waits for the player.
 14. A scene start OStim refuses logs why (OStim's verdict and state per actor).
 
-usage: py -3 check_consent.py [--afm D:/coding/ActionsForMantella-OStim]
+usage: py -3 check_consent.py [--afm <ActionsForMantella-OStim folder>]
 Exit code 1 on any failure.
 """
 import argparse, json, os, re, sys
@@ -37,6 +37,7 @@ import argparse, json, os, re, sys
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ACTIONS = os.path.join(REPO, 'SKSE', 'Plugins', 'MantellaSoftware', 'data', 'actions')
 SCRIPTS = os.path.join(REPO, 'Source', 'Scripts')
+SHARED = os.path.join(os.path.dirname(REPO), 'Shared', 'Scripts')
 AFF = os.path.join(REPO, 'SKSE', 'Plugins', 'StorageUtilData', 'MantellaAdultExpansion', 'affection.json')
 fails = []
 
@@ -116,7 +117,7 @@ def npc_script():
               f'registers {ident}')
     check('GetActorByName' not in src, 'never resolves a name to someone merely nearby (no GetActorByName)')
     allowed = function(src, 'Allowed')
-    for need in ('MAE_Text.TalkActor', 'MAE_Text.IsChildActor', 'IntimateValue', 'CloseValue', 'MAE_Text.CannotConsent'):
+    for need in ('MAE_Text.TalkActor', 'MAE_Common.IsMinor', 'IntimateValue', 'CloseValue', 'MAE_Text.CannotConsent'):
         check(need in allowed, f'Allowed checks {need}')
     check('!channel ||' in allowed, 'Allowed refuses when the Hub cannot be read')
     for ev, need in (('OnUndressAdvanced', 'NEED_INTIMATE'), ('OnRedressAdvanced', 'NEED_CLOSE'), ('OnSexNpcAdvanced', 'NEED_INTIMATE')):
@@ -124,11 +125,16 @@ def npc_script():
         check(need in body and 'Allowed(' in body, f'{ev} checks each NPC for {need}')
     for ev in ('OnUndressAdvanced', 'OnSexNpcAdvanced'):
         check('MinorPresent()' in function(src, ev), f'{ev} refuses while a child is in the talk')
+    sight = function(code(os.path.join(SCRIPTS, 'MAE_Text.psc')), 'ChildSeesPlayer')
+    check('IsMinor(npc)' in sight and 'HasLOS(player)' in sight, 'a child who sees the player is found, in the talk or not')
+    check('ChildSeesPlayer()' in function(src, 'MinorPresent'), 'undressing and a scene between NPCs stop where a child sees')
+    request = code(os.path.join(SCRIPTS, 'MAE_Ask.psc'))
+    check(request.count('ChildSeesPlayer()') == 2, 'a scene request stops where a child sees, before the box and after it')
     sex = function(src, 'OnSexNpcAdvanced')
     check(re.search(r'target == PlayerRef.*?Ask\.Request\(', sex, re.S) is not None, 'sex with the player goes to the Ask First box')
     check(sex.find('Ask.Request(') < sex.find('OThread.QuickStart('), 'the player case returns before any QuickStart')
     check('QuickStart(actors) < 0' in sex, 'a failed NPC scene start is reported')
-    check('MAE_Text.CannotConsent(source) || MAE_Text.CannotConsent(target) || MAE_Text.MinorInTalk()' in sex,
+    check('MAE_Text.CannotConsent(source) || MAE_Text.CannotConsent(target) || MAE_Talk.MinorInTalk()' in sex,
           'consent and children are checked again after the restart wait')
 
 
@@ -142,7 +148,7 @@ def ask_and_affection():
         check('Return channel &&' in body, f'{f} fails closed when the Hub cannot be read')
     req = function(ask, 'RequestScene')
     box = req.find('Ask(akNpcs)')
-    for need in ('MAE_Text.MinorInTalk()', 'MAE_Text.CannotConsent(', 'MAE_Text.PlayerCanConsent()'):
+    for need in ('MAE_Talk.MinorInTalk()', 'MAE_Text.CannotConsent(', 'MAE_Text.PlayerCanConsent()'):
         i = req.find(need)
         check(0 <= i < box, f'RequestScene checks {need} before the box')
         check(req.find(need, box) > box, f'RequestScene checks {need} again after the wait')
@@ -157,12 +163,12 @@ def ask_and_affection():
         check(need in cc, f'CannotConsent checks {need}')
     pc = function(text, 'PlayerCanConsent')
     check('0x0CDD84' in pc and '0x00283A' in pc and 'IsInCombat' in pc, 'PlayerCanConsent: combat, werewolf, vampire lord')
-    check('GetActorInConversationByIndex' in function(text, 'MinorInTalk'), 'MinorInTalk walks the conversation')
+    check('GetActorInConversationByIndex' in function(code(os.path.join(SHARED, 'Talk.psc')), 'MinorInTalk'), 'MinorInTalk walks the conversation')
     talk = function(text, 'TalkActor')
     check('GetActorInConversation(' in talk and 'GetActorByName' not in talk, 'TalkActor never falls back to nearby actors')
     aff = code(os.path.join(SCRIPTS, 'MAE_Affection.psc'))
     req = function(aff, 'RequestScene')
-    check('MAE_Text.CannotConsent(akNpc) || !MAE_Text.PlayerCanConsent() || MAE_Text.MinorInTalk()' in req,
+    check('MAE_Text.CannotConsent(akNpc) || !MAE_Text.PlayerCanConsent() || MAE_Talk.MinorInTalk()' in req,
           'MAE_Affection refuses without consent or with a child in the talk')
     check('Ask.IsClose(akNpc)' in req, 'affection stays on the close standing')
 
@@ -171,10 +177,10 @@ def child_lines():
     print('== no scene lines with a child in the talk')
     live = code(os.path.join(SCRIPTS, 'MAE_Live.psc'))
     for f in ('SendLine', 'AddEvent', 'SendSummary'):
-        check('MAE_Text.MinorInTalk()' in function(live, f), f'MAE_Live.{f} stays quiet with a child in the talk')
+        check('MAE_Talk.MinorInTalk()' in function(live, f), f'MAE_Live.{f} stays quiet with a child in the talk')
     pos = code(os.path.join(SCRIPTS, 'MAE_Positions.psc'))
     for f in ('OnNpcAdded', 'OnThreadStart'):
-        check('MAE_Text.MinorInTalk()' in function(pos, f), f'MAE_Positions.{f} sends no favourites line with a child in the talk')
+        check('MAE_Talk.MinorInTalk()' in function(pos, f), f'MAE_Positions.{f} sends no favourites line with a child in the talk')
     change = function(pos, 'OnChangeAdvanced')
     check('Flows.PartnerOf(threadID)' in change and "OStim's own menu" in change and 'toldMenuThread' in change,
           'change position in a same-sex or group scene points to OStim\'s menu, once per scene')
@@ -241,7 +247,7 @@ def hub_commands(hub):
     for value, standing in (('IntimateValue', 'IntimateStanding'), ('CloseValue', 'CloseStanding')):
         body = function(channel, value)
         check(re.search(r'\(Actor akNpc\)', body.strip().split('\n')[0]) is not None, f'{value} keeps its one-argument signature')
-        check(standing + '(akNpc)' in body and '!IsMinor(akNpc) && Commanded(akNpc)' in body,
+        check(standing + '(akNpc)' in body and '!MLW_Common.IsMinor(akNpc) && Commanded(akNpc)' in body,
               f'{value}: a command counts only after the child check')
         check(function(channel, standing).find('IsMinor(akNpc)') >= 0 and 'Commanded' not in function(channel, standing),
               f'{standing}: child check, no command')
@@ -251,7 +257,7 @@ def hub_commands(hub):
     check('CloseStanding(akNpc)' in write and 'IntimateStanding(akNpc)' in write and 'CloseValue(' not in write and 'IntimateValue(' not in write,
           "the NPC file holds the standing without commands (Mantella's side adds and ends them)")
     flag = function(command, 'FlagNpcs')
-    check('!akChannel.IsMinor(npc)' in flag and '"MLW_CommandUntil"' in flag, 'the hotkey never flags a child')
+    check('!MLW_Common.IsMinor(npc)' in flag and '"MLW_CommandUntil"' in flag, 'the hotkey never flags a child')
     check('FlagNpcs(' in function(command, 'Give'), 'Give flags the NPCs it gave the command to')
 
 
@@ -277,9 +283,9 @@ def decisions():
                       r'If decision == "" \|\| decision == "accept"\s+Return false', dec)
     check(bool(go_on) and '!= "decline"' not in dec,
           'only "accept" or no decision (keyword actions, an older Mantella) goes on; "no", "refuse" or any other word declines')
-    check('MAE_Text.MinorInTalk()' in dec and dec.find('MAE_Text.MinorInTalk()') < dec.find('MLW_Notify.Result('),
+    check('MAE_Talk.MinorInTalk()' in dec and dec.find('MAE_Talk.MinorInTalk()') < dec.find('MLW_Notify.Result('),
           'nothing is said about it with a child in the talk')
-    check('MAE_Text.IsChildActor(npc)' in dec and 'MAE_Text.TalkActor(' in dec, 'a decline names conversation members only, never a child')
+    check('MAE_Common.IsMinor(npc)' in dec and 'MAE_Text.TalkActor(' in dec, 'a decline names conversation members only, never a child')
     check('MLW_Notify.Result(hud, fact)' in dec, 'a decline is a HUD line and an event line (remembered with the talk)')
     check('QuickStart' not in dec and 'Request(' not in dec and 'Ask(' not in dec, 'a decline starts nothing and asks nothing')
     check('getString(aiArguments, "reason", "")' in function(ask, 'Reason'), 'the reason is read')
@@ -291,7 +297,7 @@ def decisions():
     check('"sex with " + targetName' not in before and re.search(r'"sex with " \+ \w+\.GetDisplayName\(\)', before) is not None,
           "SexWithNPC decline: the target is named by its game name, never by the model's text")
     named = re.search(r'If (.*?)\n\s*what = "sex with " \+ target\.GetDisplayName\(\)', before)
-    check(named is not None and 'target' in named.group(1) and '!MAE_Text.IsChildActor(target)' in named.group(1)
+    check(named is not None and 'target' in named.group(1) and '!MAE_Common.IsMinor(target)' in named.group(1)
           and 'MAE_Text.TalkActor(conversation, targetName)' in before,
           'SexWithNPC decline: a target is named only when it is an adult in the conversation, else not named at all')
 
@@ -319,7 +325,7 @@ def hub_intimacy(hub):
     standing = function(channel, 'IntimateStanding')
     minor, never, mode = standing.find('IsMinor(akNpc)'), standing.find('"never_intimate"'), standing.find('IntimacyCheckPasses(akNpc)')
     check(0 <= minor < never < mode, 'IntimateStanding: the child check first, then Intimacy: never, then the Intimacy setting')
-    child = function(channel, 'IsMinor')
+    child = function(code(os.path.join(SHARED, 'Common.psc')), 'IsMinor')
     check('akActor.IsChild()' in child and '"Child"' in child and 'GetRaceEditorID' in child, 'IsMinor: the child flag and the race')
     check('IntimacyMode() == 1' in function(channel, 'IntimacyCheckPasses'), 'NPC decides (1) opens the gate for adults only')
 
@@ -330,21 +336,20 @@ def scene_without_talk():
     print("== a scene with no talk running is kept for the partner's next talk")
     live = code(os.path.join(SCRIPTS, 'MAE_Live.psc'))
     summary = function(live, 'SendSummary')
-    keep, run, minor = summary.find('KeepForLater(line)'), summary.find('!ConversationRunning()'), summary.find('MAE_Text.MinorInTalk()')
+    keep, run, minor = summary.find('KeepForLater(line)'), summary.find('!ConversationRunning()'), summary.find('MAE_Talk.MinorInTalk()')
     check(0 <= run < keep and 0 <= minor < keep and 'SendEndLine(line)' in summary[keep:],
           'SendSummary: with no talk running (or a child in it) the line is kept, else told at once with a turn (live test 18)')
     later = function(live, 'KeepForLater')
-    check('!MAE_Text.IsChildActor(partner)' in later and 'partner != PlayerRef' in later and 'MAX_PENDING' in later
+    check('!MAE_Common.IsMinor(partner)' in later and 'partner != PlayerRef' in later and 'MAX_PENDING' in later
           and 'StorageUtil.StringListRemoveAt(partner, KEY_PENDING, 0)' in later
           and 'StorageUtil.AdjustIntValue(partner, KEY_PENDING_EARLIER, 1)' in later, 'KeepForLater: adult partners only; past MAX_PENDING the oldest is counted, not lost')
-    added_text = function(live, 'OnNpcAdded')
-    check('KEY_PENDING_EARLIER' in added_text and 'more scene(s) together before these' in added_text, 'OnNpcAdded tells the counted earlier scenes too')
+    check('TellEarlier(npc, hub)' in function(live, 'OnNpcAdded'), 'OnNpcAdded tells the counted earlier scenes too')
     raw = read(os.path.join(SCRIPTS, 'MAE_Live.psc'))  # raw source: code() drops {...} doc blocks, even inside strings
     check('" {t=" + StringUtil.Substring(entry, 0, bar) + "}"' in raw, "OnNpcAdded adds the scene game time for the Hub to date and pair it")
     added = function(live, 'OnNpcAdded')
     check('RegisterForModEvent("MantellaConversation_NPC_Added", "OnNpcAdded")' in function(live, 'Register'),
           'MAE_Live listens for a partner joining a talk')
-    check('MAE_Text.MinorInTalk()' in added and 'AgoText(' in added and 'StorageUtil.StringListClear(npc, KEY_PENDING)' in added
+    check('MAE_Talk.MinorInTalk()' in added and 'AgoText(' in added and 'StorageUtil.StringListClear(npc, KEY_PENDING)' in added
           and added.find('AddEvent(') < added.find('StringListClear'), 'OnNpcAdded: told with how long ago, then cleared; kept while a child is in the talk')
 
 
@@ -354,13 +359,13 @@ def scene_end_turn():
     print('== the scene end line gets a turn of its own')
     live = code(os.path.join(SCRIPTS, 'MAE_Live.psc'))
     end = function(live, 'SendEndLine')
-    test, guard, add = end.find('MAE_TestMode.GetValueInt() == 1'), end.find('MAE_Text.MinorInTalk()'), end.find('AddEvent(asLine)', end.find('Return'))
+    test, guard, add = end.find('MAE_TestMode.GetValueInt() == 1'), end.find('MAE_Talk.MinorInTalk()'), end.find('AddEvent(asLine)', end.find('Return'))
     check(0 <= test < end.find('Game.GetFormFromFile(0x03D41A') and 'TestLog("TURN|requested")' in end[test:end.find('Game.GetFormFromFile')],
           'test mode: the end line and its turn are only logged (a dry run), before Mantella is touched')
-    check(0 <= guard < add and '!MAE_Text.PlayerInTalk()' in end[:add], 'no end line with a child in the talk or outside a talk with the player')
+    check(0 <= guard < add and '!MAE_Talk.PlayerInTalk()' in end[:add], 'no end line with a child in the talk or outside a talk with the player')
     loop = end[end.find('While'):]
     check('END_TURN_WAIT' in loop and 'Utility.Wait(END_TURN_POLL)' in loop, 'the wait for the turn is bounded and polls')
-    check('MAE_Text.MinorInTalk()' in loop and '!MAE_Text.PlayerInTalk()' in loop and '!conversation.IsRunning()' in loop,
+    check('MAE_Talk.MinorInTalk()' in loop and '!MAE_Talk.PlayerInTalk()' in loop and '!conversation.IsRunning()' in loop,
           'the wait stops when a child joins, the player leaves or the talk ends')
     check('awaitingPlayer && !conversation.GetIsTalking()' in loop and loop.count('RequestTurn(') == 1,
           'the turn is asked for once, when Mantella waits for the player and nobody talks')
@@ -383,12 +388,12 @@ def start_failure_log():
     print('== a refused scene start says why')
     text = code(os.path.join(SCRIPTS, 'MAE_Text.psc'))
     state = function(text, 'ActorStartState')
-    check(all(k in state for k in ('OActor.VerifyActors(one)', 'Is3DLoaded()', 'IsChildActor(akActor)', 'IsDead()', 'IsDisabled()',
+    check(all(k in state for k in ('OActor.VerifyActors(one)', 'Is3DLoaded()', 'IsMinor(akActor)', 'IsDead()', 'IsDisabled()',
                                     'OActor.IsInOStim(akActor)', 'OActor.GetThreadID(akActor)', 'GetRaceEditorID')),
           "each actor: OStim's verdict, loaded, child, dead, disabled, in a scene, thread, race")
     check('OActor.VerifyActors(akActors)' in function(text, 'StartFailure'), "OStim's verdict for the whole group")
     log = function(text, 'LogStartFailure')
-    check('If abTestMode' in log and 'TestLog(asTestPrefix + "FAILED|QuickStart|"' in log and 'hub.Log("ostim"' in log,
+    check('If abTestMode' in log and 'TestLog(asTestPrefix + "FAILED|QuickStart|"' in log and 'MAE_HubLink.Log("ostim"' in log,
           'logged to the test log in test mode and to the Hub debug log')
     for script, fn in (('MAE_Ask.psc', 'RequestScene'), ('MAE_Npc.psc', 'OnSexNpcAdvanced')):
         body = function(code(os.path.join(SCRIPTS, script)), fn)
@@ -418,16 +423,16 @@ def scene_results():
     check; a repeated SexWithNPC reported a failure while the first one's scene ran; the kinds cache outlived an update."""
     print('== scene lines and results')
     live = code(os.path.join(SCRIPTS, 'MAE_Live.psc'))
-    check('MAE_Text.PlayerInTalk()' in function(live, 'ConversationRunning') and 'IsRunning()' not in function(live, 'ConversationRunning'),
+    check('MAE_Talk.PlayerInTalk()' in function(live, 'ConversationRunning') and 'IsRunning()' not in function(live, 'ConversationRunning'),
           'MAE_Live.ConversationRunning means a talk the player is in')
-    check('!MAE_Text.PlayerInTalk()' in function(live, 'SendLine'), 'MAE_Live.SendLine sends nothing to a talk the player is not in')
+    check('!MAE_Talk.PlayerInTalk()' in function(live, 'SendLine'), 'MAE_Live.SendLine sends nothing to a talk the player is not in')
     summary = function(live, 'SendSummary')
-    check(re.search(r'If !ConversationRunning\(\) \|\| MAE_Text\.MinorInTalk\(\)\s*KeepForLater\(line\)', summary) is not None,
+    check(re.search(r'If !ConversationRunning\(\) \|\| MAE_Talk\.MinorInTalk\(\)\s*KeepForLater\(line\)', summary) is not None,
           'SendSummary keeps the summary for her next talk with the player when the talk is radiant or has a child')
     ask = code(os.path.join(SCRIPTS, 'MAE_Ask.psc'))
     req = function(ask, 'RequestScene')
     box, yes = req.find('Ask(akNpcs)'), req.find('If answer == "Yes"')
-    child = req.find('MAE_Text.MinorInTalk()', box)
+    child = req.find('MAE_Talk.MinorInTalk()', box)
     check(box < child < yes, 'RequestScene checks for a child after the box for every answer, before the Yes branch')
     for ev in ('OnSexAdvanced', 'OnGroupAdvanced'):
         body = function(ask, ev)
@@ -437,12 +442,12 @@ def scene_results():
           'a group start with someone left out names who takes part')
     check('NothingStarts(' in function(ask, 'Request'), 'Request: a request while the box is open is told to the talk')
     check(req.count('NothingStarts(') >= 2, 'RequestScene: a request during another scene is told to the talk')
-    check('If !MAE_Text.MinorInTalk()' in function(ask, 'NothingStarts'), 'NothingStarts says nothing with a child in the talk')
+    check('If !MAE_Talk.MinorInTalk()' in function(ask, 'NothingStarts'), 'NothingStarts says nothing with a child in the talk')
     quick = start_fail_at(req)
     check(quick >= 0 and req.find('MarkAccepted(akNpcs)', quick) > quick and req.find('MarkAccepted(akNpcs)') > quick,
           'the accept day is stamped only after a real start (or Skip)')
     aff = code(os.path.join(SCRIPTS, 'MAE_Affection.psc'))
-    check('!MAE_Text.PlayerInTalk()' in function(aff, 'RequestScene'), 'MAE_Affection.RequestScene refuses when the player is not in the talk')
+    check('!MAE_Talk.PlayerInTalk()' in function(aff, 'RequestScene'), 'MAE_Affection.RequestScene refuses when the player is not in the talk')
     kinds = function(aff, 'AvailableKinds')
     check('"intimate_kinds"' in kinds and '"open_kinds"' in kinds and kinds.find('lists') < kinds.find('string cache'),
           'the kinds cache key carries the kind lists')
@@ -458,7 +463,7 @@ def child_far():
     far, remove = function(text, 'ChildFar'), function(text, 'RemoveFarChildren')
     check('IsInterior()' in far and 'child_far_distance' in far and 'child_hidden_distance' in far and 'HasLOS' in far,
           'ChildFar: another interior cell, the far distance, and out of sight past the hidden distance')
-    check('IsChildActor(member)' in remove and 'ChildFar(member)' in remove and 'RemoveActorsFromConversation(far)' in remove
+    check('IsMinor(member)' in remove and 'ChildFar(member)' in remove and 'RemoveActorsFromConversation(far)' in remove
           and '!adult' in remove, 'RemoveFarChildren: only far children, only with an adult NPC in the talk')
     ask = code(os.path.join(SCRIPTS, 'MAE_Ask.psc'))
     for name in ('OnSexAdvanced', 'OnGroupAdvanced'):
@@ -473,7 +478,7 @@ def child_far():
     check('RemoveFarChildren()' in function(npc, 'CheckChildren') and 'RegisterForSingleUpdate(WATCH_SECONDS)' in function(npc, 'CheckChildren'),
           'the watch takes far children out every few seconds while the player talks')
     leave = function(npc, 'OnChildLeaveAdvanced')
-    check('IsChildActor(npc)' in leave and 'RemoveActorsFromConversation' in leave, 'ChildLeaves removes only children in the talk')
+    check('IsMinor(npc)' in leave and 'RemoveActorsFromConversation' in leave, 'ChildLeaves removes only children in the talk')
     live = code(os.path.join(SCRIPTS, 'MAE_Live.psc'))
     check('children.Watch()' in function(live, 'OnNpcAdded'), 'every join starts the watch (saves made before it too)')
     # live test 19: a save made before MAE_Live listened for joins never ran OnNpcAdded, so the watch never started
@@ -485,10 +490,10 @@ def child_far():
           and 'GetFormFromFile(0x000827' in reload,
           'every load re-registers MAE_Live (older saves get the join event) and starts the watch, scene or not')
     check('Register()' in function(npc, 'Watch'), 'the watch registers MAE_Npc (text box, loads, ChildLeaves) for older saves')
-    check('MAE_Text.PlayerInTalk()' in function(npc, 'OnMenuOpen'),
+    check('MAE_Talk.PlayerInTalk()' in function(npc, 'OnMenuOpen'),
           "Mantella's text box starts the watch for a talk it missed")
     near = function(npc, 'NearChildren')
-    check('IsChildActor(npc)' in near and '!MAE_Text.InTalk(npc)' in near, 'children nearby but not in the talk are listed, never blocked')
+    check('IsMinor(npc)' in near and '!MAE_Talk.InTalk(npc)' in near, 'children nearby but not in the talk are listed, never blocked')
     d = json.load(open(os.path.join(ACTIONS, 'mantella_mlw_child_leave.json'), encoding='utf-8'))
     check(d.get('identifier') == 'mantella_mlw_child_leave' and d.get('lw_gate') == 'minor=1' and d.get('radiant') is False,
           'ChildLeaves: own identifier, offered only while a child is in the talk, not radiant')
@@ -508,7 +513,7 @@ def audit_2026_11():
     print('== child guards at the scene start, bystanders, kinds cache')
     text = code(os.path.join(SCRIPTS, 'MAE_Text.psc'))
     cit = function(text, 'ChildInThread')
-    check('OThread.GetActors(aiThreadID)' in cit and 'IsChildActor(actors[i])' in cit and 'actors &&' not in cit,
+    check('OThread.GetActors(aiThreadID)' in cit and 'IsMinor(actors[i])' in cit and 'actors &&' not in cit,
           'ChildInThread checks every actor of the thread (no truth test on the native array)')
     aff = code(os.path.join(SCRIPTS, 'MAE_Affection.psc'))
     start = function(aff, 'OnThreadStart')
@@ -517,14 +522,14 @@ def audit_2026_11():
     check(0 <= other < net < start.find('StopThread(id)', net) < start.find('MarkScene(id)'),
           'any thread with a child in it is stopped before anything else happens to it')
     line = start.find('Positions.AddMantellaEvent(Line("line_"')
-    guard = start.find('If MAE_Text.MinorInTalk() || MAE_Text.ChildInThread(id)')
+    guard = start.find('If MAE_Talk.MinorInTalk() || MAE_Text.ChildInThread(id)')
     check(0 <= guard < line and 'stopOnStart = true' in start[guard:line] and 'silentEnd = true' in start[guard:line]
           and 'StopThread(id)' in start[guard:line], 'affection start: a child in the talk stops it with no line and no score')
     end = function(aff, 'OnThreadEnd')
-    check('If played && !silentEnd && !MAE_Text.MinorInTalk()' in end, 'affection end: no end line with a child in the talk')
+    check('If played && !silentEnd && !MAE_Talk.MinorInTalk()' in end, 'affection end: no end line with a child in the talk')
     npc = code(os.path.join(SCRIPTS, 'MAE_Npc.psc'))
     allowed = function(npc, 'Allowed')
-    at = allowed.find('If MAE_Text.IsChildActor(npc)')
+    at = allowed.find('If MAE_Common.IsMinor(npc)')
     block = allowed[at:allowed.find('Return None', at)] if at >= 0 else ''
     check(block != '' and 'AddMantellaEvent' not in block and 'Log(' in block, 'Allowed logs a refused child but tells the talk nothing')
     check('to a child' not in npc, 'MAE_Npc never sends a line about a child')
@@ -544,7 +549,7 @@ def audit_2026_11():
     check('sceneCount = -1' in function(aff, 'OnMenuClose'), 'the scene count is read again after every load')
     live = code(os.path.join(SCRIPTS, 'MAE_Live.psc'))
     partners = function(live, 'Partners')
-    kid = partners.find('If MAE_Text.IsChildActor(actors[i])')
+    kid = partners.find('If MAE_Common.IsMinor(actors[i])')
     check(0 <= kid < partners.find('count += 1') and 'Return ""' in partners[kid:partners.find('count += 1')],
           'Partners returns "" for a scene with a child in it, before naming anyone')
     for ev in ('OnSceneChanged', 'OnOrgasm'):
@@ -559,7 +564,7 @@ def audit_2026_11():
     check('akActor.IsOnMount()' in function(text, 'CannotConsent'), 'CannotConsent: someone riding cannot agree')
     check('player.IsOnMount()' in function(text, 'PlayerCanConsent'), 'PlayerCanConsent: not while the player rides')
     by = code(os.path.join(SCRIPTS, 'MAE_Bystander.psc'))
-    check('MAE_Text.InTalk(npc)' in function(by, 'Candidates'), 'bystander remarks only from someone still in the talk')
+    check('MAE_Talk.InTalk(npc)' in function(by, 'Candidates'), 'bystander remarks only from someone still in the talk')
     removed = function(by, 'OnNpcRemoved')
     check(0 <= removed.find('If !talkers') < removed.find('talkers.Find('), 'OnNpcRemoved never searches a missing list')
 

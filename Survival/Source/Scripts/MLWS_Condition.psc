@@ -43,7 +43,7 @@ Function Setup()
 		armed[2] = true
 	EndIf
 	string esl = MLWS_Util.SURVIVAL_ESL()
-	If !MLWS_Util.PluginLoaded(esl)
+	If !MLWS_Common.PluginLoaded(esl)
 		Return
 	EndIf
 	needs[0] = Game.GetFormFromFile(0x00081A, esl) as GlobalVariable
@@ -160,7 +160,7 @@ bool Function Warn(int aiNeed, float afNow)
 	If afNow - StorageUtil.GetFloatValue(None, warnKey, -1000.0) < MLWS_Util.SettingFloat("critical_cooldown_days", 3.0)
 		Return true
 	EndIf
-	If PlayerRef.IsInCombat() || PlayerRef.IsSneaking() || !MLWS_Util.PluginLoaded("Mantella.esp")
+	If PlayerRef.IsInCombat() || PlayerRef.IsSneaking() || !MLWS_Common.PluginLoaded("Mantella.esp")
 		Return false
 	EndIf
 	; not in beast form, and not while the game holds the player still (OStim scenes, cutscenes)

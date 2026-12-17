@@ -6,7 +6,7 @@ usage: py -3 tools/check_papyrus.py [-v]
      (senders read from this repo, the other Living World repos, Mantella, M.A.R.A.S and Lover's Ledger sources)
   2. every StorageUtil and JsonUtil key is read with the type it is written with, no two keys differ only by a
      near-miss spelling, and no key is only read or only written across all Living World sources
-  3. no Completed()/Mantella_ActionResponseCompleted for an action with requires_response false, and one for every
+  3. no MRB_Common.ActionDone()/Mantella_ActionResponseCompleted for an action with requires_response false, and one for every
      action with requires_response true
   4. M.A.R.A.S 2.x natives that 0.11.1 lacks or declares differently are called only from MRB_MarasCalls2x (changed
      ones also from MRB_MarasCalls011)
@@ -380,7 +380,7 @@ def calls_completed(s, fname, ident, seen=None):
         return False
     seen.add(fname)
     for n, l in s.funcs[fname]['body']:
-        m = re.search(r'\bCompleted\(', l)
+        m = re.search(r'\bMRB_Common\.ActionDone\(', l)
         if m and s.resolve(args_of(l, m.end() - 1)[0]) == ident:
             return True
         if re.search(r'Mantella_ActionResponseCompleted|MarkActionResponseCompleted', l):
@@ -416,9 +416,9 @@ def check_completed(actions, handlers, byname):
             s = byname[sname]
             done = calls_completed(s, h, ident)
             if not a.get('requires_response') and done:
-                err(f'{ident}: requires_response is false but {sname}.{h} sends Completed (a stray one ends the next action\'s wait)')
+                err(f'{ident}: requires_response is false but {sname}.{h} sends ActionDone (a stray one ends the next action\'s wait)')
             if a.get('requires_response') and not done:
-                err(f'{ident}: requires_response is true but {sname}.{h} never sends Completed (Mantella waits 5 s)')
+                err(f'{ident}: requires_response is true but {sname}.{h} never sends ActionDone (Mantella waits 5 s)')
         if a.get('parameters') and not any(adv for _, _, adv in hs):
             err(f'{ident}: has parameters but no advanced handler')
     for ident in handlers:
@@ -582,14 +582,14 @@ def check_short_waits(own):
 def check_child_scene_line(own):
     ledger = next((s for s in own if s.name == 'MRB_Ledger'), None)
     body = ledger.funcs.get('onledgerthreaddata', {}).get('body', []) if ledger else []
-    minor = next((i for i, (_, l) in enumerate(body) if re.search(r'\bIf\s+IsMinor\(actors\[i\]\)', l)), None)
-    after = [i for i, (_, l) in enumerate(body) if re.search(r'sceneToken\s*\+=|AddMantellaEvent\(|StartTalk\(', l)]
+    minor = next((i for i, (_, l) in enumerate(body) if re.search(r'\bIf\s+MRB_Common\.IsMinor\(actors\[i\]\)', l)), None)
+    after = [i for i, (_, l) in enumerate(body) if re.search(r'sceneToken\s*\+=|AddEvent\(|StartTalk\(', l)]
     if minor is None:
         err('MRB_Ledger.OnLedgerThreadData: no IsMinor(actors[i]) test on the scene\'s actors')
     elif not any(re.match(r'\s*Return\b', l) for _, l in body[minor + 1:minor + 4]):
         err('MRB_Ledger.OnLedgerThreadData: the IsMinor(actors[i]) test does not return')
     elif not after or min(after) < minor:
-        err('MRB_Ledger.OnLedgerThreadData: the child test must come before sceneToken, AddMantellaEvent and StartTalk')
+        err('MRB_Ledger.OnLedgerThreadData: the child test must come before sceneToken, AddEvent and StartTalk')
 
 
 # ---------------------------------------------------------------------------------------------------------------------

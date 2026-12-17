@@ -155,8 +155,14 @@ def met_parts(memory_dict, npc, entry, player) -> list[tuple]:
     return _typed_or_remembered('Met', str((entry or {}).get('met') or '').strip(), firsts[0] if firsts else None)
 
 
+QUARREL_DAYS = 7  # a quarrel nobody made up is over by itself after this many game days
+
+
 def wrong_parts(memory_dict, npc, entry, player) -> list[tuple]:
-    harms = _flagged(memory_dict, 'harmed')
+    today = memory.lw_state.load_today()
+    fresh = lambda e: today is None or today + memory.MANTELLA_DAY - memory._int(e.get('day')) <= QUARREL_DAYS
+    harms = [e for e in _flagged(memory_dict, 'harmed', 'quarrel') if 'settled_day' not in e  # made up since (settle_between)
+             and ('harmed' in e['flags'] or fresh(e))]
     return _typed_or_remembered('Wrong', str((entry or {}).get('wrong') or '').strip(), harms[-1] if harms else None)
 
 

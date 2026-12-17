@@ -171,9 +171,9 @@ space = {'Any': object, 'logger': log, 'os': os, 'json': json, 'tempfile': tempf
          'Sentence': object, 'conversation_log': conv_log, 'datetime': __import__('datetime').datetime,
          'timezone': __import__('datetime').timezone, 'beyond_busy_cap': lambda sentence, counts, cap_on=True: False}
 exec(compile(ast.Module(body=nodes, type_ignores=[]), CONV, 'exec'), space)
-conv_class, count = class_with(conv_tree, 'Conversation', {'__write_journal', '__save_conversation', 'retrieve_sentence_from_queue',
+conv_class, count = class_with(conv_tree, 'Conversation', {'__write_journal', '__save_conversation', 'retrieve_sentence_from_queue', '__note_sentence',
                                                           '__participation_points', '__move_participation'})
-check('Conversation has the methods under test', count == 5, count)
+check('Conversation has the methods under test', count == 6, count)
 exec(compile(ast.fix_missing_locations(ast.Module(body=[conv_class], type_ignores=[])), CONV, 'exec'), space)
 Conv = space['Conversation']
 
@@ -319,11 +319,11 @@ try:
     talk._Conversation__sentences = NS(get_next_sentence=lambda: queue.pop(0) if queue else None)
     talk._Conversation__reply_sentence_counts, talk._Conversation__busy_cap_on = {}, True
     talk._Conversation__messages.add_message(UserMessage(config, 'Follow me.', player.name))
-    talk.retrieve_sentence_from_queue()
-    talk.retrieve_sentence_from_queue()
+    talk._Conversation__note_sentence(talk.retrieve_sentence_from_queue())
+    talk._Conversation__note_sentence(talk.retrieve_sentence_from_queue())
     check('no journal while the reply is still coming', not Path(folder, 'unfinished_talk.json').exists())
     check('reply not finished yet', talk._Conversation__first_reply_finished is False)
-    talk.retrieve_sentence_from_queue()
+    talk._Conversation__note_sentence(talk.retrieve_sentence_from_queue())
     check('the empty end of the reply marks the first reply finished', talk._Conversation__first_reply_finished is True)
     data = json.loads(Path(folder, 'unfinished_talk.json').read_text(encoding='utf-8')) if Path(folder, 'unfinished_talk.json').exists() else {}
     check('journal written when the reply is finished', data.get('messages', [{}])[-1].get('text') == 'As you wish. I will follow.', data)

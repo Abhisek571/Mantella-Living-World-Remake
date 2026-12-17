@@ -19,7 +19,7 @@ string Function KeyList() Global
 EndFunction
 
 Function Open(Actor akNpc) Global
-	If !akNpc || akNpc == Game.GetPlayer() || MAE_Text.IsChildActor(akNpc)
+	If !akNpc || akNpc == Game.GetPlayer() || MAE_Common.IsMinor(akNpc)
 		Return
 	EndIf
 	StorageUtil.SetFloatValue(akNpc, KeyUntil(), Utility.GetCurrentRealTime() + Seconds())
@@ -41,7 +41,7 @@ bool Function IsOpen(Actor akNpc) Global
 	If left <= 0.0 || left > Seconds()
 		Return false
 	EndIf
-	Return !akNpc.IsInCombat() && !Game.GetPlayer().IsInCombat() && !MAE_Text.IsChildActor(akNpc)
+	Return !akNpc.IsInCombat() && !Game.GetPlayer().IsInCombat() && !MAE_Common.IsMinor(akNpc)
 EndFunction
 
 int Function OpenCount() Global

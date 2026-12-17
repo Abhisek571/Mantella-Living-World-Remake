@@ -11,7 +11,7 @@ sys.path.insert(0, str(SERVER))
 REPO = SERVER.parent
 CONTROL = re.compile(rb'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]')
 TEXT = ('.py', '.psc', '.json', '.txt', '.ini', '.md', '.yaml', '.yml', '.toml', '.cfg', '.html', '.css', '.js')
-SKIP_DIRS = {'__pycache__', '.git', 'build', 'dist', 'node_modules', '.snapshots'}
+SKIP_DIRS = {'static', '__pycache__', '.git', 'build', 'dist', 'node_modules', '.snapshots'}
 
 FAILS = []
 def check(name, cond, detail=''):

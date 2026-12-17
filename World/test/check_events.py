@@ -736,10 +736,10 @@ check('Listener: nothing expires (kept until the Hub made a memory of it); bound
       and 'kMenuDays' not in LISTENER)
 check('Listener: each line keeps its plugin, place and game time (with the hour)',
       all(k in LISTENER for k in ('{ "plugin", l.plugin }', '{ "place", l.place }', '{ "day", l.day }', 'PlaceOf(a_actor)')))
-HUB_MENU = os.path.join(CODING, 'Integration Hub', 'server', 'living_world', 'menu_dialogue.py')
+HUB_NAMES = os.path.join(CODING, 'Integration Hub', 'server', 'living_world', 'game_names.py')
 check("Listener: the file it writes is the one the Hub reads",
       'StorageUtilData/MantellaLivingWorld/menu_dialogue.json' in LISTENER
-      and (not os.path.isfile(HUB_MENU) or "FILE = 'menu_dialogue.json'" in Path(HUB_MENU).read_text(encoding='utf-8')))
+      and (not os.path.isfile(HUB_NAMES) or "MENU_DIALOGUE = 'menu_dialogue.json'" in Path(HUB_NAMES).read_text(encoding='utf-8')))
 check('Listener: the menu is read on the main thread (in the task), never in the sink',
       'KeepMenuLine' not in re.search(r'ProcessEvent\(const RE::TESTopicInfoEvent\*.*?\n\t\t\t}\n', LISTENER, re.S).group(0))
 

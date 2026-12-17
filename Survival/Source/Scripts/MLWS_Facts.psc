@@ -19,21 +19,23 @@ Function Register()
 EndFunction
 
 Event OnNpcAdded(Form akActor)
-	If StorageUtil.GetIntValue(None, "MLW_TimingOn", 0) == 1  ; speed testing (off by default): one stage-time row
-		MiscUtil.WriteToFile("Data/SKSE/Plugins/StorageUtilData/MantellaLivingWorld/timing_game.csv", StorageUtil.GetIntValue(None, "MLW_TimingTalk", 0) + "," + Utility.GetCurrentRealTime() + ",MLWS_Facts,OnNpcAdded_start,\n", true, false)
-	EndIf
+	MLWS_Common.TimingRow("MLWS_Facts", "OnNpcAdded_start")
 	Actor npc = akActor as Actor
 	If npc && npc != PlayerRef && !npc.IsDead()
+		If !npc.GetActorBase().IsUnique()
+			Utility.Wait(0.5)  ; two guards of one kind in a talk: the Integration Hub first says whose file is whose
+		EndIf
 		Write(npc)
 	EndIf
-	If StorageUtil.GetIntValue(None, "MLW_TimingOn", 0) == 1  ; speed testing (off by default): one stage-time row
-		MiscUtil.WriteToFile("Data/SKSE/Plugins/StorageUtilData/MantellaLivingWorld/timing_game.csv", StorageUtil.GetIntValue(None, "MLW_TimingTalk", 0) + "," + Utility.GetCurrentRealTime() + ",MLWS_Facts,OnNpcAdded_end,\n", true, false)
-	EndIf
+	MLWS_Common.TimingRow("MLWS_Facts", "OnNpcAdded_end")
 EndEvent
 
 ; Also called after an action changes something, so a running talk sees it.
 Function Write(Actor akNpc)
-	string path = MLWS_Util.NpcFile(akNpc)
+	string path = MLWS_Common.NpcFile(akNpc)
+	If MLWS_Common.FileIsOthers(akNpc, path)
+		Return  ; their own join writes it
+	EndIf
 	; one write per file at a time: two generic NPCs of one base share the file, and a second write in between would
 	; clear the first one's staged facts (a stamp, not a flag: a save taken mid-write never blocks the file for good)
 	float started = Utility.GetCurrentRealTime()
@@ -70,7 +72,7 @@ EndFunction
 ; MLWS_Util.SurvivalOn with the global kept between writes.
 bool Function SurvivalOn()
 	If !modeEnabled
-		If !MLWS_Util.PluginLoaded(MLWS_Util.SURVIVAL_ESL())
+		If !MLWS_Common.PluginLoaded(MLWS_Util.SURVIVAL_ESL())
 			Return false
 		EndIf
 		modeEnabled = Game.GetFormFromFile(0x000826, MLWS_Util.SURVIVAL_ESL()) as GlobalVariable
@@ -156,10 +158,10 @@ Function ClearStaged(string asPath)
 EndFunction
 
 Event OnReportRequest()
-	If !MLWS_Util.HubLoaded()
+	If !MLWS_Common.HubLoaded()
 		Return
 	EndIf
-	MLW_Hub hub = Game.GetFormFromFile(0x000820, MLWS_Util.HUB_PLUGIN()) as MLW_Hub
+	MLW_Hub hub = MLWS_HubLink.Hub()
 	If hub
 		hub.ReportAdd("survival", "survival mode on " + MLWS_Util.SurvivalOn() + ", SMI " + MLWS_Util.SmiLoaded() + ", settings file " + JsonUtil.IsGood(MLWS_Util.SETTINGS()))
 	EndIf

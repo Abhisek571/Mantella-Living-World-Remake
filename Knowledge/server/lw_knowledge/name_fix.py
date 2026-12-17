@@ -20,7 +20,7 @@ SILENT = set('aeiouyh')
 # capitalised words that are not names (the recognizer capitalises these too)
 NOT_NAMES = {'i', 'im', "i'm", 'ill', 'ive', 'id', 'god', 'gods', 'sir', 'madam', 'lady', 'lord', 'mister', 'miss',
              'okay', 'ok', 'yes', 'no', 'hey', 'hello', 'thanks', 'please', 'sorry', 'mortal', 'mortals'}
-# mishearings seen in live tests whose letters are too far off for CLOSE_LETTERS
+# mishearings seen in play whose letters are too far off for CLOSE_LETTERS
 HEARD_BEFORE = {'twema': 'dwemer'}
 WORD = re.compile(r"[A-Za-z][A-Za-z'\-]*")
 SENTENCE_END = re.compile(r'[.!?]\s*$')

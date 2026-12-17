@@ -68,7 +68,7 @@ Event OnUpdate()
 EndEvent
 
 Function CheckChildren()
-	If !MAE_Text.PlayerInTalk()
+	If !MAE_Talk.PlayerInTalk()
 		watchTick = -1000.0
 		WriteNear("")
 		Return
@@ -89,8 +89,8 @@ string Function NearChildren()
 	int i = 0
 	While near && i < near.Length
 		Actor npc = near[i] as Actor
-		If npc && npc != PlayerRef && !npc.IsDead() && !npc.IsDisabled() && MAE_Text.IsChildActor(npc) && !MAE_Text.InTalk(npc)
-			names = MAE_Text.ListAdd(names, npc.GetDisplayName(), false)
+		If npc && npc != PlayerRef && !npc.IsDead() && !npc.IsDisabled() && MAE_Common.IsMinor(npc) && !MAE_Talk.InTalk(npc)
+			names = MAE_Common.ListAdd(names, npc.GetDisplayName(), false)
 		EndIf
 		i += 1
 	EndWhile
@@ -108,8 +108,8 @@ EndFunction
 
 Event OnMenuOpen(string asMenuName)
 	; Mantella's text box: the line typed there goes out without the far child, and a talk the watch missed is watched
-	; from now on (live test 19: no join event had started it); nothing when the player is in no talk
-	If asMenuName == "CustomMenu" && (watchTick > 0.0 || MAE_Text.PlayerInTalk())
+	; from now on (a talk from before a load has no join event to start it); nothing when the player is in no talk
+	If asMenuName == "CustomMenu" && (watchTick > 0.0 || MAE_Talk.PlayerInTalk())
 		CheckChildren()
 	EndIf
 EndEvent
@@ -124,7 +124,7 @@ Event OnChildLeaveAdvanced(Form akSpeaker, Form akConversation, int aiArguments)
 	int i = 0
 	While conversation && i < names.Length
 		Actor npc = MAE_Text.TalkActor(conversation, names[i])
-		If npc && npc != PlayerRef && MAE_Text.IsChildActor(npc) && going.Find(npc) < 0
+		If npc && npc != PlayerRef && MAE_Common.IsMinor(npc) && going.Find(npc) < 0
 			going[count] = npc
 			count += 1
 		EndIf
@@ -184,7 +184,7 @@ Event OnSexNpcAdvanced(Form akSpeaker, Form akConversation, int aiArguments)
 	string what = "sex"
 	If target == PlayerRef || targetName == ""
 		what = "sex with the player"
-	ElseIf target && !MAE_Text.IsChildActor(target)
+	ElseIf target && !MAE_Common.IsMinor(target)
 		what = "sex with " + target.GetDisplayName()
 	EndIf
 	If Ask.Declined(akSpeaker, akConversation, aiArguments, 1, what)
@@ -215,7 +215,7 @@ Event OnSexNpcAdvanced(Form akSpeaker, Form akConversation, int aiArguments)
 	EndIf
 	MAE_Text.WaitAfterScene()
 	; Someone may have started a scene, joined or fallen asleep meanwhile.
-	If MAE_Text.CannotConsent(source) || MAE_Text.CannotConsent(target) || MAE_Text.MinorInTalk()
+	If MAE_Text.CannotConsent(source) || MAE_Text.CannotConsent(target) || MAE_Talk.MinorInTalk()
 		Log("REFUSED|changed during the wait")
 		Positions.AddMantellaEvent("Nothing starts: this is no moment for it.")
 		Return
@@ -249,15 +249,19 @@ string[] Function Sources(Form akSpeaker, int aiArguments)
 	Return names
 EndFunction
 
-; True (and Mantella hears why) while a child is in the conversation.
+; True (and Mantella hears why) while a child is in the conversation or can see the player.
 bool Function MinorPresent()
 	MAE_Text.RemoveFarChildren()  ; a child far away is out of the talk first; one close by still blocks
-	If !MAE_Text.MinorInTalk()
-		Return false
+	If MAE_Talk.MinorInTalk()
+		Log("REFUSED|a child is in the conversation")
+		Positions.AddMantellaEvent("Nothing happens while a child is in the conversation.")
+		Return true
+	ElseIf MAE_Text.ChildSeesPlayer()
+		Log("REFUSED|a child can see the player")
+		Positions.AddMantellaEvent("Nothing happens while a child can see them.")
+		Return true
 	EndIf
-	Log("REFUSED|a child is in the conversation")
-	Positions.AddMantellaEvent("Nothing happens while a child is in the conversation.")
-	Return true
+	Return false
 EndFunction
 
 ; The named conversation member when every check passes; otherwise None, and Mantella hears why.
@@ -268,7 +272,7 @@ Actor Function Allowed(MantellaConversation akConversation, string asName, Form 
 		Return None
 	EndIf
 	string name = npc.GetDisplayName()
-	If MAE_Text.IsChildActor(npc)
+	If MAE_Common.IsMinor(npc)
 		; logged only: no line about a child goes into the talk
 		Log("REFUSED|" + name + " is a child")
 		Return None
@@ -343,7 +347,7 @@ Event OnMenuClose(string asMenuName)  ; Loading Menu: a door keeps a running tal
 		Return
 	EndIf
 	RedressLeftovers(true, true)
-	If !MAE_Text.PlayerInTalk()
+	If !MAE_Talk.PlayerInTalk()
 		nearNames = "-"  ; the file may hold another session's names: always rewritten empty
 		WriteNear("")
 	EndIf
@@ -356,7 +360,7 @@ Function RedressLeftovers(bool abSkipInScene, bool abSkipInTalk)
 		Actor npc = StorageUtil.FormListGet(self, KEY_UNDRESSED_ACTORS, i) as Actor
 		If !npc
 			StorageUtil.FormListRemoveAt(self, KEY_UNDRESSED_ACTORS, i)
-		ElseIf !(abSkipInScene && OActor.IsInOStim(npc)) && !(abSkipInTalk && MAE_Text.InTalk(npc))
+		ElseIf !(abSkipInScene && OActor.IsInOStim(npc)) && !(abSkipInTalk && MAE_Talk.InTalk(npc))
 			Redress(npc)
 		EndIf
 	EndWhile

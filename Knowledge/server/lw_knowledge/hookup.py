@@ -18,6 +18,7 @@ from . import levels as LV
 from . import mic_names as MN
 from . import name_fix as NF
 from . import lore as L
+from . import wits as W
 from . import world_knowledge as WK
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -30,6 +31,8 @@ JOB_WORDS = {'court': 'member of the court', 'court_wizard': 'court wizard', 'co
 TRAVEL = {'home': 'rarely leaves {home}', 'regional': 'travels around {hold}', 'province': 'travels all over Skyrim'}
 
 _log = logging.getLogger('Mantella')
+# written by the Integration Hub and by World, in CHANNEL_DIR
+TALK_FILE, WORLD_FILE = 'conversation.json', 'world.json'
 _state = {'speakers': None, 'sent': set(), 'recent': {}, 'messages': 0, 'knows': '', 'knows_for': None}
 _common = {'text': None}
 
@@ -69,7 +72,7 @@ def _game(data, kinds=('int', 'float', 'string', 'stringList')) -> dict:
 
 
 def _conversation() -> dict:
-    return _game(_read(os.path.join(CHANNEL_DIR, 'conversation.json')))
+    return _game(_read(os.path.join(CHANNEL_DIR, TALK_FILE)))
 
 
 _NUMBERED_NAME = re.compile(r'^(.*\S)\s+\d+\Z')  # Mantella numbers two people of one name in a talk: "Guard 2"
@@ -339,7 +342,7 @@ def world() -> dict:
     """The World module's world.json (plain JSON), or {} without World, or while it still holds another
     character's or a later save's state: World is rewriting it after a load ("loading" 1), its player is not the one
     talking, or its day is later than today."""
-    data = _read(os.path.join(CHANNEL_DIR, 'world.json'))
+    data = _read(os.path.join(CHANNEL_DIR, WORLD_FILE))
     if not data or data.get('loading') == 1:
         return {}
     conv = _conversation()
@@ -439,7 +442,7 @@ def exe_speaker_ids() -> list[str]:
     try:
         from src import extensions as src_extensions
         ids = getattr(src_extensions.registry(), 'speaking_ids', None)
-    except Exception:  # noqa: BLE001 - not inside Mantella, or an older exe
+    except (ImportError, AttributeError):  # not inside Mantella, or an older exe
         return []
     return [i.upper() for i in ids if _is_base_id(i)] if isinstance(ids, list) else []
 
@@ -458,7 +461,7 @@ def exe_speaker_names():
         from src import extensions as src_extensions
         registry = src_extensions.registry()
         ids, text = getattr(registry, 'speaking_ids', None), getattr(registry, 'speaking', None)
-    except Exception:  # noqa: BLE001 - not inside Mantella, or an older exe
+    except (ImportError, AttributeError):  # not inside Mantella, or an older exe
         return {}, []
     if not isinstance(text, str) or not text.strip():
         return {}, []
@@ -475,7 +478,8 @@ def speaker_ids() -> list[str]:
     only after Mantella sent its greeting request, so the file can still name the last talk's speakers (even more of
     them than this talk has). Without the exe's ids, the file's are used."""
     ids = _conversation().get('speakers') or []
-    ids = [i for i in ids if isinstance(i, str)] if isinstance(ids, list) else []
+    # "<base id>-<reference id>": the second guard of one kind in a talk has an npc file of their own
+    ids = list(dict.fromkeys(i.split('-')[0] for i in ids if isinstance(i, str))) if isinstance(ids, list) else []
     exe = exe_speaker_ids()
     if exe:
         return exe
@@ -589,6 +593,7 @@ def system_parts(parts: dict, ctx) -> dict:
     secret = _read(HUB_SETTINGS).get('dragonborn_secret') is True
     dead = dead_people()
     lines = [identity_lines(profiles)] + list(dict.fromkeys(l for l in (DB.line(states, p, player, secret) for p in profiles) if l))
+    lines += [f"{p['name']}: {wits}." for p in profiles if (wits := W.line(p))]
     lines += skill_lines(pairs) + gather_hints(profiles) + [home_digest(pairs, all_levels, checked, dead)]
     out['identity'] = '\n'.join(l for l in lines if l)
     # the whole talk shares one prompt: with others there, a secret is marked as never said in front of them

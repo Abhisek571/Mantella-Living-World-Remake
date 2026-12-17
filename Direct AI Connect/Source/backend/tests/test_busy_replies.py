@@ -29,7 +29,7 @@ class AssistantMessage:
 space = {'logger': log}
 exec(compile(ast.Module(body=helpers, type_ignores=[]), REL, 'exec'), space)
 cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'Conversation')
-method = [n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == 'retrieve_sentence_from_queue']
+method = [n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name in ('retrieve_sentence_from_queue', '__note_sentence')]
 for m in method:
     m.decorator_list = []
 space.update({'AssistantMessage': AssistantMessage, 'Sentence': object})
@@ -65,6 +65,7 @@ def run(items, cap_on=True):
         sentence = talk.retrieve_sentence_from_queue()
         if sentence is None:
             break
+        talk._Conversation__note_sentence(sentence)
         got.append(sentence.text)
     return got, (thread.last.sentences if thread.last else [])
 

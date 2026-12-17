@@ -44,7 +44,7 @@ Event OnShareAdvanced(Form akSpeaker, Form akConversation, int aiArguments)
 	Else
 		MLWS_Util.Send(ShareFood(akSpeaker as Actor, direction))
 	EndIf
-	MLWS_Util.ActionDone(ACTION_SHARE)
+	MLWS_Common.ActionDone(ACTION_SHARE)
 	WriteFactsAfter(akSpeaker as Actor)  ; after the reply is on its way, not before
 EndEvent
 
@@ -58,44 +58,44 @@ EndFunction
 ; Mantella sent no arguments: the NPC gives.
 Event OnShareLegacy(Form akSpeaker)
 	MLWS_Util.Send(ShareFood(akSpeaker as Actor, "npc_gives"))
-	MLWS_Util.ActionDone(ACTION_SHARE)
+	MLWS_Common.ActionDone(ACTION_SHARE)
 	WriteFactsAfter(akSpeaker as Actor)
 EndEvent
 
 ; The old EatThis action: the same as ShareFood with direction player_eats.
 Event OnEatAdvanced(Form akSpeaker, Form akConversation, int aiArguments)
 	MLWS_Util.Send(EatThis(akSpeaker as Actor))
-	MLWS_Util.ActionDone(ACTION_EAT)
+	MLWS_Common.ActionDone(ACTION_EAT)
 	WriteFactsAfter(akSpeaker as Actor)
 EndEvent
 
 Event OnEatLegacy(Form akSpeaker)
 	MLWS_Util.Send(EatThis(akSpeaker as Actor))
-	MLWS_Util.ActionDone(ACTION_EAT)
+	MLWS_Common.ActionDone(ACTION_EAT)
 	WriteFactsAfter(akSpeaker as Actor)
 EndEvent
 
 Event OnWarmAdvanced(Form akSpeaker, Form akConversation, int aiArguments)
 	MLWS_Util.Send(WarmYou(akSpeaker as Actor))
-	MLWS_Util.ActionDone(ACTION_WARM)
+	MLWS_Common.ActionDone(ACTION_WARM)
 	WriteFactsAfter(akSpeaker as Actor)
 EndEvent
 
 Event OnWarmLegacy(Form akSpeaker)
 	MLWS_Util.Send(WarmYou(akSpeaker as Actor))
-	MLWS_Util.ActionDone(ACTION_WARM)
+	MLWS_Common.ActionDone(ACTION_WARM)
 	WriteFactsAfter(akSpeaker as Actor)
 EndEvent
 
 Event OnOfferAdvanced(Form akSpeaker, Form akConversation, int aiArguments)
 	MLWS_Util.Send(OfferFood(akSpeaker as Actor))
-	MLWS_Util.ActionDone(ACTION_OFFER)
+	MLWS_Common.ActionDone(ACTION_OFFER)
 	WriteFactsAfter(akSpeaker as Actor)
 EndEvent
 
 Event OnOfferLegacy(Form akSpeaker)
 	MLWS_Util.Send(OfferFood(akSpeaker as Actor))
-	MLWS_Util.ActionDone(ACTION_OFFER)
+	MLWS_Common.ActionDone(ACTION_OFFER)
 	WriteFactsAfter(akSpeaker as Actor)
 EndEvent
 
@@ -255,7 +255,7 @@ bool Function KnowsPlayerVampire(Actor akNpc)
 	If !KnowsOne(akNpc)
 		Return false
 	EndIf
-	If !MLWS_Util.PluginLoaded("Mantella.esp")
+	If !MLWS_Common.PluginLoaded("Mantella.esp")
 		Return true
 	EndIf
 	MantellaConversation talk = Game.GetFormFromFile(0x03D41A, "Mantella.esp") as MantellaConversation

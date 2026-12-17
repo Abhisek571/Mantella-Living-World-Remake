@@ -66,6 +66,10 @@ Function Sync()
 	SyncConsoleKey()
 	SyncPower()
 	SyncTalkEvents()
+	MLW_TalkBox box = Game.GetFormFromFile(0x000824, HUB_PLUGIN) as MLW_TalkBox
+	If box
+		box.SyncKey()
+	EndIf
 	MLW_Annoyances.ApplyAll()  ; a module installed since the last load gets the Annoyances group state
 EndFunction
 
@@ -115,7 +119,7 @@ EndFunction
 
 ; The Hub's chattiness hears every Mantella conversation start and end; saves made before that registration get it here.
 Function SyncTalkEvents()
-	MLW_Hub hub = Game.GetFormFromFile(0x000820, HUB_PLUGIN) as MLW_Hub
+	MLW_Hub hub = MLW_HubLink.Hub()
 	If hub
 		hub.RegisterTalkEvents()
 	EndIf
@@ -206,7 +210,7 @@ EndEvent
 ; The hotkey and the Living World Setup power: an NPC under the crosshair gets the temperament menu, nobody runs the
 ; setup, children get nothing.
 Function Trigger(Actor akTarget)
-	If akTarget && IsMinor(akTarget)
+	If akTarget && MLW_Common.IsMinor(akTarget)
 		Return
 	ElseIf akTarget && akTarget != PlayerRef && !akTarget.IsDead()
 		PickTemperament(akTarget)
@@ -300,7 +304,7 @@ string Function Results()
 	int i = 0
 	While i < rated && n < people.Length
 		Actor a = StorageUtil.FormListGet(None, KEY_RATED, i) as Actor
-		If a && !IsMinor(a) && people.Find(a) < 0
+		If a && !MLW_Common.IsMinor(a) && people.Find(a) < 0
 			people[n] = a
 			n += 1
 		EndIf
@@ -311,7 +315,7 @@ string Function Results()
 	i = 0
 	While i < nearby.Length && n < people.Length
 		Actor a = nearby[i] as Actor
-		If a && a != PlayerRef && a.GetFactionRank(followers) >= 0 && !a.IsDead() && !IsMinor(a) && people.Find(a) < 0
+		If a && a != PlayerRef && a.GetFactionRank(followers) >= 0 && !a.IsDead() && !MLW_Common.IsMinor(a) && people.Find(a) < 0
 			people[n] = a
 			n += 1
 		EndIf
@@ -384,16 +388,7 @@ int Function TierAnswer(Actor akActor)
 EndFunction
 
 bool Function ArousalLoaded()
-	Return Game.GetModByName(AROUSAL_PLUGIN) != 255 || Game.GetLightModByName(AROUSAL_PLUGIN) != 65535
-EndFunction
-
-; Children are never close and get no temperament. Some mods clear the child flag, so the race is checked too.
-bool Function IsMinor(Actor akActor)
-	If akActor.IsChild()
-		Return true
-	EndIf
-	Race actorRace = akActor.GetRace()
-	Return actorRace && StringUtil.Find(MiscUtil.GetRaceEditorID(actorRace), "Child") >= 0
+	Return MLW_Common.PluginLoaded(AROUSAL_PLUGIN)
 EndFunction
 
 string Function TierName(int aiTier)

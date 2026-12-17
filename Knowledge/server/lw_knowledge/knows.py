@@ -101,7 +101,8 @@ def knows_lines(name, base_id, quest_states, db_path=None):
     """The NPC's lines for the current quest states ({quest: 0|1|2}, or None without World). No secret line."""
     try:
         return _plain_lines(_rows(name, base_id, db_path), quest_states)
-    except Exception:  # noqa: BLE001 - knowledge is optional, never break the reply
+    except Exception as e:  # noqa: BLE001 - knowledge is optional, never break the reply
+        K.log_failed(f"what {name} knows could not be read", e)
         return []
 
 
@@ -121,5 +122,6 @@ def knows_block(name, base_id, quest_states, db_path=None, speakers=1, dead=None
             label = f"Secret only {name} knows; never said in front of the others here" if speakers > 1 else "Secret"
             text += f"\n- {label}: {' '.join(secret)}"
         return text
-    except Exception:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001
+        K.log_failed(f"what {name} knows could not be read", e)
         return ''

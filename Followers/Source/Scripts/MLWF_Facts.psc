@@ -54,14 +54,6 @@ string Function AtPlace(string asPlace) global
 	Return " at " + asPlace
 EndFunction
 
-; "1 day", "12 days".
-string Function Days(int aiDays) global
-	If aiDays == 1
-		Return "1 day"
-	EndIf
-	Return aiDays + " days"
-EndFunction
-
 ; "today", "yesterday", "12 days ago".
 string Function Ago(int aiDays) global
 	If aiDays <= 0
@@ -75,9 +67,9 @@ EndFunction
 ; How long, from a stamp: exact days, or "at least" when the day is only when it was first seen.
 string Function Span(int aiDays, bool abExact) global
 	If abExact
-		Return Days(aiDays)
+		Return MLWF_Common.Days(aiDays)
 	EndIf
-	Return "at least " + Days(aiDays)
+	Return "at least " + MLWF_Common.Days(aiDays)
 EndFunction
 
 ; Non-empty parts joined with asGlue.
@@ -224,7 +216,7 @@ string Function WaitSpan(int aiDays, bool abStartKnown, bool abEndKnown) global
 	If abEndKnown
 		Return " for " + Span(aiDays, abStartKnown)
 	ElseIf abStartKnown
-		Return " for up to " + Days(aiDays)
+		Return " for up to " + MLWF_Common.Days(aiDays)
 	EndIf
 	Return ""
 EndFunction
@@ -382,7 +374,7 @@ Function CheckGrowth(Actor akActor) global
 	string grown = JoinParts(parts, "; ")
 	If grown != ""
 		int since = Today() - StorageUtil.GetIntValue(akActor, "MLWF_FirstJoin", Today())
-		string when = "In the last " + Days(since)
+		string when = "In the last " + MLWF_Common.Days(since)
 		If StorageUtil.GetIntValue(akActor, "MLWF_FirstKnown") == 1
 			when = "Since you first joined " + PlayerName() + "'s party (" + Ago(since) + ")"
 		EndIf
@@ -698,7 +690,7 @@ string Function TogetherText(Actor akActor, bool abInParty, int aiToday) global
 	ElseIf total >= since || !known
 		Return "You have traveled in " + party + " for " + Span(total, known) + "."
 	EndIf
-	Return "You have traveled in " + party + " for " + Days(total) + " in all, since first joining " + Ago(since) + "."
+	Return "You have traveled in " + party + " for " + MLWF_Common.Days(total) + " in all, since first joining " + Ago(since) + "."
 EndFunction
 
 ; ---------------------------------------------------------------------------
@@ -758,33 +750,13 @@ string Function LoyaltyText(Actor akActor, bool abInParty) global
 	Return ""
 EndFunction
 
-; The base record's FormID as 8 hex digits, as the Integration Hub writes it to "base_full" (MLW_Channel.Hex).
-string Function FullBaseId(Actor akActor) global
-	string digits = "0123456789ABCDEF"
-	int value = akActor.GetActorBase().GetFormID()
-	string out = ""
-	int i = 0
-	While i < 8
-		out += StringUtil.GetNthChar(digits, Math.LogicalAnd(Math.RightShift(value, 28 - i * 4), 15))
-		i += 1
-	EndWhile
-	Return out
-EndFunction
-
-; NPCs of different plugins whose base ids end in the same 6 digits share one file; the Integration Hub gives it to the
-; one in the talk ("base_full", MLW_Channel.ClaimFile). True when the file is someone else's now.
-bool Function FileIsOthers(Actor akActor, string asPath) global
-	string owner = JsonUtil.GetStringValue(asPath, "base_full")
-	Return owner != "" && owner != FullBaseId(akActor)
-EndFunction
-
 ; Writes every Followers fact of one NPC; the file is saved only when something changed. The file is per base, so
 ; generic followers (hirelings sharing one base) get none: one stranger's facts would move onto the next.
 ; asPath: their file (MLWF_Main.BaseId); asPartyOrders: PartyOrders(), read once per look. akNff, akMembers and
 ; asPartyOrders are read only for a member (abInParty).
 Function Write(nwsFollowerControllerScript akNff, Actor akActor, string asPath, Actor[] akMembers, bool abInParty, string asPartyOrders) global
 	ActorBase base = akActor.GetActorBase()
-	If !base || !base.IsUnique() || FileIsOthers(akActor, asPath)
+	If !base || !base.IsUnique() || MLWF_Common.FileIsOthers(akActor, asPath)
 		Return
 	EndIf
 	int today = Today()

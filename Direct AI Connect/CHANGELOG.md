@@ -2,6 +2,14 @@
 
 Every change to Mantella - Direct AI Connect. The Nexus page lists only the main changes for each version.
 
+## Unreleased
+
+### New
+- Backup Voice Service (Text-to-Speech tab, off by default): a second voice service that speaks when the first one does not answer. The first is tried again by itself.
+- When NPCs See Your Screen (Vision tab): Automatic, Only when I ask, or Every reply.
+- A reply can be cut short during a talk. The NPC knows how far they got. Used by the talk box of the Integration Hub.
+- Voices installed on the Follower voices page are used for their follower with XTTS.
+
 ## 1.6.2 (2026-12-06)
 
 ### Fixed

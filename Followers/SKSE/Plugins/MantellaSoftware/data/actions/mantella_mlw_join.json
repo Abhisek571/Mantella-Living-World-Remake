@@ -1,11 +1,10 @@
 {
     "identifier": "mantella_mlw_join",
     "name": "JoinParty",
-    "description": "Make NPC(s) join the player's party as followers.",
-    "note": "Needs Mantella Living World - Followers and Nether's Follower Framework. Turn off Mantella's own Follow, Unfollow, Wait and Loot. If the party is full, the NPC says so and does not join. Releases the NPC from Mantella's own follower first. Not offered to guards; children, guards, Jarls, stewards and NPCs who already follow the player through another framework are refused, and the NPC is told why.",
+    "description": "The speaker joins the player's party and sets out with them now: needed in the same reply in which they agree to come along or take pay for it, as a promise to come later moves nobody; only once thoroughly convinced, and someone with a post to keep (a guard, a steward, an innkeeper) stays at it whatever is offered.",
+    "note": "Needs Mantella Living World - Followers and Nether's Follower Framework. Turn off Mantella's own Follow, Unfollow, Wait and Loot. If the party is full, the NPC says so and does not join. Releases the NPC from Mantella's own follower first. Guards and stewards can be asked and decide for themselves. Children, Jarls, your house steward and NPCs who already follow the player through another framework are refused, and the NPC is told why.",
     "key": "JoinParty",
     "enabled": true,
-    "lw_gate": "guard=0",
     "parameters": {
         "source": {
             "type": "array",
@@ -19,7 +18,7 @@
     "required": [
         "source"
     ],
-    "prompt": "If the player asks you to follow them, travel with them or join their party, and you are thoroughly convinced to do so, begin your response with '{key}:'",
+    "prompt": "If the player asks you to follow them, travel with them or join their party, and you are thoroughly convinced to do so, begin your response with '{key}:'. Never agree to come, now or later, or take pay for it without this. If you have a post to keep (a guard, a steward, an innkeeper), you stay at it whatever is offered.",
     "allowed_games": [
         "skyrim"
     ],

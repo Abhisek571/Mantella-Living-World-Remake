@@ -101,6 +101,17 @@ namespace MLWQ::Lines
 			}
 		}
 
+		// The phrase stands at the start of a word: "rent" in "a room to rent", not in "different" or "parents".
+		bool StartsAWord(const std::string& a_text, std::string_view a_phrase)
+		{
+			for (auto at = a_text.find(a_phrase); at != std::string::npos; at = a_text.find(a_phrase, at + 1)) {
+				if (at == 0 || !std::isalpha(static_cast<unsigned char>(a_text[at - 1]))) {
+					return true;
+				}
+			}
+			return false;
+		}
+
 		// Trade, rooms, training, carriages and the like, by the player's words. Vanilla runs these from fragments
 		// (ShowBarterMenu, ShowTrainingMenu, a carriage script), so the topic text is the only sign in memory.
 		bool LooksLikeService(const std::string& a_prompt)
@@ -111,7 +122,42 @@ namespace MLWQ::Lines
 				"fence", "spare a drink", "something to drink", "something to eat", "bed for the night", "your rates"
 			};
 			const auto text = Lower(a_prompt);
-			return std::ranges::any_of(kPhrases, [&](const char* p) { return text.find(p) != std::string::npos; });
+			return std::ranges::any_of(kPhrases, [&](std::string_view p) { return StartsAWord(text, p); });
+		}
+
+		// "room", "training" or "carriage" for a topic by which somebody does that work, else "".
+		std::string WorkOf(const RE::TESTopic* a_topic)
+		{
+			constexpr RE::FormID kTrainers = 0x0E3A7C;  // DialogueTrainers
+			constexpr RE::FormID kCarriages = 0x017F01;  // DialogueCarriageSystem
+			const auto quest = a_topic && a_topic->ownerQuest ? a_topic->ownerQuest->GetFormID() : 0;
+			if (quest == kTrainers) {
+				return "training";
+			}
+			const auto text = Lower(a_topic && a_topic->GetFullName() ? a_topic->GetFullName() : "");
+			if (quest == kCarriages || text.find("hire your carriage") != std::string::npos) {
+				return "carriage";
+			}
+			return text.starts_with("i'd like to rent a room") ? "room" : "";
+		}
+
+		// The topic's words as the menu shows them: "<Global=RoomCost>" becomes the price. Every trainer shares one
+		// topic named after a single skill, so training gets words that fit them all.
+		std::string ShownPrompt(const RE::TESTopic* a_topic)
+		{
+			if (WorkOf(a_topic) == "training") {
+				return "I'd like some training.";
+			}
+			static constexpr std::string_view kTag = "<Global=";
+			std::string text = Trim(a_topic->GetFullName() ? a_topic->GetFullName() : "");
+			const auto  from = text.find(kTag);
+			const auto  to = from == std::string::npos ? from : text.find('>', from);
+			if (to == std::string::npos) {
+				return text;
+			}
+			const auto  name = text.substr(from + kTag.size(), to - from - kTag.size());
+			const auto* global = RE::TESForm::LookupByEditorID<RE::TESGlobal>(name);
+			return global ? text.replace(from, to - from + 1, std::to_string(static_cast<int>(global->value))) : text;
 		}
 
 		// Speech check lines by the tag the game shows in front of the player's words. The game's own conditions already
@@ -265,7 +311,12 @@ namespace MLWQ::Lines
 			return nullptr;
 		}
 
-		std::optional<Line> MakeLine(RE::TESTopic* a_topic, RE::TESTopicInfo* a_info, RE::Actor* a_npc, bool a_includeService)
+		bool HasWords(const std::string& a_text)
+		{
+			return std::ranges::any_of(a_text, [](unsigned char c) { return std::isalnum(c) || c >= 0x80; });
+		}
+
+		std::optional<Line> MakeLine(RE::TESTopic* a_topic, RE::TESTopicInfo* a_info, RE::Actor* a_npc)
 		{
 			if (OwnFile(a_topic) || OwnFile(a_info)) {
 				return std::nullopt;
@@ -273,9 +324,9 @@ namespace MLWQ::Lines
 			Line line;
 			line.info = a_info->GetFormID();
 			line.topic = a_topic->GetFormID();
-			line.prompt = Trim(a_topic->GetFullName() ? a_topic->GetFullName() : "");
-			if (line.prompt.empty()) {
-				return std::nullopt;  // nothing the player could pick
+			line.prompt = ShownPrompt(a_topic);
+			if (!HasWords(line.prompt)) {
+				return std::nullopt;  // nothing the player could pick, or only "...", which says nothing in a question box
 			}
 			const auto flags = static_cast<std::uint16_t>(a_info->data.flags.underlying());
 			line.sayOnce = (flags & kFlagSayOnce) != 0;
@@ -289,14 +340,18 @@ namespace MLWQ::Lines
 				line.questType = "None";
 			}
 			const bool service = (flags & (kFlagGoodbye | kFlagWalkAway)) != 0 || LooksLikeService(line.prompt);
-			if (service) {
-				line.kind = Kind::kService;
+			if (!WorkOf(a_topic).empty()) {
+				line.kind = Kind::kWork;
 			} else if (quest && quest->GetType() != RE::QUEST_DATA::Type::kNone) {
+				// before the service check: handing in a quest often ends the talk ("I have the claw." at Lucan)
 				line.kind = Kind::kQuest;
+			} else if (service) {
+				line.kind = Kind::kService;
 			} else {
 				line.kind = Kind::kOther;
 			}
-			if (line.kind == Kind::kService && !a_includeService) {
+			if ((line.kind == Kind::kService && !GlobalOn("MLWQ_AllowService", false)) ||
+				(line.kind == Kind::kWork && !GlobalOn("MLWQ_AllowWork", true))) {
 				return std::nullopt;
 			}
 			line.speech = SpeechKind(line.prompt);
@@ -365,6 +420,8 @@ namespace MLWQ::Lines
 			switch (a_kind) {
 			case Kind::kQuest:
 				return "quest";
+			case Kind::kWork:
+				return "work";
 			case Kind::kService:
 				return "service";
 			default:
@@ -389,7 +446,7 @@ namespace MLWQ::Lines
 		}
 	}
 
-	std::vector<Line> Available(RE::Actor* a_npc, bool a_includeService)
+	std::vector<Line> Available(RE::Actor* a_npc)
 	{
 		std::vector<Line> top;
 		std::vector<Line> blocking;
@@ -418,7 +475,7 @@ namespace MLWQ::Lines
 			if (!info) {
 				continue;
 			}
-			auto line = MakeLine(topic, info, a_npc, a_includeService);
+			auto line = MakeLine(topic, info, a_npc);
 			if (!line) {
 				continue;
 			}
@@ -453,12 +510,12 @@ namespace MLWQ::Lines
 		};
 	}
 
-	bool Fire(RE::Actor* a_npc, RE::FormID a_info, bool a_includeService, float a_endDelay)
+	bool Fire(RE::Actor* a_npc, RE::FormID a_info, float a_endDelay)
 	{
 		if (!Usable(a_npc) || a_info == 0) {
 			return false;
 		}
-		const auto lines = Available(a_npc, a_includeService);
+		const auto lines = Available(a_npc);
 		if (std::ranges::none_of(lines, [&](const Line& l) { return l.info == a_info; })) {
 			logger::info("refused {:08X} for {:08X}: not an available line now", a_info, a_npc->GetFormID());
 			return false;
@@ -492,14 +549,9 @@ namespace MLWQ::Lines
 
 	namespace
 	{
-		bool AllowService()
-		{
-			return GlobalOn("MLWQ_AllowService", false);
-		}
-
 		std::string GetAvailableLines(RE::StaticFunctionTag*, RE::Actor* a_npc)
 		{
-			auto lines = Available(a_npc, AllowService());
+			auto lines = Available(a_npc);
 			auto out = nlohmann::json::array();
 			int n = 1;
 			for (const auto& line : lines) {
@@ -521,7 +573,7 @@ namespace MLWQ::Lines
 			if (!base) {
 				return 0;
 			}
-			auto lines = Available(a_npc, AllowService());
+			auto lines = Available(a_npc);
 			Remember(a_npc, lines);
 			MarkOverheard(lines, a_npc);
 			auto out = nlohmann::json::array();
@@ -569,7 +621,13 @@ namespace MLWQ::Lines
 		{
 			auto* info = RE::TESForm::LookupByID<RE::TESTopicInfo>(static_cast<RE::FormID>(a_info));
 			auto* topic = info ? info->parentTopic : nullptr;
-			return topic && topic->GetFullName() ? Trim(topic->GetFullName()) : "";
+			return topic ? ShownPrompt(topic) : "";
+		}
+
+		std::string LineWork(RE::StaticFunctionTag*, std::int32_t a_info)
+		{
+			auto* info = RE::TESForm::LookupByID<RE::TESTopicInfo>(static_cast<RE::FormID>(a_info));
+			return info ? WorkOf(info->parentTopic) : "";
 		}
 
 		bool IsQuestLine(RE::StaticFunctionTag*, std::int32_t a_info)
@@ -599,7 +657,7 @@ namespace MLWQ::Lines
 
 		bool FireLine(RE::StaticFunctionTag*, RE::Actor* a_npc, std::int32_t a_info)
 		{
-			return Fire(a_npc, static_cast<RE::FormID>(a_info), AllowService(), 1.0f);
+			return Fire(a_npc, static_cast<RE::FormID>(a_info), 1.0f);
 		}
 	}
 
@@ -610,6 +668,7 @@ namespace MLWQ::Lines
 		a_vm->RegisterFunction("RefreshLines", "MLWQ_Native", RefreshLines);
 		a_vm->RegisterFunction("ListedLine", "MLWQ_Native", ListedLine);
 		a_vm->RegisterFunction("LinePrompt", "MLWQ_Native", LinePrompt);
+		a_vm->RegisterFunction("LineWork", "MLWQ_Native", LineWork);
 		a_vm->RegisterFunction("IsQuestLine", "MLWQ_Native", IsQuestLine);
 		a_vm->RegisterFunction("FireLine", "MLWQ_Native", FireLine);
 		a_vm->RegisterFunction("FactCount", "MLWQ_Native", FactCount);

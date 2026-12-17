@@ -7,17 +7,6 @@ Function TestLog(string asLine) Global
 	MiscUtil.WriteToFile("Data/SKSE/Plugins/MantellaAdultExpansion/test.log", Utility.GetCurrentRealTime() + "|" + asLine + "\n", true, false)
 EndFunction
 
-; Children never take part in anything this mod does. Some mods clear the child flag, so the race is checked too.
-bool Function IsChildActor(Actor akActor) Global
-	If !akActor
-		Return false
-	ElseIf akActor.IsChild()
-		Return true
-	EndIf
-	Race actorRace = akActor.GetRace()
-	Return actorRace && StringUtil.Find(MiscUtil.GetRaceEditorID(actorRace), "Child") >= 0
-EndFunction
-
 ; The actors within afRadius of akCenter. The area search reaches across cell borders but misses named NPCs whom a
 ; script has moved (MoveTo); the cell's own list has those, so both are used. 43 = NPC: a cell lists its references by
 ; the type of their base.
@@ -38,30 +27,12 @@ ObjectReference[] Function ActorsAround(ObjectReference akCenter, float afRadius
 	Return found
 EndFunction
 
-; MantellaLivingWorld/npc/<6 hex>.json is shared by NPCs of different plugins whose base ids end in the same digits. The
-; Integration Hub gives it to the one in the talk ("base_full"): true when that is another NPC than akActor.
-bool Function FileIsOthers(Actor akActor, string asPath) Global
-	string owner = JsonUtil.GetStringValue(asPath, "base_full")
-	If owner == ""
-		Return false
-	EndIf
-	string digits = "0123456789ABCDEF"
-	int value = akActor.GetActorBase().GetFormID()
-	string id = ""
-	int i = 0
-	While i < 8
-		id += StringUtil.GetNthChar(digits, Math.LogicalAnd(Math.RightShift(value, 28 - i * 4), 15))
-		i += 1
-	EndWhile
-	Return owner != id
-EndFunction
-
 ; A child is among the OStim thread's actors.
 bool Function ChildInThread(int aiThreadID) Global
 	Actor[] actors = OThread.GetActors(aiThreadID)
 	int i = 0
 	While i < actors.Length
-		If IsChildActor(actors[i])
+		If MAE_Common.IsMinor(actors[i])
 			Return true
 		EndIf
 		i += 1
@@ -82,8 +53,8 @@ EndFunction
 ; Why OStim may have refused to start a scene with these actors (OThread.QuickStart gave -1), for the logs. With the
 ; player in the list OStim refuses only an actor that is disabled, deleted, a child, dead, of a race it has no actor
 ; type for, already in one of its threads, not loaded, or listed twice (OStim Standalone ThreadStarter / Core
-; isEligible), and it writes nothing to OStim.log then. Live test 19: QuickStart failed twice for one NPC with nothing
-; in OStim.log while another NPC started every time: this names OStim's own verdict for each actor (VerifyActors) and
+; isEligible), and it writes nothing to OStim.log then, so a start
+; that fails for one NPC every time cannot be explained from it: this names OStim's own verdict for each actor (VerifyActors) and
 ; what each was doing. Built only when a start failed; nothing is kept.
 string Function StartFailure(Actor[] akActors) Global
 	string line = "VerifyActors=" + OActor.VerifyActors(akActors) + " threads=" + OThread.GetThreadCount() + " playerThread=" + OThread.IsRunning(0)
@@ -106,20 +77,32 @@ string Function ActorStartState(Actor akActor) Global
 	If actorRace
 		raceId = MiscUtil.GetRaceEditorID(actorRace)
 	EndIf
-	Return akActor.GetDisplayName() + ": eligible=" + OActor.VerifyActors(one) + " loaded=" + akActor.Is3DLoaded() + " child=" + IsChildActor(akActor) 		+ " dead=" + akActor.IsDead() + " disabled=" + akActor.IsDisabled() + " inOStim=" + OActor.IsInOStim(akActor) + " thread=" + OActor.GetThreadID(akActor) 		+ " race=" + raceId + " mounted=" + akActor.IsOnMount() + " combat=" + akActor.IsInCombat() + " sit=" + akActor.GetSitState() 		+ " sleep=" + akActor.GetSleepState() + " furniture=" + (akActor.GetFurnitureReference() != None)
+	Return akActor.GetDisplayName() + ": eligible=" + OActor.VerifyActors(one) + " loaded=" + akActor.Is3DLoaded() + " child=" + MAE_Common.IsMinor(akActor) 		+ " dead=" + akActor.IsDead() + " disabled=" + akActor.IsDisabled() + " inOStim=" + OActor.IsInOStim(akActor) + " thread=" + OActor.GetThreadID(akActor) 		+ " race=" + raceId + " mounted=" + akActor.IsOnMount() + " combat=" + akActor.IsInCombat() + " sit=" + akActor.GetSitState() 		+ " sleep=" + akActor.GetSleepState() + " furniture=" + (akActor.GetFurnitureReference() != None)
 EndFunction
 
 ; A refused scene start: the reasons go to the test log (test mode) and the Integration Hub's debug log (its Debug log
-; setting), so a live test can read them without test mode's dry runs.
+; setting), so they can be read without test mode's dry runs.
 Function LogStartFailure(Actor[] akActors, string asTestPrefix, bool abTestMode) Global
 	string why = StartFailure(akActors)
 	If abTestMode
 		TestLog(asTestPrefix + "FAILED|QuickStart|" + why)
 	EndIf
-	MLW_Hub hub = Game.GetFormFromFile(0x000820, "Mantella Living World - Integration Hub.esp") as MLW_Hub
-	If hub
-		hub.Log("ostim", "OStim refused the scene start: " + why)
-	EndIf
+	MAE_HubLink.Log("ostim", "OStim refused the scene start: " + why)
+EndFunction
+
+; A child awake near the player, in or out of the talk, with the player in view. One in another room does not count.
+bool Function ChildSeesPlayer() Global
+	Actor player = Game.GetPlayer()
+	ObjectReference[] near = ActorsAround(player, 4096.0)  ; farther off a person is a speck
+	int i = 0
+	While near && i < near.Length
+		Actor npc = near[i] as Actor
+		If npc && npc != player && MAE_Common.IsMinor(npc) && !npc.IsDead() && !npc.IsDisabled() && npc.GetSleepState() < 3 && npc.HasLOS(player)
+			Return true
+		EndIf
+		i += 1
+	EndWhile
+	Return false
 EndFunction
 
 ; The player can agree: not fighting, not riding, and not a werewolf or a vampire lord.
@@ -132,45 +115,6 @@ bool Function PlayerCanConsent() Global
 	Race werewolf = Game.GetFormFromFile(0x0CDD84, "Skyrim.esm") as Race
 	Race vampireLord = Game.GetFormFromFile(0x00283A, "Dawnguard.esm") as Race
 	Return !playerRace || (playerRace != werewolf && (!vampireLord || playerRace != vampireLord))
-EndFunction
-
-; The player is in Mantella's running conversation (radiant talks between NPCs get no scene lines).
-bool Function PlayerInTalk() Global
-	MantellaConversation talk = Game.GetFormFromFile(0x03D41A, "Mantella.esp") as MantellaConversation
-	Return talk && talk.IsRunning() && talk.IsPlayerInConversation()
-EndFunction
-
-; This actor is in Mantella's running conversation now (a missed Ended event leaves stale state otherwise).
-bool Function InTalk(Actor akActor) Global
-	MantellaConversation talk = Game.GetFormFromFile(0x03D41A, "Mantella.esp") as MantellaConversation
-	If !akActor || !talk || !talk.IsRunning()
-		Return false
-	EndIf
-	int i = talk.CountActorsInConversation()
-	While i > 0
-		i -= 1
-		If talk.GetActorInConversationByIndex(i) == akActor
-			Return true
-		EndIf
-	EndWhile
-	Return false
-EndFunction
-
-; A child is somewhere in the running Mantella conversation.
-bool Function MinorInTalk() Global
-	MantellaConversation conversation = Game.GetFormFromFile(0x03D41A, "Mantella.esp") as MantellaConversation
-	If !conversation
-		Return false
-	EndIf
-	int count = conversation.CountActorsInConversation()
-	int i = 0
-	While i < count
-		If IsChildActor(conversation.GetActorInConversationByIndex(i))
-			Return true
-		EndIf
-		i += 1
-	EndWhile
-	Return false
 EndFunction
 
 ; Child safety settings (SKSE\Plugins\StorageUtilData\MantellaAdultExpansion\child_settings.json, edited by hand):
@@ -227,7 +171,7 @@ int Function RemoveFarChildren() Global
 	While i < count
 		Actor member = talk.GetActorInConversationByIndex(i)
 		If member && member != player
-			If !IsChildActor(member)
+			If !MAE_Common.IsMinor(member)
 				adult = true
 			ElseIf ChildFar(member)
 				far[found] = member
@@ -377,7 +321,7 @@ EndFunction
 
 ; The Hub's debug log (only while it is on): when a stop or warp waited for a climax.
 Function GuardLog(string asText) Global
-	MLW_Hub hub = Game.GetFormFromFile(0x000820, "Mantella Living World - Integration Hub.esp") as MLW_Hub
+	MLW_Hub hub = MAE_HubLink.Hub()
 	If hub
 		hub.Log("ostim", "climax guard: " + asText)
 	EndIf
@@ -412,78 +356,6 @@ float Function RealSecondsSince(float afStamp) Global
 		Return 100000.0
 	EndIf
 	Return now - afStamp
-EndFunction
-
-; "a", "a, b", then " and c" for the last of several.
-string Function ListAdd(string asList, string asItem, bool abLast) Global
-	If asList == ""
-		Return asItem
-	ElseIf abLast
-		Return asList + " and " + asItem
-	EndIf
-	Return asList + ", " + asItem
-EndFunction
-
-; OStim action types as habits ("what she does most"); unknown ones pass through.
-string Function ActName(string asAction) Global
-	If asAction == "vaginalsex"
-		Return "vaginal sex"
-	ElseIf asAction == "analsex"
-		Return "anal sex"
-	ElseIf asAction == "blowjob"
-		Return "giving blowjobs"
-	ElseIf asAction == "deepthroating"
-		Return "deepthroating"
-	ElseIf asAction == "cunnilingus" || asAction == "vulvaleating" || asAction == "vulvallicking"
-		Return "oral on a woman"
-	ElseIf asAction == "handjob"
-		Return "handjobs"
-	ElseIf asAction == "boobjob"
-		Return "titjobs"
-	ElseIf asAction == "footjob"
-		Return "footjobs"
-	ElseIf asAction == "thighjob"
-		Return "thighjobs"
-	ElseIf asAction == "rimjob" || asAction == "anallicking"
-		Return "rimming"
-	ElseIf asAction == "kissing" || asAction == "frenchkissing"
-		Return "kissing"
-	ElseIf asAction == "kissingneck"
-		Return "kissing necks"
-	ElseIf asAction == "cuddling" || asAction == "hugging" || asAction == "spooning"
-		Return "cuddling"
-	ElseIf asAction == "vaginalfingering"
-		Return "fingering"
-	ElseIf asAction == "analfingering"
-		Return "anal fingering"
-	ElseIf asAction == "tribbing"
-		Return "tribbing"
-	ElseIf asAction == "spanking"
-		Return "spanking"
-	ElseIf asAction == "choking"
-		Return "choking"
-	ElseIf asAction == "pullinghair"
-		Return "hair pulling"
-	ElseIf asAction == "suckingnipple" || asAction == "lickingnipple"
-		Return "nipple play"
-	ElseIf asAction == "gropingbreast" || asAction == "gropingbutt"
-		Return "groping"
-	ElseIf asAction == "femalemasturbation" || asAction == "malemasturbation" || asAction == "masturbation" || asAction == "fingerinmouthmasturbation"
-		Return "masturbating"
-	ElseIf asAction == "penilelicking" || asAction == "lickingpenis"
-		Return "licking cock"
-	ElseIf asAction == "testicularlicking" || asAction == "lickingtesticles"
-		Return "licking balls"
-	ElseIf asAction == "vulvalrubbing" || asAction == "rubbingclitoris"
-		Return "rubbing pussy"
-	ElseIf asAction == "anilingus"
-		Return "rimming"
-	ElseIf asAction == "buttjob"
-		Return "buttjobs"
-	ElseIf asAction == "vampirebite" || asAction == "vampirebiting"
-		Return "biting"
-	EndIf
-	Return asAction
 EndFunction
 
 ; OStim action types as what is happening right now; unknown ones pass through.
@@ -577,5 +449,5 @@ string Function SceneActName(string asAction) Global
 	ElseIf asAction == "mounting"
 		Return "mounting"
 	EndIf
-	Return ActName(asAction)
+	Return MAE_Acts.ActName(asAction)
 EndFunction

@@ -27,6 +27,8 @@ Hooks:
     mic_prompt(prompt, ctx) -> prompt        the hint the speech recognizer gets before the player speaks (who is in
                                              the talk and where); an extension can add names it may hear, so they
                                              are spelled right; ctx: {'names': [...], 'location': str}
+    voice_allowed(allowed, ctx) -> allowed   False writes silence in place of this line; asked before each line;
+                                             ctx: {'voice': the voice's name}
     ui_tab(gr) -> None                       builds a section inside the "Living World" tab of the settings UI
     ui_page(gr, config) -> None              builds a whole tab of its own (with gr.Tab(...)) after that one; config
                                              is Mantella's ConfigLoader, so a page can read and change settings
@@ -44,7 +46,7 @@ import src.utils as utils
 logger = utils.get_logger()
 
 EXTENSIONS_DIR = 'extensions'
-HOOKS = ('filter_tools', 'system_parts', 'extra_user_text', 'server_actions', 'summarize', 'memory_text', 'dialogue_events', 'conversation_limit', 'check_actions', 'mic_prompt', 'ui_tab', 'ui_page')
+HOOKS = ('filter_tools', 'system_parts', 'extra_user_text', 'server_actions', 'summarize', 'memory_text', 'dialogue_events', 'conversation_limit', 'check_actions', 'mic_prompt', 'voice_allowed', 'ui_tab', 'ui_page')
 USAGE_LOG_SIZE = 200
 
 

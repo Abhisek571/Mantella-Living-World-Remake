@@ -55,7 +55,7 @@ check('stamps use game time in real seconds', 'Utility.GetCurrentGameTime() * 86
 check('timescale read from Skyrim.esm TimeScale (0x3A)', 'Game.GetFormFromFile(0x00003A, "Skyrim.esm")' in PACE)
 check('Chattiness global read at 0x818', 'Game.GetFormFromFile(0x000818, HUB_PLUGIN())' in PACE)
 check('every grant and refusal goes to the Hub log as "pace"', 'Log("granted: "' in PACE and 'Log("refused: "' in PACE
-      and 'hub.Log("pace", asText)' in function_body(PACE, 'Log'))
+      and 'MLW_HubLink.Log("pace", asText)' in function_body(PACE, 'Log'))
 location_ids = dict(re.findall(r'keywordIds\[\d\] = (0x[0-9A-F]+)\s+; (LocType\w+)', PACE))
 check('location keywords are the vanilla ones', location_ids == {
     '0x0FC1A3': 'LocTypePlayerHouse', '0x01CB87': 'LocTypeInn', '0x0130DB': 'LocTypeDungeon', '0x013168': 'LocTypeCity',

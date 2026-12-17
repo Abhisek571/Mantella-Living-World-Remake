@@ -90,7 +90,7 @@ def _base_number(value):
 # ---------------------------------------------------------------- conditions as text
 
 class ConditionError(ValueError):
-    pass
+    """A condition typed on the page that cannot be read; the text says why, for the player."""
 
 
 _TOKEN = re.compile(r'\s*(?:(\()|(\))|"([^"]*)"|([^\s()"]+))')
@@ -478,12 +478,25 @@ def _clean_state(data) -> dict:
             else DEFAULT_BUDGET}
 
 
+REPLACE_TRIES, REPLACE_WAIT = 50, 0.02  # seconds
+
+
 def _write_json(path, data):
+    """Replaces the file in one step, waiting out a reader: on Windows a file someone has open cannot be replaced for that
+    moment. As lw_state.save_json does it in the Integration Hub, which this module does without. Raises OSError."""
     os.makedirs(os.path.dirname(path) or '.', exist_ok=True)
     temp = f"{path}.{os.getpid()}-{threading.get_ident()}.tmp"
-    with open(temp, 'w', encoding='utf-8') as f:
+    with open(temp, 'w', encoding='utf-8', errors='replace') as f:
         json.dump(data, f, ensure_ascii=False, indent=1)
-    os.replace(temp, path)
+    for attempt in range(REPLACE_TRIES):
+        try:
+            os.replace(temp, path)
+            return
+        except PermissionError:
+            if attempt == REPLACE_TRIES - 1:
+                os.remove(temp)
+                raise
+            time.sleep(REPLACE_WAIT)
 
 
 def save_state(state: dict, path=None) -> None:
@@ -622,7 +635,8 @@ def passes(cond, npc: dict, game: dict, groups: dict, pack_id: str = '') -> bool
     them before the game has checked them. Never raises."""
     try:
         return _passes(cond, npc, game, groups, pack_id) is True
-    except Exception:  # noqa: BLE001 - a bad condition never breaks a reply
+    except Exception as e:  # noqa: BLE001 - a bad condition never breaks a reply
+        K.log_failed(f"a condition of the knowledge pack '{pack_id}' could not be checked; it counts as not met", e)
         return False
 
 
@@ -744,7 +758,8 @@ def relevant(text: str, entries: list[dict]) -> list[dict]:
         found = _relevance['fn'](text, entries)
         ids = {id(e) for e in entries}
         return [e for e in found if id(e) in ids]
-    except Exception:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001
+        K.log_failed("the knowledge that fits a line is found by its keywords only", e)
         return keyword_relevance(text, entries)
 
 

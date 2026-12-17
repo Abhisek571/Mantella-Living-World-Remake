@@ -14,6 +14,14 @@ class VisionDefinitions:
         return ConfigValueBool("vision_enabled", "Vision", description, False)
     
     @staticmethod
+    def get_vision_when_config_value() -> ConfigValue:
+        description = """When NPCs get a picture of your screen, with `Vision` on.
+                        Automatic: with the Look action enabled, at the start of a talk, in a new place and when you ask ("look at this"); with the Look action disabled, with every reply.
+                        Only when I ask: never by itself.
+                        Every reply: always. Every picture costs tokens."""
+        return ConfigValueSelection("vision_when", "When NPCs See Your Screen", description, "Automatic", ["Automatic", "Only when I ask", "Every reply"])
+
+    @staticmethod
     def get_low_resolution_mode_config_value() -> ConfigValue:
         description = "Resizes the image to 512x512 pixels (cropping the edges of the longest side). Enable this setting to lower API costs and improve performance."
         return ConfigValueBool("low_resolution_mode", "Low Resolution Mode", description, True, tags=[ConfigValueTag.share_row])

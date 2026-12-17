@@ -8,9 +8,9 @@ from pathlib import Path
 SERVER = Path(sys.argv[1])
 sys.path.insert(0, str(SERVER))
 import living_world
-from living_world import lw_state, memory, memory_ui, server_status, settings
+from living_world import lw_state, memory, memory_reply, memory_ui, server_status, settings
 living_world.embed.use(None)  # no memory search model here, and never a download from a test
-memory.SUMMARY_RETRY_SECONDS = 0  # retried summary calls without the real wait
+memory_reply.SUMMARY_RETRY_SECONDS = 0  # retried summary calls without the real wait
 
 FAILS = []
 def check(name, cond, detail=''):

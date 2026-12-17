@@ -74,7 +74,7 @@ def quote(text):  # MLWW_Util.Quote
 def to_python(expr):
     expr = re.sub(r'\(MLWW_Util\.IsThalmor\((\w+)\) as int\)', r'pint(\1.thalmor)', expr)
     expr = re.sub(r'\(\(now \* 1000\.0\) as int\)', 'pint(now * 1000.0)', expr)
-    expr = expr.replace('MLWW_Util.', '').replace('.GetFormID()', '.GetFormID()')
+    expr = expr.replace('MLWW_Util.', '').replace('MLWW_Common.', '').replace('.GetFormID()', '.GetFormID()')
     return expr
 
 
@@ -94,7 +94,7 @@ check('a writer waits for the other one in steps of at least 0.1 s (shorter Papy
       _waits and min(_waits) >= 0.1 and all('LockCrimes()' in f for f in (append_fn, func('GameLoaded'))), _waits)
 place_expr = expr_after(place_fn, 'Return ')
 wit_head = expr_after(wit_fn, 'out += "{')
-wit_minor = expr_after(wit_fn, 'If a.IsChild()\n\t\t\t\tout += ')
+wit_minor = expr_after(wit_fn, 'If MLWW_Common.IsMinor(a)\n\t\t\t\tout += ')
 wit_name = expr_after(wit_fn, 'Else\n\t\t\t\tout += ')
 crime_expr = expr_after(crime_fn, 'string row = ')
 death_expr = expr_after(death_fn, 'string row = ')
@@ -245,7 +245,7 @@ check('only on a game load, after Register freed the lock; a new game (OnInit) t
       re.search(r'Event OnPlayerLoadGame\(\).*?job\.Register\(\)\s+job\.GameLoaded\(\)', alias, re.S) and 'GameLoaded' not in func('Register'))
 
 # --- rules in the code -------------------------------------------------------------------------------------------------
-check('a child is never a victim', 'akVictim.IsChild()' in crime_fn and 'akDead.IsChild()' in death_fn)
+check('a child is never a victim', 'MLWW_Common.IsMinor(akVictim)' in crime_fn and 'MLWW_Common.IsMinor(akDead)' in death_fn)
 check('the party, creatures and the player are not victims', 'akVictim.IsPlayerTeammate()' in crime_fn and '"ActorTypeNPC"' in crime_fn
       and 'akVictim == PlayerRef' in crime_fn)
 check('one attack row per person per day, replaced by a murder that day',
@@ -267,7 +267,7 @@ check('a hood that hides the player marks the crime row (masked, as the Hub read
       and murder.get('masked') == 0
       and 'Function Masked()' in PERSONAL and 'world.Fame(hold) >= 3 || world.IsThane(hold)' in PERSONAL)
 check("the player's followers are never witnesses (teammate or current follower faction, also when waiting)",
-      '!InParty(a)' in wit_fn and 'Function InParty(Actor akActor)' in PERSONAL and 'GetFactionRank(current) >= 0' in PERSONAL
+      '!InParty(a)' in wit_fn and 'Function InParty(Actor akActor)' in PERSONAL and 'Return MLWW_Common.IsFollower(akActor)' in PERSONAL
       and '!a.IsPlayerTeammate()' not in wit_fn)
 UTIL = Path(os.path.join(ROOT, 'Source', 'Scripts', 'MLWW_Util.psc')).read_text(encoding='utf-8')
 town_fn = (re.search(r'(?m)^Location Function TownOf\(.*?^EndFunction', UTIL, re.S) or re.match('', '')).group(0)

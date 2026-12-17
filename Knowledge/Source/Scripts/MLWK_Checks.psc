@@ -99,9 +99,7 @@ Function WriteVisits(Actor akNpc, string asBase)
 EndFunction
 
 Event OnNpcAdded(Form akActor)
-	If StorageUtil.GetIntValue(None, "MLW_TimingOn", 0) == 1  ; speed testing (off by default): one stage-time row
-		MiscUtil.WriteToFile("Data/SKSE/Plugins/StorageUtilData/MantellaLivingWorld/timing_game.csv", StorageUtil.GetIntValue(None, "MLW_TimingTalk", 0) + "," + Utility.GetCurrentRealTime() + ",MLWK_Checks,OnNpcAdded_start,\n", true, false)
-	EndIf
+	MLWK_Common.TimingRow("MLWK_Checks", "OnNpcAdded_start")
 	Actor npc = akActor as Actor
 	Actor player = Game.GetPlayer()
 	If !npc || npc == player
@@ -137,7 +135,7 @@ Event OnNpcAdded(Form akActor)
 		i += 1
 	EndWhile
 	WriteOwnedCells()
-	string base = BaseId(npc)
+	string base = MLWK_Common.BaseId(npc)
 	DropOldLists(npc, base)
 	WriteVisits(npc, base)
 	WriteSkills(npc, base)
@@ -155,9 +153,7 @@ Event OnNpcAdded(Form akActor)
 		i += 1
 	EndWhile
 	JsonUtil.Save(CHECKED)
-	If StorageUtil.GetIntValue(None, "MLW_TimingOn", 0) == 1  ; speed testing (off by default): one stage-time row
-		MiscUtil.WriteToFile("Data/SKSE/Plugins/StorageUtilData/MantellaLivingWorld/timing_game.csv", StorageUtil.GetIntValue(None, "MLW_TimingTalk", 0) + "," + Utility.GetCurrentRealTime() + ",MLWK_Checks,OnNpcAdded_end,\n", true, false)
-	EndIf
+	MLWK_Common.TimingRow("MLWK_Checks", "OnNpcAdded_end")
 EndEvent
 
 ;------------------------------------------------------------------------------------------------------------------
@@ -440,15 +436,3 @@ int Function HexValue(string asHex)
 	Return value
 EndFunction
 
-; The NPC's base id as the Integration Hub names their file: the last 6 hex digits of the base form id.
-string Function BaseId(Actor akNpc)
-	string digits = "0123456789ABCDEF"
-	int value = akNpc.GetActorBase().GetFormID()
-	string out = ""
-	int i = 2
-	While i < 8
-		out += StringUtil.GetNthChar(digits, Math.LogicalAnd(Math.RightShift(value, 28 - i * 4), 15))
-		i += 1
-	EndWhile
-	Return out
-EndFunction

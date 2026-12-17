@@ -28,6 +28,9 @@ VirtualMachineAdapter:
     - MutagenObjectType: ScriptObjectProperty
       Name: MLWQ_FollowerObjective
       Object: 000816:Mantella Living World - Quests.esp
+    - MutagenObjectType: ScriptObjectProperty
+      Name: MLWQ_AllowWork
+      Object: 000817:Mantella Living World - Quests.esp
   FileName: ''
   Aliases:
   - Property:

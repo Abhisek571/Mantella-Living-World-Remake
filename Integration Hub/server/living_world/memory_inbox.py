@@ -11,6 +11,7 @@ import hashlib
 from . import memory
 
 PREFIX = 'memory_add_'
+MOMENT = 'memory_add_moment_'  # ...and one of these is a moment lived through together (moments.py), kept for good
 MAX_PER_TALK = 10  # entries taken from one NPC's file at one talk start
 
 
@@ -46,6 +47,7 @@ def take(store, name: str, ref_id: str, npc: dict) -> int:
     for key, day, importance, text in entries(npc):
         mark = hashlib.sha1(text.encode('utf-8')).hexdigest()[:10]
         if memory.add_memory(store, name, ref_id, text, source='seen', day=day + memory.MANTELLA_DAY, importance=importance,
-                             key=f"{key} {day} {mark}", kind='experience'):
+                             key=f"{key} {day} {mark}", kind='experience',
+                             flags={'moment': key.startswith(MOMENT)}):
             added += 1
     return added

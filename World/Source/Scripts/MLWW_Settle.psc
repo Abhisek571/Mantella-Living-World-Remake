@@ -67,7 +67,7 @@ bool Function PayFromPurse(int aiRow, Actor akDebtor, bool abDue) global
 	EndIf
 	MLWW_Debts.Paid(aiRow, gold)
 	If akDebtor.IsPlayerTeammate()
-		MLWW_Util.Hud(MLWW_Debts.Text(aiRow, "who_name") + " paid " + MLWW_Debts.Text(aiRow, "whom_name") + " " + MLWW_DebtText.Sum(gold))
+		MLWW_Common.Hud(MLWW_Debts.Text(aiRow, "who_name") + " paid " + MLWW_Debts.Text(aiRow, "whom_name") + " " + MLWW_DebtText.Sum(gold))
 	EndIf
 	Return !MLWW_Debts.IsOpen(aiRow)
 EndFunction
@@ -92,7 +92,7 @@ Function SendCollectors(int aiRow, Actor akDebtor) global
 	EndIf
 	Visited(aiRow, "left", 0)
 	If akDebtor.IsPlayerTeammate()
-		MLWW_Util.Hud("Collectors asked " + akDebtor.GetDisplayName() + " for the " + MLWW_DebtText.Sum(MLWW_Debts.Left(aiRow)) + " owed to " + MLWW_Debts.Text(aiRow, "whom_name"))
+		MLWW_Common.Hud("Collectors asked " + akDebtor.GetDisplayName() + " for the " + MLWW_DebtText.Sum(MLWW_Debts.Left(aiRow)) + " owed to " + MLWW_Debts.Text(aiRow, "whom_name"))
 	EndIf
 EndFunction
 

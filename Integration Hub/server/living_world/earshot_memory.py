@@ -89,6 +89,11 @@ def hidden_from(marker: dict | None, name: str) -> str:
     return ''
 
 
+def _log_failed(what: str, error: Exception) -> None:
+    from . import lw_state  # only here: Direct AI Connect's test reads this file on its own
+    lw_state.log_failed(what, error)
+
+
 def redacted(message, name: str):
     """The message as `name` heard it: the same object when they heard it, else a copy with the player's words
     replaced (its events, the marker among them, are kept)."""
@@ -99,7 +104,8 @@ def redacted(message, name: str):
         changed = copy.copy(message)
         changed.text = replacement
         return changed
-    except Exception:
+    except Exception as e:
+        _log_failed(f"a line {name} did not hear could not be taken out of their memory", e)
         return message  # an odd message type: kept as it is rather than lost
 
 
@@ -125,7 +131,8 @@ def has_markers(thread) -> bool:
     """True when any line of the thread carries a hearing marker. Never raises."""
     try:
         return any(marker_of(message) for message in thread.get_talk_only(include_system_generated_messages=True))
-    except Exception:
+    except Exception as e:
+        _log_failed("who heard which line could not be read; everyone counts as having heard all", e)
         return False
 
 
@@ -141,6 +148,7 @@ def as_heard(threads: dict) -> dict:
             heard = copy.copy(params)
             heard.messages = HeardThread(params.messages, name)
             result[name] = heard
-        except Exception:
+        except Exception as e:
+            _log_failed(f"the talk as {name} heard it could not be made; they remember all of it", e)
             result[name] = params
     return result

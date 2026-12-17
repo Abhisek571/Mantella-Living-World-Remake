@@ -16,6 +16,7 @@ them while the command held (at least AROUND_DAYS)."""
 import logging
 import re
 
+from . import game_names, lw_state
 from . import worldlog as W
 
 logger = logging.getLogger('Mantella')
@@ -48,7 +49,8 @@ def _commands(store, commands=None) -> list[dict]:
     try:
         from . import command
         return command.load(store)['commands']
-    except Exception:
+    except Exception as e:
+        lw_state.log_failed("the absolute commands could not be read; nobody notices anything strange", e)
         return []
 
 
@@ -82,7 +84,8 @@ def shared_memories(store, observer: dict, subject: dict) -> int:
     try:
         from . import memory
         data = memory._peek(store, observer['name'], observer['ref'])
-    except Exception:
+    except Exception as e:
+        lw_state.log_failed(f"the memories of {observer.get('name')} could not be read; nothing strange is noticed", e)
         return 0
     first = (subject.get('name') or '').split(' ')[0]
     if len(first) < 3:
@@ -159,7 +162,6 @@ def text(store, speakers=None, player: str = '', characters=None, now=None, comm
     """Lines for the newest message: for each NPC in the talk, about each other NPC here under an enchantment, and
     about absent ties of theirs who are (at most MAX_LINES). '' when there is nothing. Never raises."""
     try:
-        from . import lw_state
         if speakers is None:
             speakers = lw_state.load_conversation()
         player = player or lw_state.load_player_name() or 'the player'
@@ -197,9 +199,6 @@ def text(store, speakers=None, player: str = '', characters=None, now=None, comm
 
 
 def _player_illusion():
-    try:
-        from . import contracts, lw_state
-        value = contracts.game_flat(lw_state._read('conversation.json')).get('player_illusion')  # keys without case
-        return value if isinstance(value, int) and not isinstance(value, bool) else None
-    except Exception:
-        return None
+    from . import contracts
+    value = contracts.game_flat(lw_state._read(game_names.CONVERSATION)).get('player_illusion')  # keys without case
+    return value if isinstance(value, int) and not isinstance(value, bool) else None

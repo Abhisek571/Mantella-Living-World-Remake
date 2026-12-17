@@ -8,23 +8,13 @@ Hud alone is for a module's own notifications, so the one switch covers them too
 
 ; The HUD line, when "Action notifications" is on (a missing global counts as on).
 Function Hud(string asText) global
-	If asText == ""
-		Return
-	EndIf
-	GlobalVariable on = Game.GetFormFromFile(0x00080D, "Mantella Living World - Integration Hub.esp") as GlobalVariable
-	If !on || on.GetValueInt() != 0
-		Debug.Notification(asText)
-	EndIf
+	MLW_Common.Hud(asText)
 EndFunction
 
 ; The HUD line and the event line for the talk; either may be "".
 Function Result(string asHud, string asFact) global
 	Hud(asHud)
 	If asFact != ""
-		int handle = ModEvent.Create("MantellaAddEvent")
-		If handle
-			ModEvent.PushString(handle, asFact)
-			ModEvent.Send(handle)
-		EndIf
+		MLW_Common.AddEvent(asFact)
 	EndIf
 EndFunction

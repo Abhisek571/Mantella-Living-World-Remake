@@ -5,7 +5,7 @@ file under "asked" (count per topic, newest last, at most MAX_TOPICS), "asked_da
 "asked_talk" (the talk it last came up in, so a save loaded from before that talk does not count it)."""
 import re
 
-from . import memory, timeline
+from . import annoyances, memory, timeline
 
 # Capitalized words, joined by "of" / "the" (Jarl of Whiterun, Bleak Falls Barrow).
 _NAME = re.compile(r"[A-Z][\w'-]+(?:\s+(?:of\s+|the\s+)?[A-Z][\w'-]+)*")
@@ -126,10 +126,11 @@ class Tracker:
             return ''
         self.seen.update(new)
         lines = []
+        remark = annoyances.group_on('reminders')
         for name, ref_id in _answering(messages, people):
             with store.lock(name, ref_id):  # the memory file: never saved over a talk or a hide saved meanwhile
                 lines += self._count_topics(store, name, ref_id, new, player, today)
-        return '\n'.join(lines)
+        return '\n'.join(lines) if remark else ''  # counted all the same, for when it is switched on again
 
     @staticmethod
     def _count_topics(store, name: str, ref_id: str, new: list[str], player: str, today) -> list[str]:

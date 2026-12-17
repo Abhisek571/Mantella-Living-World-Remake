@@ -215,7 +215,7 @@ start = source[source.index('def __start_generating_npc_sentences'):source.index
 check('first speaker reset when a reply starts', 'self.__reply_first_speaker = None' in start)
 player = source[source.index('def process_player_input'):source.index('def __get_mic_prompt')]
 hear = source[source.index('def hear_player'):source.index('def _publish_hearing')]
-check('addressee taken from the player line', 'hear_player(player_text,' in player and 'named_addressee(text, npcs)' in hear
+check('addressee taken from the player line', 'hear_player(spoken,' in player and 'named_addressee(text, npcs)' in hear
       and "self.__addressee = heard['addressee']" in player)
 gm = (BACKEND / 'src/game_manager.py').read_text(encoding='utf-8')
 check('action-only log names the speakers', 'speaker(s)=' in gm)

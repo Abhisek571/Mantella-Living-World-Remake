@@ -28,14 +28,14 @@ import re
 import threading
 import time
 
-from . import action_filter, lw_state
+from . import action_filter, game_names, lw_state
 
 logger = logging.getLogger('Mantella')
 
 DIR = 'world'
 LOG_FILE = 'log.json'
 PEOPLE_FILE = 'people.json'
-MAX_EVENTS = 1000  # per save; the oldest go first
+MAX_EVENTS = 1000  # per save; the ones written longest ago go first
 MAX_PEOPLE = 4000
 MAX_TEXT = 400
 PLAYER = 'player'
@@ -275,17 +275,7 @@ def _write(path, data) -> bool:
     try:
         lw_state.guard_save(path)
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        temp = f"{path}.{os.getpid()}-{threading.get_ident()}.tmp"
-        with open(temp, 'w', encoding='utf-8', errors='replace') as f:
-            json.dump(data, f, ensure_ascii=False, indent=1)
-        for attempt in range(50):
-            try:
-                os.replace(temp, path)
-                break
-            except PermissionError:
-                if attempt == 49:
-                    raise
-                time.sleep(0.02)
+        lw_state.save_json(path, data)
         _cache[path] = (_read_stamp(path), copy.deepcopy(data))
         return True
     except OSError as e:
@@ -341,6 +331,18 @@ def find(store, event_id: str) -> dict | None:
     return next((e for e in events(store) if e['id'] == event_id), None)
 
 
+def _newest_logged(rows: list) -> list:
+    """The MAX_EVENTS events written last, in the order they stand (by game day). Not the ones with the highest game day:
+    after loading an older save, what happens now has a lower day than everything of the save the player went back from."""
+    if len(rows) <= MAX_EVENTS:
+        return rows
+    def written(i):  # 0 for an event from before 'logged' was kept
+        logged = rows[i].get('logged') if isinstance(rows[i], dict) else None
+        return logged if isinstance(logged, (int, float)) else 0
+    kept = set(sorted(range(len(rows)), key=written)[-MAX_EVENTS:])
+    return [row for i, row in enumerate(rows) if i in kept]
+
+
 def change_log(store, fn, events_changed=True):
     """Runs fn(log) on a fresh copy under the lock and saves it when fn returns a true value; returns that value.
     events_changed=False: only who-knows marks changed (the per-talk cache of news.catch_up stays valid)."""
@@ -356,7 +358,7 @@ def change_log(store, fn, events_changed=True):
             data['version'] = _int(data.get('version')) + 1
             if events_changed:
                 data['eversion'] = _int(data.get('eversion')) + 1
-            data['events'] = data['events'][-MAX_EVENTS:]
+            data['events'] = _newest_logged(data['events'])
             _write(path, data)
         return result
 
@@ -471,24 +473,12 @@ def hold_of_place(name) -> str:
 
 def load_ties() -> dict:
     """{base: {name, home, day, ties: [{kind, base, name}]}} from ties.json (Relationships); {} without it."""
+    from . import contracts
     try:
-        from . import contracts
         return contracts.load_ties()
     except Exception as e:
-        logger.warning(f"Living World: contracts could not read the ties; ties.json is read directly ({e})")
-    try:  # the same shape read directly (spec 12a), for when contracts.py is not there
-        from . import lw_state
-        data = lw_state._read('ties.json')
-    except Exception:
+        lw_state.log_failed("ties.json could not be read; nobody counts as family or friend", e)
         return {}
-    out = {}
-    for key, value in (data or {}).items():
-        base = base_key(key)
-        if base and isinstance(value, dict):
-            ties = [{'kind': norm(t.get('kind')), 'base': base_key(t.get('base')), 'name': _text(t.get('name'), 80)}
-                    for t in value.get('ties') or [] if isinstance(t, dict)]
-            out[base] = {'name': _text(value.get('name'), 80), 'home': _text(value.get('home'), 160), 'ties': ties}
-    return out
 
 
 TIE_ORDER = ('spouse', 'parent', 'child', 'sibling', 'household', 'courting', 'works_for', 'employs', 'cousin')
@@ -508,7 +498,8 @@ def ties_for(me: dict, ties: dict | None = None, people: dict | None = None) -> 
         try:
             from . import contracts
             listed = contracts.ties_of(base, ties)
-        except Exception:
+        except Exception as e:
+            lw_state.log_failed(f"the ties of {base} are read without the other mods' rows", e)
             listed = list((ties.get(base) or {}).get('ties') or [])
             for other, entry in ties.items():
                 for t in entry.get('ties') or []:
@@ -786,7 +777,8 @@ def text_names_child(store, text: str, present=()) -> bool:
             if named(name) and entry.get('minor'):
                 involved.append(person(name, entry.get('base'), entry.get('ref'), minor=True))
         return _names_child({'involved': involved, 'present': present, 'true_text': text, 'public_text': ''}, people)
-    except Exception:
+    except Exception as e:
+        lw_state.log_failed("whether a text names a child could not be checked; it is stored nowhere", e)
         return True  # unsure: stored nowhere
 
 
@@ -862,21 +854,7 @@ def log_event(store, kind: str, true_text: str, public_text: str = '', day=None,
         public_text = _text(public_text)
         if not true_text and not public_text:
             return None
-        day = _float(day, -1.0)
-        place = place if isinstance(place, dict) else {}
-        event = {'id': _text(event_id, 80) or (kind + '-' + hashlib.sha1(f"{kind}|{day:.3f}|{true_text}".encode('utf-8')).hexdigest()[:12]),
-                 'kind': kind, 'day': day,
-                 'place': {'location': _text(place.get('location'), 120), 'town': _text(place.get('town'), 80),
-                           'hold': norm_hold(place.get('hold')) or _text(place.get('hold'), 40)},
-                 'involved': _people_list(involved), 'present': _people_list(present),
-                 'true_text': true_text or public_text, 'public_text': public_text,
-                 'size': size if size in ('small', 'big') else decide_size(kind, **(flags or {})),
-                 'wipes': [], 'known': {}, 'retracted': False, 'logged': time.time()}
-        event.update(_stamp_now(store))  # loading a save from before this sets it aside (timeline.py)
-        event['importance'] = importance if isinstance(importance, (int, float)) else importance_of(event['size'])
-        for k, v in (flags or {}).items():
-            if k not in event and isinstance(v, (str, int, float, bool)):
-                event[k] = v
+        event = _new_event(store, kind, true_text, public_text, day, place, involved, present, size, importance, event_id, flags or {})
         if kind in NO_CHILD_KINDS and _names_child(event, read_people(store)):
             logger.log(23, f"Living World: a {kind} event naming a child is not kept in the world log")
             return None
@@ -887,33 +865,7 @@ def log_event(store, kind: str, true_text: str, public_text: str = '', day=None,
         if children:  # remembered as children, so news about them and to them follows the child rules
             note_people(store, children)
         knowers = _people_list(known)
-
-        def apply(log):
-            old = next((e for e in log['events'] if e.get('id') == event['id']), None)
-            if old is not None and old.get('retracted'):
-                return False
-            target = old if old is not None else event
-            changed = old is None
-            if old is not None:
-                for p in event['present']:
-                    if not any(same(p, o) for o in old.setdefault('present', [])):
-                        old['present'].append(p)
-                        changed = True
-            for p in knowers:
-                key = known_key(p)
-                if p['key'] == PLAYER or key in target.setdefault('known', {}) or any(
-                        isinstance(v, dict) and ident_match(weak_idents(p), known_idents(k, v)) for k, v in target['known'].items()):
-                    continue
-                target['known'][key] = {'how': how_known, 'since': event['day'], 'by': '', 'mem': '', 'name': p['name'],
-                                        'ref': p['ref'], 'base': p['base']}
-                if p.get('minor'):
-                    target['known'][key]['minor'] = 1
-                changed = True
-            if old is None:
-                log['events'].append(event)
-                log['events'].sort(key=lambda e: _float(e.get('day')))
-            return changed
-        change_log(store, apply)
+        change_log(store, lambda log: _put_event(log, event, knowers, how_known))
         found = find(store, event['id'])
         return copy.deepcopy(found) if found and not found.get('retracted') else None
     except Exception as e:
@@ -921,12 +873,62 @@ def log_event(store, kind: str, true_text: str, public_text: str = '', day=None,
         return None
 
 
+def _new_event(store, kind, true_text, public_text, day, place, involved, present, size, importance, event_id, flags) -> dict:
+    """The log's row of log_event's event, before anyone knows it."""
+    day = _float(day, -1.0)
+    place = place if isinstance(place, dict) else {}
+    event = {'id': _text(event_id, 80) or (kind + '-' + hashlib.sha1(f"{kind}|{day:.3f}|{true_text}".encode('utf-8')).hexdigest()[:12]),
+             'kind': kind, 'day': day,
+             'place': {'location': _text(place.get('location'), 120), 'town': _text(place.get('town'), 80),
+                       'hold': norm_hold(place.get('hold')) or _text(place.get('hold'), 40)},
+             'involved': _people_list(involved), 'present': _people_list(present),
+             'true_text': true_text or public_text, 'public_text': public_text,
+             'size': size if size in ('small', 'big') else decide_size(kind, **flags),
+             'wipes': [], 'known': {}, 'retracted': False, 'logged': time.time()}
+    event.update(_stamp_now(store))  # loading a save from before this sets it aside (timeline.py)
+    event['importance'] = importance if isinstance(importance, (int, float)) else importance_of(event['size'])
+    for k, v in flags.items():
+        if k not in event and isinstance(v, (str, int, float, bool)):
+            event[k] = v
+    return event
+
+
+def _put_event(log: dict, event: dict, knowers: list[dict], how_known: str) -> bool:
+    """Adds the event to the log, or only its people when it is there already (a retracted one stays as it is). True when
+    the log changed."""
+    old = next((e for e in log['events'] if e.get('id') == event['id']), None)
+    if old is not None and old.get('retracted'):
+        return False
+    target = old if old is not None else event
+    changed = old is None
+    if old is not None:
+        for p in event['present']:
+            if not any(same(p, o) for o in old.setdefault('present', [])):
+                old['present'].append(p)
+                changed = True
+    for p in knowers:
+        key = known_key(p)
+        if p['key'] == PLAYER or key in target.setdefault('known', {}) or any(
+                isinstance(v, dict) and ident_match(weak_idents(p), known_idents(k, v)) for k, v in target['known'].items()):
+            continue
+        target['known'][key] = {'how': how_known, 'since': event['day'], 'by': '', 'mem': '', 'name': p['name'],
+                                'ref': p['ref'], 'base': p['base']}
+        if p.get('minor'):
+            target['known'][key]['minor'] = 1
+        changed = True
+    if old is None:
+        log['events'].append(event)
+        log['events'].sort(key=lambda e: _float(e.get('day')))
+    return changed
+
+
 def _cover_of(store, event: dict) -> str:
     """The id of the custom event whose cover ("unseen:") was on in this event's place at its time, '' for none."""
     try:
         from . import effects
         return effects.cover_at(store, event['place'], event['day'])
-    except Exception:
+    except Exception as e:
+        lw_state.log_failed("whether a custom event hides this could not be read", e)
         return ''
 
 
@@ -934,7 +936,8 @@ def _stamp_now(store) -> dict:
     try:
         from . import timeline
         return timeline.stamp_now(store)
-    except Exception:
+    except Exception as e:
+        lw_state.log_failed("the running talk could not be read; an event goes without it", e)
         return {}
 
 
@@ -943,7 +946,8 @@ def branch_of(store):
     try:
         from . import timeline
         return timeline.current(store)
-    except Exception:
+    except Exception as e:
+        lw_state.log_failed("the loaded save's talks could not be read; every event counts", e)
         return None
 
 
@@ -953,7 +957,8 @@ def usable(event: dict, branch) -> bool:
     try:
         from . import timeline
         return timeline.usable(branch, event)
-    except Exception:
+    except Exception as e:
+        lw_state.log_failed("whether an event belongs to the loaded save could not be read; it counts", e)
         return True
 
 
@@ -965,12 +970,9 @@ def retract(store, event_id: str, by: str = 'taken back') -> int:
         if event is None or event.get('retracted'):
             return 0
         hidden = 0
-        try:
-            from . import memory
-        except Exception:
-            memory = None
-        for key, k in (event.get('known') or {}).items():
-            if memory is not None and k.get('mem') and k.get('name') and k.get('ref'):
+        from . import memory
+        for k in (event.get('known') or {}).values():
+            if k.get('mem') and k.get('name') and k.get('ref'):
                 found = memory.hide_matching(store, k['name'], k['ref'], k.get('text') or event.get('public_text') or '',
                                              limit=1, by='world news', note=by, only={k['mem']})
                 hidden += len(found)
@@ -1077,7 +1079,8 @@ def from_marriages(store, player: str, rows=None) -> int:
         try:  # the same reader the release flow uses (contracts.py): plain lists and JsonUtil's typed shape
             from . import contracts
             rows = contracts.load_marriages(player=player or '')
-        except Exception:
+        except Exception as e:
+            lw_state.log_failed("marriages.json could not be read; no wedding is logged now", e)
             rows = []
     if not player:
         rows = [r for r in rows if isinstance(r, dict) and not r.get('player')]
@@ -1094,10 +1097,7 @@ def from_battle(store, fight: dict, player: str = '') -> list[dict]:
     going on gives only its killings, at once: those in it so far saw it and learn it at their next talk as seen (the
     fight's own account says nothing of a killing until it is over), however long the fight goes on."""
     out = []
-    try:
-        from . import battle
-    except Exception:
-        return out
+    from . import battle
     if not isinstance(fight, dict) or not fight.get('id'):
         return out
     going_on = bool(_int(fight.get('active')))
@@ -1115,17 +1115,7 @@ def from_battle(store, fight: dict, player: str = '') -> list[dict]:
     pname = player or next((f['name'] for f in fighters if f.get('role') == 'player'), 'the player')
     end = _float(fight.get('end'))
     if battle.memorable(fight) and not going_on:
-        ours, theirs = battle._sides(fight, 0)
-        flags = {'dragon': any(_int(f.get('dragon')) for f in theirs), 'unique': any(_int(f.get('unique')) for f in theirs),
-                 'death': any(_int(f.get('dead')) for f in ours), 'foes': len(theirs), 'player_named': True}
-        flags['party_only'] = bystanders_recorded(fight, fighters) and not fight_spreads(fighters, flags)
-        at = f" at {place_name}" if place_name else ''
-        text = f"There was a fight{at}: {battle._sides_text(fight, None)}. {battle._dead_text(fight, None)}"
-        involved = [player_person(pname)] + [person(f['name'], f.get('base_id'), f['ref_id']) for f in theirs
-                                              if _int(f.get('unique')) or _int(f.get('dragon'))][:4]
-        public = '' if flags['party_only'] else text
-        event = log_event(store, 'fight', text, public, end, place, involved, present, event_id='fight-' + str(fight['id']),
-                          known=[p for p in present if p['key'] != PLAYER], flags=flags)
+        event = _log_fight(store, fight, fighters, pname, place, present, end)
         if event:
             out.append(event)
     player_refs = {f['ref_id'] for f in fighters if f.get('role') == 'player'}
@@ -1146,6 +1136,22 @@ def from_battle(store, fight: dict, player: str = '') -> list[dict]:
             if event:
                 out.append(event)
     return out
+
+
+def _log_fight(store, fight: dict, fighters: list, pname: str, place: dict, present: list[dict], end: float) -> dict | None:
+    """The one event of a memorable fight that is over."""
+    from . import battle
+    ours, theirs = battle._sides(fight, 0)
+    flags = {'dragon': any(_int(f.get('dragon')) for f in theirs), 'unique': any(_int(f.get('unique')) for f in theirs),
+             'death': any(_int(f.get('dead')) for f in ours), 'foes': len(theirs), 'player_named': True}
+    flags['party_only'] = bystanders_recorded(fight, fighters) and not fight_spreads(fighters, flags)
+    at = f" at {place['location']}" if place['location'] else ''
+    text = f"There was a fight{at}: {battle._sides_text(fight, None)}. {battle._dead_text(fight, None)}"
+    involved = [player_person(pname)] + [person(f['name'], f.get('base_id'), f['ref_id']) for f in theirs
+                                          if _int(f.get('unique')) or _int(f.get('dragon'))][:4]
+    public = '' if flags['party_only'] else text
+    return log_event(store, 'fight', text, public, end, place, involved, present, event_id='fight-' + str(fight['id']),
+                     known=[p for p in present if p['key'] != PLAYER], flags=flags)
 
 
 PARTY_ROLES = ('player', 'party', 'summon')  # World's battle roles of the player, followers / teammates and summons
@@ -1189,7 +1195,8 @@ def town_attack(store, fight: dict, fighters: list) -> dict | None:
     try:
         from . import battle
         _, theirs = battle._sides(fight, 0)
-    except Exception:
+    except Exception as e:
+        lw_state.log_failed("the sides of a fight could not be read; it is not logged as an attack on a town", e)
         return None
     hostile = [f for f in theirs if _int(f.get('hostile')) or _int(f.get('dragon'))]
     dragon = any(_int(f.get('dragon')) for f in hostile)
@@ -1227,9 +1234,9 @@ def from_cleared(store, row: dict, player: str) -> dict | None:
 def from_battles(store, fights=None, player: str = '') -> int:
     if fights is None:
         try:
-            from . import lw_state
             fights = lw_state.load_battles()
-        except Exception:
+        except Exception as e:
+            lw_state.log_failed("battles.json could not be read; no fight is logged now", e)
             fights = []
     count = 0
     for fight in fights or []:
@@ -1330,7 +1337,8 @@ def _memorable(fight: dict) -> bool:
     try:
         from . import battle
         return bool(battle.memorable(fight))
-    except Exception:
+    except Exception as e:
+        lw_state.log_failed("whether a fight is worth remembering could not be read; it is not logged", e)
         return False
 
 
@@ -1338,11 +1346,11 @@ def _follower(p: dict) -> bool:
     """One of the player's followers, as the Hub's game side writes it in their file (an older World listed them as
     witnesses): they were with the player, not onlookers who spread it. Never raises."""
     try:
-        from . import lw_state
         state = lw_state.load_npc(p.get('base')) if p.get('base') else None
         flag = (state or {}).get('follower')
         return isinstance(flag, int) and not isinstance(flag, bool) and flag > 0
-    except Exception:
+    except Exception as e:
+        lw_state.log_failed("whether a witness follows the player could not be read", e)
         return False
 
 
@@ -1380,7 +1388,8 @@ def _add_present(store, ref: str, people) -> bool:
     try:
         change_log(store, apply)
         return True
-    except Exception:
+    except Exception as e:
+        lw_state.log_failed("who saw a killing could not be added to the log", e)
         return False
 
 
@@ -1388,10 +1397,7 @@ def _mask_killing(store, ref: str, player: str) -> bool:
     """The logged killing of this person no longer names the player in what spreads (public text): a hood hid his
     face (World's murder row), as from_crime writes it; the named version stays for witnesses who know him. Never
     raises."""
-    try:
-        from . import memory
-    except Exception:
-        return False
+    from . import memory
 
     def apply(log):
         changed = False
@@ -1424,10 +1430,7 @@ def _killing_logged(store, ref: str) -> bool:
 
 def _fight_of(fights, ref: str, day: float) -> dict | None:
     """The recorded fight (battles.json, open or closed) this person died in around this day, else None."""
-    try:
-        from . import battle
-    except Exception:
-        return None
+    from . import battle
     for fight in fights or []:
         if not isinstance(fight, dict):
             continue
@@ -1441,10 +1444,7 @@ def _fight_of(fights, ref: str, day: float) -> dict | None:
 
 def _fight_people(fight, but=None) -> list[dict]:
     """Everyone in a recorded fight who saw it (not the player, not summons, not this victim)."""
-    try:
-        from . import battle
-    except Exception:
-        return []
+    from . import battle
     out = []
     for f in battle.fighters(fight) if isinstance(fight, dict) else []:
         if f.get('role') in ('player', 'summon'):
@@ -1479,24 +1479,15 @@ def from_crimes(store, player: str, data=None, fights=None, talk=None) -> int:
     if store is None or not player:
         return 0
     if data is None:
-        try:
-            from . import lw_state
-            data = lw_state._read('crimes.json')
-        except Exception:
-            data = {}
+        data = lw_state._read(game_names.CRIMES)
     if not isinstance(data, dict):
         return 0
     lowered = {str(k).lower(): v for k, v in data.items()}
-    mine = lambda r: isinstance(r, dict) and r.get('id') and norm(r.get('player')) == norm(player)
-    crimes = [r for r in (lowered.get('crimes') if isinstance(lowered.get('crimes'), list) else []) if mine(r)]
-    deaths = [r for r in (lowered.get('deaths') if isinstance(lowered.get('deaths'), list) else []) if mine(r)]
-    cleared = [r for r in (lowered.get('cleared') if isinstance(lowered.get('cleared'), list) else []) if mine(r)]
+    mine = lambda key: [r for r in (lowered.get(key) if isinstance(lowered.get(key), list) else [])
+                        if isinstance(r, dict) and r.get('id') and norm(r.get('player')) == norm(player)]
+    crimes = mine('crimes')
     if fights is None:
-        try:
-            from . import lw_state
-            fights = lw_state.load_battles()
-        except Exception:
-            fights = []
+        fights = lw_state.load_battles()
     victim_ref = lambda r: ref_key((r.get('victim') or {}).get('ref_id')) if isinstance(r.get('victim'), dict) else ''
     day_of = lambda r: int(max(0.0, _float(r.get('day'), 0.0)))
     murders = {(victim_ref(r), day_of(r)) for r in crimes if norm(r.get('crime')) == 'murder'}
@@ -1518,18 +1509,23 @@ def from_crimes(store, player: str, data=None, fights=None, talk=None) -> int:
         fight = _fight_of(fights, ref, day) if ref else None
         also = _talk_people(talk, day) + (_fight_people(fight) if fight else [])
         from_crime(store, row, player, also)
-    for row in deaths:
-        ref, day = ref_key(row.get('ref_id')), _float(row.get('day'))
-        fight = _fight_of(fights, ref, day) if ref else None
-        if fight is not None and not _int(fight.get('active')) and (find(store, 'fight-' + str(fight.get('id'))) or _memorable(fight)):
-            continue  # died in a closed fight that is (or is about to be) in the log: the fight event tells it
-        witnesses = list(row.get('witnesses') or []) + _talk_people(talk, day) + (_fight_people(fight) if fight else [])
-        from_death(store, row.get('base'), row.get('name'), day, _text(row.get('place'), 120),
-                   bool(row.get('by_player')), bool(row.get('unique')), witnesses, row.get('ref_id'),
-                   row.get('town'), row.get('hold'), _text(row['id'], 60) if str(row['id']).startswith('death-') else 'death-' + _text(row['id'], 60))
-    for row in cleared:  # dungeons and lairs cleared out (World): local news
+    for row in mine('deaths'):
+        _log_death_row(store, row, fights, talk)
+    for row in mine('cleared'):  # dungeons and lairs cleared out (World): local news
         from_cleared(store, row, player)
     return len({e['id'] for e in events(store)} - before)
+
+
+def _log_death_row(store, row: dict, fights, talk) -> None:
+    """One death row of crimes.json; left out when a closed fight that is (or is about to be) in the log tells it."""
+    ref, day = ref_key(row.get('ref_id')), _float(row.get('day'))
+    fight = _fight_of(fights, ref, day) if ref else None
+    if fight is not None and not _int(fight.get('active')) and (find(store, 'fight-' + str(fight.get('id'))) or _memorable(fight)):
+        return
+    witnesses = list(row.get('witnesses') or []) + _talk_people(talk, day) + (_fight_people(fight) if fight else [])
+    from_death(store, row.get('base'), row.get('name'), day, _text(row.get('place'), 120),
+               bool(row.get('by_player')), bool(row.get('unique')), witnesses, row.get('ref_id'),
+               row.get('town'), row.get('hold'), _text(row['id'], 60) if str(row['id']).startswith('death-') else 'death-' + _text(row['id'], 60))
 
 
 # --- reading other parts' files at talk start (no hook needed in them) -------------------------------------------------
@@ -1551,13 +1547,14 @@ def _read_done(store, source, stamp) -> None:
 def _running_talk(speakers) -> dict:
     """{open, time, speakers}: the talk the game says is running now (conversation.json), for who was there."""
     try:
-        from . import contracts, lw_state
-        data = contracts.game_flat(lw_state._read('conversation.json'))
+        from . import contracts
+        data = contracts.game_flat(lw_state._read(game_names.CONVERSATION))
         if speakers is None:
             speakers = lw_state.load_conversation()
-        return {'open': _int(data.get('talk_open')) == 1, 'time': _float(data.get('talk_time')),
+        return {'open': _int(data.get(game_names.TALK_OPEN)) == 1, 'time': _float(data.get(game_names.TALK_TIME)),
                 'speakers': [s for s in speakers or [] if isinstance(s, dict)]}
-    except Exception:
+    except Exception as e:
+        lw_state.log_failed("the running talk could not be read", e)
         return {}
 
 
@@ -1568,55 +1565,59 @@ def ingest(store, player: str = '', speakers=None) -> int:
     if store is None:
         return 0
     before = len(events(store))
-    try:
-        from . import lw_state
-        data_dir = getattr(lw_state, 'DATA_DIR', '')
-        stamp = (_stamp(os.path.join(data_dir, 'marriages.json')), player)
-        if _once(store, 'marriages', stamp):
-            from_marriages(store, player)
-            _read_done(store, 'marriages', stamp)
-        # crimes first: World's murder row (its witnesses, the hood) is the killing; a fight that has it adds its people
-        crimes_stamp = (_stamp(os.path.join(data_dir, 'crimes.json')), _stamp(os.path.join(data_dir, 'battles.json')), player)
-        if _once(store, 'crimes', crimes_stamp):
-            from_crimes(store, player, talk=_running_talk(speakers))
-            _read_done(store, 'crimes', crimes_stamp)
-        stamp = (_stamp(os.path.join(data_dir, 'battles.json')), player)
-        if _once(store, 'battles', stamp):
-            from_battles(store, None, player)
-            _read_done(store, 'battles', stamp)
-    except Exception as e:
-        logger.warning(f"Living World: the world log could not read marriages, fights or crimes ({e})")
-    try:
-        path = os.path.join(store.root, 'custom_events.json')
-        stamp = _stamp(path)
-        if _once(store, 'custom', stamp):
-            from . import events as custom
-            for row in custom.load(store):
-                from_custom_event(store, row, speakers, player)
-            _read_done(store, 'custom', stamp)
-    except Exception as e:
-        logger.warning(f"Living World: the world log could not read custom events ({e})")
-    try:
-        path = os.path.join(store.root, 'commands', 'commands.json')
-        stamp = _stamp(path)
-        if _once(store, 'commands', stamp):
-            from . import command
-            records = command.load(store)['commands']
-            ids = set()
-            for record in records:
-                ids.add(record['id'])
-                if record.get('status') == 'active' and record.get('forget'):
-                    from_command_wipe(store, record, player, record.get('forget_mode') or 'gap', speakers)
-            state_path = _path(store, 'commands_seen.json')
-            seen = _fresh(state_path, lambda: {'active': {}})
-            gone = [r for rid, r in (seen.get('active') or {}).items() if rid not in ids and isinstance(r, dict)]
-            for record in gone:
-                if not find(store, 'release-' + record['id']):
-                    from_command_release(store, record, 'unknown', player)
-            seen['active'] = {r['id']: {k: r.get(k) for k in ('id', 'text', 'npcs', 'given', 'until', 'forget')}
-                              for r in records if r.get('status') in ('checking', 'active')}
-            _write(state_path, seen)
-            _read_done(store, 'commands', stamp)
-    except Exception as e:
-        logger.warning(f"Living World: the world log could not read absolute commands ({e})")
+    for what, read in (('marriages, fights or crimes', _ingest_game_files), ('custom events', _ingest_custom_events),
+                       ('absolute commands', _ingest_commands)):
+        try:
+            read(store, player, speakers)
+        except Exception as e:
+            logger.warning(f"Living World: the world log could not read {what} ({e})")
     return max(0, len(events(store)) - before)
+
+
+def _ingest_game_files(store, player: str, speakers) -> None:
+    data_dir = getattr(lw_state, 'DATA_DIR', '')
+    stamp = (_stamp(os.path.join(data_dir, game_names.MARRIAGES)), player)
+    if _once(store, 'marriages', stamp):
+        from_marriages(store, player)
+        _read_done(store, 'marriages', stamp)
+    # crimes first: World's murder row (its witnesses, the hood) is the killing; a fight that has it adds its people
+    crimes_stamp = (_stamp(os.path.join(data_dir, game_names.CRIMES)), _stamp(os.path.join(data_dir, game_names.BATTLES)), player)
+    if _once(store, 'crimes', crimes_stamp):
+        from_crimes(store, player, talk=_running_talk(speakers))
+        _read_done(store, 'crimes', crimes_stamp)
+    stamp = (_stamp(os.path.join(data_dir, game_names.BATTLES)), player)
+    if _once(store, 'battles', stamp):
+        from_battles(store, None, player)
+        _read_done(store, 'battles', stamp)
+
+
+def _ingest_custom_events(store, player: str, speakers) -> None:
+    from . import events as custom
+    stamp = _stamp(os.path.join(store.root, custom.FILE))
+    if _once(store, 'custom', stamp):
+        for row in custom.load(store):
+            from_custom_event(store, row, speakers, player)
+        _read_done(store, 'custom', stamp)
+
+
+def _ingest_commands(store, player: str, speakers) -> None:
+    from . import command
+    stamp = _stamp(command.store_path(store))
+    if not _once(store, 'commands', stamp):
+        return
+    records = command.load(store)['commands']
+    ids = set()
+    for record in records:
+        ids.add(record['id'])
+        if record.get('status') == 'active' and record.get('forget'):
+            from_command_wipe(store, record, player, record.get('forget_mode') or 'gap', speakers)
+    state_path = _path(store, 'commands_seen.json')
+    seen = _fresh(state_path, lambda: {'active': {}})
+    gone = [r for rid, r in (seen.get('active') or {}).items() if rid not in ids and isinstance(r, dict)]
+    for record in gone:
+        if not find(store, 'release-' + record['id']):
+            from_command_release(store, record, 'unknown', player)
+    seen['active'] = {r['id']: {k: r.get(k) for k in ('id', 'text', 'npcs', 'given', 'until', 'forget')}
+                      for r in records if r.get('status') in ('checking', 'active')}
+    _write(state_path, seen)
+    _read_done(store, 'commands', stamp)

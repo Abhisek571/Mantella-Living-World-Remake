@@ -17,7 +17,7 @@ import time
 import urllib.error
 import urllib.request
 
-from . import net
+from . import lw_state, net
 
 VERSIONS_DIR = os.path.join('data', 'living_world', 'versions')
 CACHE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'update_check.json')
@@ -140,13 +140,10 @@ def check(days: int, versions_dir: str = VERSIONS_DIR, cache_path: str = CACHE_P
         latest.update(answer)
     except Exception as error:  # offline, timeout, Nexus down: keep the old answer, try again tomorrow
         logger.info(f'Living World: update check skipped ({type(error).__name__}), next try at the next due check')
-    tmp = cache_path + '.tmp'
     try:
-        with open(tmp, 'w', encoding='utf-8') as f:
-            json.dump({'checked': now, 'latest': latest}, f, indent=2)
-        os.replace(tmp, cache_path)
-    except OSError:
-        pass
+        lw_state.save_json(cache_path, {'checked': now, 'latest': latest}, indent=2, ensure_ascii=True)
+    except OSError as error:  # only the date of this check is lost: Nexus is asked again at the next start
+        logger.info(f'Living World: the update check could not be noted ({error})')
     return True
 
 

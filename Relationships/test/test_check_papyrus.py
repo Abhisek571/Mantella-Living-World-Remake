@@ -92,7 +92,7 @@ class CheckPapyrus(unittest.TestCase):
         path = os.path.join(self.root, LEDGER)
         with open(path, encoding='utf-8', newline='') as f:
             lines = f.read().split('\n')
-        minor = next(i for i, l in enumerate(lines) if 'If IsMinor(actors[i])' in l)
+        minor = next(i for i, l in enumerate(lines) if 'If MRB_Common.IsMinor(actors[i])' in l)
         for i in range(minor + 1, minor + 4):
             if lines[i].strip().startswith('Return'):
                 lines[i] = lines[i].replace('Return', 'Debug.Trace("x")', 1)

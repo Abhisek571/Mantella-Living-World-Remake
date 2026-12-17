@@ -112,8 +112,8 @@ Function Sync(Actor akNpc) global
 	If !base || !base.IsUnique()
 		Return
 	EndIf
-	string path = "MantellaLivingWorld/npc/" + MLWW_Util.BaseId(akNpc) + ".json"
-	If MLWW_Util.FileIsOthers(akNpc, path)
+	string path = MLWW_Common.NpcFile(akNpc)
+	If MLWW_Common.FileIsOthers(akNpc, path)
 		Return  ; akNpc need not be in a talk: their own next join writes these
 	EndIf
 	string player = MLWW_Util.PlayerName()
@@ -126,6 +126,7 @@ Function Sync(Actor akNpc) global
 	changed = Put(path, "fact_lender", -1, 2, MLWW_LoanMod.TermsText(akNpc)) || changed
 	changed = Put(path, "fact_debts", -1, 2, MLWW_DebtText.Debts(akNpc)) || changed
 	changed = Put(path, "fact_contracts", -1, 2, MLWW_DebtText.Contracts(akNpc)) || changed
+	changed = Put(path, "fact_safekeeping", DayOf(akNpc, "MLWW_KeepsSafeDay"), 2, StorageUtil.GetStringValue(akNpc, "MLWW_KeepsSafe")) || changed
 	; Merged into the lines above: removed from files written by older versions.
 	changed = Put(path, "fact_healed", -1, 1, "") || changed
 	changed = Put(path, "fact_friendly_fire", -1, 1, "") || changed

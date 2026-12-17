@@ -7,7 +7,6 @@ Each NPC also gets an appetite, rated once by Mantella from their bio: how many 
 in one session it takes to satisfy them.}
 
 ; Mantella mod events (see MantellaInterface.psc). Used by name so this needs no Mantella master.
-string Property EVENT_ADD_EVENT = "MantellaAddEvent" AutoReadOnly
 string Property EVENT_STARTED = "MantellaConversation_Started" AutoReadOnly
 string Property EVENT_ENDED = "MantellaConversation_Ended" AutoReadOnly
 string Property EVENT_NPC_ADDED = "MantellaConversation_NPC_Added" AutoReadOnly
@@ -149,7 +148,7 @@ EndFunction
 ; it is left as it is. Either way the snapshot is dropped.
 Event OnCheat(Form akNpc, string asWhat, float afValue)
 	Actor npc = akNpc as Actor
-	if !npc || npc == Game.GetPlayer() || IsMinor(npc) || !OSLLoaded()
+	if !npc || npc == Game.GetPlayer() || MantellaOSLA_Common.IsMinor(npc) || !OSLLoaded()
 		return
 	endif
 	if asWhat == "arousal"
@@ -177,15 +176,6 @@ Event OnCheat(Form akNpc, string asWhat, float afValue)
 	endif
 	RecheckActor(npc, false)
 EndEvent
-
-; Children are never close, never rated, never aroused. Some mods clear the child flag, so the race is checked too.
-bool Function IsMinor(Actor akActor)
-	if akActor.IsChild()
-		return true
-	endif
-	Race actorRace = akActor.GetRace()
-	return actorRace && StringUtil.Find(MiscUtil.GetRaceEditorID(actorRace), "Child") >= 0
-EndFunction
 
 ; Another module asks for an NPC's temperament (form pushed with the event).
 Event OnTierRequest(Form akForm)
@@ -345,7 +335,7 @@ EndFunction
 
 int Function TierFor(Actor akActor, int aiStanding)
 	; A child in the same conversation keeps everyone in it reserved.
-	if IsMinor(akActor) || (MinorInTalk() && _actors && _actors.Find(akActor) >= 0)
+	if MantellaOSLA_Common.IsMinor(akActor) || (MinorInTalk() && _actors && _actors.Find(akActor) >= 0)
 		return TIER_RESERVED
 	elseif IsOnDuty(akActor) || SpouseNearby(akActor) || PublicHushes(akActor)
 		return TIER_RESERVED
@@ -389,7 +379,7 @@ EndFunction
 ; Closeness is earned: friend or above, a follower or the Relationships module's
 ; say. Temperament never makes anyone close. An open group counts only while off duty.
 int Function GetStanding(Actor akActor)
-	if IsMinor(akActor)
+	if MantellaOSLA_Common.IsMinor(akActor)
 		return STANDING_STRANGER
 	elseif IsClose(akActor)
 		return STANDING_CLOSE
@@ -630,7 +620,7 @@ EndFunction
 ; Friend or above (vanilla rank 1+), a follower, the Relationships module's close
 ; status, or engaged/married/lover.
 bool Function IsClose(Actor akActor)
-	if IsMinor(akActor)
+	if MantellaOSLA_Common.IsMinor(akActor)
 		return false
 	endif
 	if akActor.GetRelationshipRank(Game.GetPlayer()) >= 1 || akActor.IsPlayerTeammate()
@@ -644,17 +634,12 @@ EndFunction
 
 ; Without OSL Aroused there is no arousal to read: no checks run and no lines are sent.
 bool Function OSLLoaded()
-	return PluginLoaded("OSLAroused.esp")
+	return MantellaOSLA_Common.PluginLoaded("OSLAroused.esp")
 EndFunction
 
 ; MRB_Close is only cleared by the Relationships module, so it is trusted only while that module is installed.
 bool Function RelationshipsLoaded()
-	return PluginLoaded(RELATIONSHIPS_PLUGIN)
-EndFunction
-
-; A full plugin (255 = not loaded) or a light one (65535 = not loaded) of this name is loaded.
-bool Function PluginLoaded(string asPlugin)
-	return Game.GetModByName(asPlugin) != 255 || Game.GetLightModByName(asPlugin) != 65535
+	return MantellaOSLA_Common.PluginLoaded(RELATIONSHIPS_PLUGIN)
 EndFunction
 
 ; The same test as the Hub's "intimate" action gate. With the Integration Hub its Intimacy setting and per-NPC choice
@@ -662,7 +647,7 @@ EndFunction
 ; rank, M.A.R.A.S engaged, married or lover, the Relationships module's dating or closer), an open group off duty, or
 ; the player's own "Always willing" for this NPC (StorageUtil MLW_Intimate = 1, set with the Hub's hotkey). Never a child.
 bool Function AllowsIntimacy(Actor akActor)
-	if IsMinor(akActor)
+	if MantellaOSLA_Common.IsMinor(akActor)
 		return false
 	endif
 	int hub = HubIntimacy(akActor)
@@ -710,7 +695,7 @@ bool Function IsIntimate(Actor akActor)
 	if akActor.GetRelationshipRank(player) >= 4
 		return true
 	endif
-	if PluginLoaded("TT_MARAS.esp")
+	if MantellaOSLA_Common.PluginLoaded("TT_MARAS.esp")
 		return MantellaOSLA_MARAS.IsIntimateStatus(akActor)
 	endif
 	return false
@@ -1030,22 +1015,9 @@ string Function Describe(Actor akActor, int band, int aiOldBand)
 	return ""
 EndFunction
 
-; A stranger's level: a private mood, never aimed at the player. Nothing below noticeably aroused.
-string Function PrivateMood(Actor akActor, int band, int aiOldBand)
-	string name = akActor.GetDisplayName()
-	if band >= 3
-		return name + " is in a strongly sensual mood today, a private feeling not about anyone here; " + Pronoun(akActor) + " keeps it to " + Reflexive(akActor) + " and acts as usual."
-	elseif band == 2
-		return name + " is in a warm, restless mood today, a private feeling not about anyone here; " + Pronoun(akActor) + " keeps it to " + Reflexive(akActor) + "."
-	elseif aiOldBand >= 2
-		return name + "'s restless mood has passed."
-	endif
-	return ""
-EndFunction
-
 ; An NPC's level, phrased by temperament. A stranger (not close, not in an open group) gets no line: a private mood
-; sent to every stranger read as the same template for several people in a row (live test), and it is none of the
-; talk's business. PrivateMood is kept for a later, rarer use.
+; sent to every stranger reads as the same template for several people in a row, and it is none of the
+; talk's business.
 string Function DescribeNpc(Actor akActor, int band, int tier, int aiStanding, int aiOldBand)
 	string name = akActor.GetDisplayName()
 	string p = Pronoun(akActor)
@@ -1084,11 +1056,7 @@ Function SendLine(string text)
 	if text == "" || MinorInTalk()
 		return
 	endif
-	int handle = ModEvent.Create(EVENT_ADD_EVENT)
-	if handle
-		ModEvent.PushString(handle, text)
-		ModEvent.Send(handle)
-	endif
+	MantellaOSLA_Common.AddEvent(text)
 EndFunction
 
 Function ClearTracked()
@@ -1194,7 +1162,7 @@ EndFunction
 ; ---------------------------------------------------------------------------
 
 Event OnMantellaStarted()
-	TimingRow("OnMantellaStarted_start")
+	MantellaOSLA_Common.TimingRow("MantellaOSLA_Main", "OnMantellaStarted_start")
 	; Saves made before the actions existed only registered the conversation events in OnInit.
 	RegisterEvents()
 	; The faction lists are resolved again once per talk, so a faction from a mod installed mid-playthrough is found.
@@ -1209,15 +1177,8 @@ Event OnMantellaStarted()
 	if OSLLoaded()
 		RegisterForSingleUpdate(CheckInterval)
 	endif
-	TimingRow("OnMantellaStarted_end")
+	MantellaOSLA_Common.TimingRow("MantellaOSLA_Main", "OnMantellaStarted_end")
 EndEvent
-
-; Speed testing (off by default): one stage-time row for this script.
-Function TimingRow(string asStage)
-	if StorageUtil.GetIntValue(None, "MLW_TimingOn", 0) == 1
-		MiscUtil.WriteToFile("Data/SKSE/Plugins/StorageUtilData/MantellaLivingWorld/timing_game.csv", StorageUtil.GetIntValue(None, "MLW_TimingTalk", 0) + "," + Utility.GetCurrentRealTime() + ",MantellaOSLA_Main," + asStage + ",\n", true, false)
-	endif
-EndFunction
 
 Event OnMantellaEnded()
 	_inConversation = false
@@ -1243,7 +1204,7 @@ Event OnMantellaNpcAdded(Form akForm)
 	if _actors.Find(npc) >= 0
 		return
 	endif
-	if IsMinor(npc)
+	if MantellaOSLA_Common.IsMinor(npc)
 		if _minors.Find(npc) < 0
 			bool first = !MinorInTalk()
 			int free = _minors.Find(None)
@@ -1358,7 +1319,7 @@ EndEvent
 ; Mantella's one-time rating of the speaker's appetite. Ignored once rated.
 Event OnRateAdvanced(Form akSpeaker, Form akConversation, int aiArguments)
 	Actor npc = akSpeaker as Actor
-	if !npc || npc == Game.GetPlayer() || GetAppetite(npc) > 0 || IsMinor(npc)
+	if !npc || npc == Game.GetPlayer() || GetAppetite(npc) > 0 || MantellaOSLA_Common.IsMinor(npc)
 		return
 	endif
 	int value = SKSE_HTTP.getInt(aiArguments, "appetite", 0)
@@ -1402,7 +1363,7 @@ EndEvent
 ; Climaxes another module counts (OStim Expansion's skipped scenes): form + count pushed with the event.
 Event OnAddClimaxesEvent(Form akNpc, int aiCount)
 	Actor npc = akNpc as Actor
-	if !npc || npc == Game.GetPlayer() || IsMinor(npc) || aiCount <= 0
+	if !npc || npc == Game.GetPlayer() || MantellaOSLA_Common.IsMinor(npc) || aiCount <= 0
 		return
 	endif
 	bool wasOver = IsOverwhelmed(npc)
@@ -1413,7 +1374,7 @@ EndEvent
 ; Real OStim climaxes, for any NPC, in or out of a conversation.
 Event OnOStimOrgasm(string asEventName, string asSceneID, float afThreadID, Form akSender)
 	Actor npc = akSender as Actor
-	if !npc || npc == Game.GetPlayer() || IsMinor(npc)
+	if !npc || npc == Game.GetPlayer() || MantellaOSLA_Common.IsMinor(npc)
 		return
 	endif
 	if OSLLoaded() && OSLArousedNative.IsInScene(Game.GetPlayer())
@@ -1468,7 +1429,7 @@ EndFunction
 ; Returns true when the arousal was changed. While the NPC is not in the mood (MoodBlocker) a raise is smaller, not
 ; refused: they are reluctant, and persuasion still works.
 bool Function ShiftArousal(Actor npc, float amount)
-	if !npc || npc == Game.GetPlayer() || IsMinor(npc) || !OSLLoaded()
+	if !npc || npc == Game.GetPlayer() || MantellaOSLA_Common.IsMinor(npc) || !OSLLoaded()
 		return false
 	endif
 	if amount > 0.0 && !AllowsIntimacy(npc)
@@ -1783,7 +1744,7 @@ Event OnAwwwEnded(string asEventName, string asSummary, float afNum, Form akSend
 		return
 	endif
 	Actor npc = AwwwTarget(akSender)
-	if !npc || IsMinor(npc) || GetStanding(npc) == STANDING_STRANGER
+	if !npc || MantellaOSLA_Common.IsMinor(npc) || GetStanding(npc) == STANDING_STRANGER
 		return
 	endif
 	float amount = TouchArousal(asSummary)
@@ -1798,7 +1759,7 @@ EndEvent
 ; +5 for kisses or pecks, +5 for a French kiss, +5 more when it ended melting or blissful; 0 without a kiss or a warm
 ; end. An angry end: -10.
 float Function TouchArousal(string asSummary)
-	string mood = ";" + SummaryField(asSummary, "mood") + ";"
+	string mood = ";" + MantellaOSLA_Common.SummaryField(asSummary, "mood") + ";"
 	if StringUtil.Find(ANGRY_MOODS, mood) >= 0
 		return -2.0 * KissStep
 	elseif StringUtil.Find(WARM_MOODS, mood) < 0
@@ -1817,20 +1778,8 @@ float Function TouchArousal(string asSummary)
 	return amount
 EndFunction
 
-; One "key=value" from Awwww's summary ("" when missing).
-string Function SummaryField(string asSummary, string asKey)
-	string text = ";" + asSummary + ";"
-	string token = ";" + asKey + "="
-	int at = StringUtil.Find(text, token)
-	if at < 0
-		return ""
-	endif
-	int start = at + StringUtil.GetLength(token)
-	return StringUtil.Substring(text, start, StringUtil.Find(text, ";", start) - start)
-EndFunction
-
 int Function SummaryInt(string asSummary, string asKey)
-	return SummaryField(asSummary, asKey) as int
+	return MantellaOSLA_Common.SummaryField(asSummary, asKey) as int
 EndFunction
 
 ; Who the session was with: the event's sender, else the actor in Awwww's scene alias (quest 0x800, alias 0).

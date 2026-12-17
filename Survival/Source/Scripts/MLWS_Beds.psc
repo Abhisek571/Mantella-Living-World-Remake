@@ -374,7 +374,7 @@ Function NoteOwner(float afNow, float afHours, string asPlayer)
 	EndIf
 	If owner && owner != PlayerRef.GetActorBase() && startKind != 5
 		Actor host = NearByBase(owner, startBed)
-		If host && !MLWS_Util.IsParty(host)
+		If host && !MLWS_Util.IsParty(host) && !MLWS_Common.IsMinor(host)
 			If host.GetRelationshipRank(PlayerRef) >= MLWS_Util.SettingInt("close_rank", 4)
 				Remember(host, MEM_MY_BED, afNow, asPlayer + " stayed the night in your bed" + where + ", " + hours + " hours.")
 			Else
@@ -389,7 +389,7 @@ EndFunction
 
 ; The living NPC of that base near the bed, or None.
 Actor Function NearByBase(ActorBase akBase, ObjectReference akCenter)
-	Actor[] near = MLWS_Util.LivingAround(akCenter, OWNER_RADIUS)
+	Actor[] near = MLWS_Around.LivingAround(akCenter, OWNER_RADIUS)
 	int i = 0
 	While near && i < near.Length
 		If near[i].GetActorBase() == akBase
@@ -406,7 +406,7 @@ Function NoteGuest(float afNow, int aiHours, string asPlayer)
 	If !innkeepers
 		Return
 	EndIf
-	Actor[] near = MLWS_Util.LivingAround(PlayerRef, OWNER_RADIUS)
+	Actor[] near = MLWS_Around.LivingAround(PlayerRef, OWNER_RADIUS)
 	Actor host = None
 	int i = 0
 	While near && i < near.Length && !host
@@ -433,18 +433,18 @@ EndFunction
 
 ; Sleep in Bed: spouses (close_rank) and party members asleep in a bed near the player's, kept in a list on this quest
 ; for the night with whether they lie in the player's own bed. Looked at sleep start and on waking: followers may reach
-; their bed only after the player lay down.
+; their bed only after the player lay down. Never a child: the player's own asleep in the same home.
 Function NoteBedmates(ObjectReference akBed, bool abStart)
 	ObjectReference center = akBed
 	If !center
 		center = PlayerRef
 	EndIf
-	Actor[] near = MLWS_Util.LivingAround(center, MLWS_Util.SettingFloat("beside_radius", 1024.0))
+	Actor[] near = MLWS_Around.LivingAround(center, MLWS_Util.SettingFloat("beside_radius", 1024.0))
 	int rank = MLWS_Util.SettingInt("close_rank", 4)
 	int i = 0
 	While near && i < near.Length
 		Actor who = near[i]
-		If who && who != PlayerRef && who.GetSleepState() == ASLEEP && (MLWS_Util.IsParty(who) || who.GetRelationshipRank(PlayerRef) >= rank)
+		If who && who != PlayerRef && who.GetSleepState() == ASLEEP && (MLWS_Util.IsParty(who) || who.GetRelationshipRank(PlayerRef) >= rank) && !MLWS_Common.IsMinor(who)
 			bool same = akBed && who.GetFurnitureReference() == akBed
 			If StorageUtil.FormListFind(self, KEY_MATES, who) < 0
 				StorageUtil.FormListAdd(self, KEY_MATES, who)

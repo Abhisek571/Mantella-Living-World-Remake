@@ -134,6 +134,67 @@ api = FakeApi()
 lw_quests.register(api)
 check('register: both hooks', set(api.hooks) == {'dialogue_events', 'extra_user_text'}, api.hooks)
 
+# --- rooms, training and carriages: the game carries it out only after a Yes (the script, run) -------------------------
+sys.path.insert(0, str(SERVER.parents[1] / 'Integration Hub' / 'server' / 'tests'))
+import script_sim  # noqa: E402
+from types import SimpleNamespace as NS  # noqa: E402
+
+
+def use(work, answer, ask_quest=1, quest=False):
+    """(event line, boxes shown, what the game did) of one used line."""
+    did, boxes = [], []
+    npc = script_sim.papyrus_sim.Person(None, 'Hulda', 0x1)
+    npc.Activate = lambda who: did.append('menu')
+    native = NS(ListedLine=lambda who, n: 7, LinePrompt=lambda info: "I'd like to rent a room. (10 gold)", LineWork=lambda info: work,
+                IsQuestLine=lambda info: quest, FireLine=lambda who, info: did.append('fired') or True)
+    message = NS(Show=lambda text, *buttons: boxes.append(text) or answer)
+    script = script_sim.functions(SERVER.parent / 'Source/Scripts/MLWQ_Main.psc', ['UseLine', 'LineNumber', 'WorkText'])
+    game = script_sim.start({'MLWQ_Main': script}, {}, MLWQ_Native=native, SkyMessage=message, PlayerName=lambda: 'Kai', Log=lambda text: None, PlayerRef='player',
+                            ONE_PER_REPLY=5.0, MLWQ_On=NS(GetValueInt=lambda: 1), MLWQ_AskQuestLines=NS(GetValueInt=lambda: ask_quest),
+                            RememberDeclined=lambda who, info: did.append('declined'))
+    return game.MLWQ_Main.UseLine(npc, '1'), boxes, did
+
+
+line, boxes, did = use('room', 'Yes')
+check('a room: asked with the price, then the game rents it', did == ['fired'] and '10 gold' in boxes[0] and 'carried it out' in line, (line, boxes, did))
+line, boxes, did = use('room', 'No')
+check('No: nothing happens, and it can be asked again', did == [] and 'said no' in line, (line, did))
+line, boxes, did = use('carriage', 'Yes')
+check("a carriage: the driver's own menu asks for the town", did == ['menu'] and 'where to go' in line, (line, did))
+line, boxes, did = use('', 'No', quest=True)
+check('a quest line is asked as before', did == ['declined'] and len(boxes) == 1, (boxes, did))
+check('an ordinary line: no box', use('', 'No')[1:] == ([], ['fired']))
+work_rows = {'A': {'time': NOW, 'lines': [row(1, 'I want a room.', kind='work', quest='')]}}
+check('listed as a service', quests.lines_for(work_rows['A'], NOW)[0]['kind'] == 'work' and '(service)' in quests._line_text(quests.lines_for(work_rows['A'], NOW)[0], 'Hulda'))
+
+
+def two_tries(first, second):
+    """Two actions in one reply: the numbers the NPC named; only line 1 exists."""
+    npc = script_sim.papyrus_sim.Person(None, 'Hulda', 0x1)
+    native = NS(ListedLine=lambda who, n: 7 if n == 1 else 0, GetAvailableLines=lambda who: None, LinePrompt=lambda info: 'Any news?',
+                LineWork=lambda info: '', IsQuestLine=lambda info: False, FireLine=lambda who, info: True)
+    script = script_sim.functions(SERVER.parent / 'Source/Scripts/MLWQ_Main.psc', ['UseLine', 'LineNumber', 'WorkText'])
+    game = script_sim.start({'MLWQ_Main': script}, {}, MLWQ_Native=native, PlayerName=lambda: 'Kai', Log=lambda text: None, PlayerRef='player',
+                            ONE_PER_REPLY=8.0, MLWQ_On=NS(GetValueInt=lambda: 1), MLWQ_AskQuestLines=NS(GetValueInt=lambda: 0))
+    return [game.MLWQ_Main.UseLine(npc, first), game.MLWQ_Main.UseLine(npc, second)]
+
+
+tries = two_tries('9', '1')
+check('a number that is not in the list uses nothing up', 'no dialogue line 9' in tries[0] and 'carried it out' in tries[1], tries)
+tries = two_tries('1', '1')
+check('a second line in one reply is still refused', 'carried it out' in tries[0] and 'already used' in tries[1], tries)
+
+# --- two guards of one kind in a talk: the second has an npc file of their own -----------------------------------------
+with tempfile.TemporaryDirectory() as tmp:
+    guard = lambda ref: {'name': 'Whiterun Guard', 'ref_id': ref, 'mlwq_lines': 1}
+    channel(tmp, ['0EB00A', '0EB00A-0001AAAA'], {'0EB00A': guard('0001BBBB'), '0EB00A-0001AAAA': guard('0001AAAA')}, {})
+    guards = quests.speakers(tmp)
+check('both guards are read', [(g['base_id'], g['ref_id'], g['mlwq_lines']) for g in guards] == [('0EB00A', '0001BBBB', 1), ('0EB00A', '0001AAAA', 1)], guards)
+guard_entry = {'0EB00A': {'time': NOW, 'ref_id': '0001AAAA', 'lines': [row(1, 'I used to be an adventurer.')]}}
+check('the list is shown for the guard it was made for', [bool(quests.npc_blocks([g], guard_entry, NOW)) for g in guards] == [False, True])
+del guard_entry['0EB00A']['ref_id']
+check('a list that does not say whose it is counts, as before', quests.npc_blocks(guards[:1], guard_entry, NOW))
+
 # --- MLWQ_Main.psc: every NPC in the talk gets a fresh list (static) -------------------------------------------------
 check('script: no single lastFired slot any more', 'lastFired' not in psc)
 check('script: fired NPCs queued without duplicates', 'StorageUtil.FormListAdd(self, PENDING, akNpc, false)' in psc)
@@ -201,6 +262,11 @@ check('script: fact count read and kept in the npc file', 'facts = MLWQ_Native.F
 native = (SERVER.parent / 'Source' / 'Scripts' / 'MLWQ_Native.psc').read_text(encoding='utf-8')
 check('natives declared', 'int Function FactCount(Actor akNpc) global native' in native and 'string[] Function TakeOutcome() global native' in native)
 cpp = (SERVER.parent / 'plugin' / 'src' / 'Lines.cpp').read_text(encoding='utf-8')
+check('plugin: a line of only "..." is never listed (seen at Lucan: the question box showed nothing else)', 'if (!HasWords(line.prompt))' in cpp)
+check('plugin: lines inside a dialogue tree are not offered (they lack speaker conditions: Lucan was offered a Jarl of Markarth line)',
+      'IsDeeperQuestTopic' not in cpp and 'reached only through an earlier line' in cpp)
+check('plugin: a journal quest line is a quest line even when it ends the talk (the claw was never handed in)',
+      cpp.index('line.kind = Kind::kQuest') < cpp.index('line.kind = Kind::kService'))
 check('plugin registers the natives', '"FactCount", "MLWQ_Native"' in cpp and '"TakeOutcome", "MLWQ_Native"' in cpp)
 check('plugin: journal facts switch read', 'GlobalOn("MLWQ_JournalFacts", true)' in cpp)
 records = (SERVER.parent / 'tools' / 'make_records.py').read_text(encoding='utf-8')

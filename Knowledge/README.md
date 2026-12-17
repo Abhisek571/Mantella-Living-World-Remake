@@ -14,6 +14,7 @@ Each NPC knows what fits their life, and no more. An optional module of [Mantell
 | Home digest | A few short lines about the NPC's own town in the cached part of the prompt: who rules it (the Jarl the civil war left in place, never the one it replaced), the inn and who keeps it, the temple, the smith, the steward while the hold keeps its first Jarl, and one nearby danger as a rumour. About 60 to 80 tokens, fewer for an NPC who knows their village less well; none for NPCs without a known home town |
 | Mark on map | The MarkOnMap action puts a place the NPC knows on the player's map when asked the way. It does not fast travel. Each NPC marks one place a day; hidden places (Sky Haven Temple, the Sanctuaries, Castle Volkihar, Nightingale Hall and others) only once their quest has started. If nothing can be marked, the NPC says so |
 | World knowledge | Facts bigger than one NPC that only some NPCs know, written by you or shipped by mods as knowledge packs. Each fact says who knows it (location, hold, faction, a named group, quest stage, a global) and whether it is always in the prompt or only when the talk touches it. A World Knowledge page (in the Hub's Living World tab) turns packs and facts on and off, edits your own, and imports and exports packs |
+| Sharp and slow | One short line per NPC: what they are good and bad at, from their work and schooling |
 
 | Level | Meaning |
 |---|---|

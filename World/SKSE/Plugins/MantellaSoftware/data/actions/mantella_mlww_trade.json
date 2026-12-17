@@ -15,9 +15,10 @@
                 "ask_item",
                 "offer_trade",
                 "take_gift",
-                "more_time"
+                "more_time",
+                "keep_safe"
             ],
-            "description": "give_*: you hand over what you carry; ask_*: the player hands it to you; offer_trade: a merchant sells a ware asked for from the shop; take_gift: opens the gift menu; more_time: you give the player loan_days longer to repay a loan, as soon as you agree to it."
+            "description": "give_*: you hand over what you carry; ask_*: the player hands it to you; offer_trade: a merchant sells a ware asked for from the shop; take_gift: opens the gift menu; more_time: you give the player loan_days longer to repay a loan, as soon as you agree to it; keep_safe: the player leaves things in your care or takes them back."
         },
         "amount": {
             "type": "integer",

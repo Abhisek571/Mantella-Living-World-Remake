@@ -13,6 +13,7 @@ class TTSEnum(Enum):
     PIPER = auto()
     XTTS = auto()
     XVASYNTH = auto()
+    POCKET = auto()
 
     @property
     def display_name(self) -> str:
@@ -20,6 +21,7 @@ class TTSEnum(Enum):
             self.PIPER: 'Piper',
             self.XTTS: 'XTTS',
             self.XVASYNTH: 'xVASynth',
+            self.POCKET: 'Pocket TTS',
         }[self]
 
 class TTSDefinitions:
@@ -39,6 +41,12 @@ If you have trouble installing the xVASynth version from Nexus, try installing i
     def get_tts_service_config_value() -> ConfigValue:
         options = [e.display_name for e in TTSEnum]
         return ConfigValueSelection("tts_service", "TTS Service", "The TTS service used by Mantella.", TTSEnum.PIPER.display_name, options, list(TTSEnum))
+
+    @staticmethod
+    def get_backup_tts_service_config_value() -> ConfigValue:
+        description = """Speaks when the TTS Service above does not answer, for example when XTTS is closed or its PC is off, so a talk never goes silent.
+                        The TTS Service is tried again by itself and takes over as soon as it answers. Piper comes with Mantella and needs no setup."""
+        return ConfigValueSelection("backup_tts_service", "Backup Voice Service", description, "None", ["None"] + [e.display_name for e in TTSEnum])
 
     @staticmethod
     def get_xvasynth_folder_config_value() -> ConfigValue:

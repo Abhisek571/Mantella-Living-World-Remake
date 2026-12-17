@@ -161,16 +161,12 @@ EndFunction
 
 ; A talk start only gets the cheap refresh: no quest scan.
 Event OnConversationStarted()
-	If StorageUtil.GetIntValue(None, "MLW_TimingOn", 0) == 1  ; speed testing (off by default): one stage-time row
-		MiscUtil.WriteToFile("Data/SKSE/Plugins/StorageUtilData/MantellaLivingWorld/timing_game.csv", StorageUtil.GetIntValue(None, "MLW_TimingTalk", 0) + "," + Utility.GetCurrentRealTime() + ",MLWW_State,OnConversationStarted_start,\n", true, false)
-	EndIf
+	MLWW_Common.TimingRow("MLWW_State", "OnConversationStarted_start")
 	If Utility.GetCurrentRealTime() - lastCheap >= TALK_FRESH
 		DueCheap(0.0)
 	EndIf
 	Pump()
-	If StorageUtil.GetIntValue(None, "MLW_TimingOn", 0) == 1  ; speed testing (off by default): one stage-time row
-		MiscUtil.WriteToFile("Data/SKSE/Plugins/StorageUtilData/MantellaLivingWorld/timing_game.csv", StorageUtil.GetIntValue(None, "MLW_TimingTalk", 0) + "," + Utility.GetCurrentRealTime() + ",MLWW_State,OnConversationStarted_end,\n", true, false)
-	EndIf
+	MLWW_Common.TimingRow("MLWW_State", "OnConversationStarted_end")
 EndEvent
 
 ; Sent by the plugin once per batch of quest stage or start/stop changes (ReadChangedQuests takes them all).
@@ -221,7 +217,7 @@ Event OnUpdateGameTime()
 EndEvent
 
 Event OnReportRequest()
-	MLW_Hub hub = MLWW_Util.Hub()
+	MLW_Hub hub = MLWW_HubLink.Hub()
 	If !hub
 		Return
 	EndIf

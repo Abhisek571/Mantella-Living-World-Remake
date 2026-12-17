@@ -50,7 +50,8 @@ fake_time = NS(now=1000.0)
 time_module = NS(time=lambda: fake_time.now, sleep=lambda s: None)
 Conv = load_methods({'process_player_input'}, {
     'logger': log, 'time': time_module, 'UserMessage': FakeMessage, 'utils': NS(clean_text=lambda t: t),
-    'hear_player': lambda text, npcs, multiple, on: {'words': text, 'told': text, 'addressee': None, 'marker': '', 'hearing': None},
+    'whispered_line': lambda text, line, npcs: text,
+    'hear_player': lambda text, npcs, multiple, on, shout: {'words': text, 'told': text, 'addressee': None, 'marker': '', 'hearing': None},
     'earshot_enabled': lambda config: True, '_publish_hearing': lambda result: None, 'goodbye_kind': lambda ejected, ended, multi: '',
     'capture_dual_input_once': None, 'dual_input_silence_timeout': None, 'Sentence': object,
 })
@@ -66,7 +67,8 @@ def make_talk(stt, events_refresh_time):
         '__context': NS(npcs_in_conversation=npcs, config=NS()),
         '__dual_input': False, '__awaiting_player_input': True, '__generation_start_lock': threading.Lock(),
         '__stop_generation': lambda: None, '__sentences': NS(clear=lambda: None), '__mic_input': True,
-        '__output_manager': NS(listen_requested=False, clear_listen_requested=lambda: None), '__stt': stt,
+        '__output_manager': NS(listen_requested=False, clear_listen_requested=lambda: None), '__stt': stt, '__cut_off': None,
+        '__control': NS(take_line=lambda: {'voice': 'normal', 'to': '', 'look': False}),
         '__allow_mic_input': True, '__get_mic_prompt': lambda: 'prompt',
         '__silence_auto_response_enabled': False, '__silence_auto_response_count': 0,
         '__silence_auto_response_max_count': 0, '__silence_auto_response_timeout': 0,
@@ -75,7 +77,7 @@ def make_talk(stt, events_refresh_time):
         '__does_dismiss_npc_from_conversation': lambda t: None, '__has_conversation_ended': lambda t: False,
         '__start_generating_npc_sentences': lambda: started.append(True), '__addressee': None,
         '__prepare_eject_npc_from_conversation': lambda n: None, 'initiate_end_sequence': lambda: None,
-        'update_game_events': lambda m: m, '__request_image_when_useful': lambda text: None,
+        'update_game_events': lambda m: m, '__request_image_when_useful': lambda text, picked: None,
         '__add_whisper_reminder': lambda message, heard: None,  # (test_earshot.py)
         '__write_journal': lambda: None,  # the unfinished-talk file (test_recovery.py)
     }

@@ -1,0 +1,19 @@
+FormKey: 000802:Mantella Living World - Followers.esp
+EditorID: MLWF_QuestPlan
+VirtualMachineAdapter:
+  Scripts:
+  - Name: MLWF_Plan
+    Properties:
+    - MutagenObjectType: ScriptObjectProperty
+      Name: PlayerRef
+      Object: 000014:Skyrim.esm
+    - MutagenObjectType: ScriptObjectProperty
+      Name: Main
+      Object: 000800:Mantella Living World - Followers.esp
+  FileName: ''
+Name:
+  TargetLanguage: English
+  Value: Mantella Living World - Followers fight plan
+Flags:
+- StartGameEnabled
+NextAliasID: 0

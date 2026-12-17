@@ -202,10 +202,7 @@ def _load(path: str) -> dict:
 
 def _write(path: str, data: dict) -> None:
     os.makedirs(os.path.dirname(path) or '.', exist_ok=True)
-    temp = lw_state.temp_path(path)
-    with open(temp, 'w', encoding='utf-8') as f:
-        json.dump(data, f, ensure_ascii=False, indent=1)
-    lw_state.replace_file(temp, path)
+    lw_state.save_json(path, data)
     with _lock:
         _cache['stamp'] = None
 

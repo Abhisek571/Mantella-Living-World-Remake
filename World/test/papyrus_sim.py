@@ -5,8 +5,12 @@ import ast
 import json
 import math
 import re
+import sys
 import textwrap
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools'))
+import shared_scripts  # noqa: E402  (needs the path above)
 
 TYPES = {'int': int, 'float': float, 'bool': bool, 'string': str}
 BLOCKS = {'If': 'if', 'ElseIf': 'elif', 'While': 'while'}
@@ -126,6 +130,8 @@ class Person:
     def RemoveItem(self, form, count=1, silent=False, to=None): self.gold -= count
     def IsPlayerTeammate(self): return self.teammate
     def IsChild(self): return self.child
+    def GetRace(self): return None
+    def GetActorBase(self): return Namespace(GetFormID=self.GetFormID, IsUnique=lambda: True)
     def IsDead(self): return self.dead
     def IsInCombat(self): return False
     def IsBleedingOut(self): return False
@@ -154,6 +160,7 @@ class Storage:
     def UnsetIntValue(self, f, k): self.data.pop(('i', f, k.lower()), None)
     def UnsetFloatValue(self, f, k): self.data.pop(('f', f, k.lower()), None)
     def UnsetStringValue(self, f, k): self.data.pop(('s', f, k.lower()), None)
+    def UnsetFormValue(self, f, k): self.data.pop(('o', f, k.lower()), None)
 
     def AdjustIntValue(self, f, k, by):
         self.SetIntValue(f, k, self.GetIntValue(f, k) + by)
@@ -219,6 +226,18 @@ class Files:
     def SetRawPathValue(self, file, path, raw): self.files.setdefault(file, {})[path.strip('.')] = json.loads(raw)
 
 
+def shared_helpers(texts, known):
+    """{name: source} of the shared helper scripts that these scripts call, and those call in turn; known ones are left out."""
+    every = {name: text for module in shared_scripts.MODULES for name, text in shared_scripts.copies(module).items()}
+    found, look = {}, list(texts)
+    while look:
+        text = look.pop()
+        for name in set(re.findall(r'\b(\w+_\w+)\.', text)) & every.keys() - known - found.keys():
+            found[name] = every[name]
+            look.append(every[name])
+    return found
+
+
 class Namespace:
     def __init__(self, **members):
         self.__dict__.update(members)
@@ -238,22 +257,25 @@ class Game:
                               LeftShift=lambda a, by: a << by, RightShift=lambda a, by: a >> by),
             'Utility': Namespace(GetCurrentGameTime=lambda: self.day, GetCurrentRealTime=lambda: self.real, Wait=lambda s: None,
                                  IsInMenuMode=lambda: False),
-            'Game': Namespace(GetPlayer=lambda: self.player, GetFormFromFile=lambda form, plugin: self.forms.get((form, plugin), quiet)),
+            'Game': Namespace(GetPlayer=lambda: self.player, GetFormFromFile=lambda form, plugin: self.forms.get((form, plugin), quiet),
+                              GetModByName=lambda plugin: 255, GetLightModByName=lambda plugin: 65535),
             'Debug': Namespace(Notification=self.notes.append),
             'StringUtil': Namespace(GetLength=len, Substring=lambda s, at, n=0: s[at:at + n] if n else s[at:], GetNthChar=lambda s, at: s[at],
                                     Find=lambda s, what, at=0: s.lower().find(what.lower(), at)),
             'SkyMessage': Namespace(Show=self.show), 'RegisterForSingleUpdate': lambda s: None,
             'RegisterForSingleUpdateGameTime': lambda h: None, 'RegisterForModEvent': lambda event, name: None, **fakes}
-        for name in scripts:
+        texts = {name: Path(folder, name + '.psc').read_text(encoding='utf-8') for name in scripts}
+        texts.update(shared_helpers(texts.values(), set(fakes) | set(texts)))
+        for name, text in texts.items():
             module = dict(world)
-            code = translate(Path(folder, name + '.psc').read_text(encoding='utf-8'))
+            code = translate(text)
             tree = ast.fix_missing_locations(Papyrus().visit(ast.parse(textwrap.dedent(code))))
             exec(compile(tree, name, 'exec'), module)
             self.forms[name] = script = Namespace()
             script.__dict__ = module
             setattr(self, name, script)
-        for name in scripts:
-            for other in scripts:
+        for name in texts:
+            for other in texts:
                 getattr(self, name).__dict__[other] = getattr(self, other)
 
     def person(self, name, **values):

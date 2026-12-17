@@ -24,3 +24,9 @@ Actor Function GetActorInConversation(string actorName)
 EndFunction
 bool Function IsPlayerInConversation()
 EndFunction
+Function AddActorsToConversation(Actor[] actorsToAdd)
+EndFunction
+Function AddTeammatesInEarshot()
+EndFunction
+Function EndConversation()
+EndFunction

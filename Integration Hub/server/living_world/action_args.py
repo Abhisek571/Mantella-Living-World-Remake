@@ -114,7 +114,7 @@ def install():
     there (tests, another exe); installing twice changes nothing."""
     try:
         from src.actions.function_manager import FunctionManager
-    except Exception:
+    except ImportError:  # not inside Mantella
         return False
     current = FunctionManager.__dict__.get('_validate_arguments_against_schema')
     fn = current.__func__ if isinstance(current, staticmethod) else current

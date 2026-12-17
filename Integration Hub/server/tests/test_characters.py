@@ -295,14 +295,14 @@ ui_tab.add_page('Broken', lambda gr: 1 / 0)
 gr = Gr()
 ui_tab.build_pages(gr, Api(), Cfg, lambda: None)
 tabs = [c.args[0] for c in gr.made if c.kind == 'Tab']
-check('module pages after Events, before Settings', tabs == ['Living World', 'Status', 'NPCs', 'Player', 'Annoyances', 'Events', 'World Knowledge', 'Broken', 'Settings', 'Help'], tabs)
+check('module pages after Events, before Settings', tabs == ['Living World', 'Status', 'NPCs', 'Player', 'Annoyances', 'Events', 'Follower voices', 'World Knowledge', 'Broken', 'Settings', 'Help'], tabs)
 check('a module page that fails says so and the rest builds', built and any(c.kind == 'Markdown' and 'Broken could not be shown' in str(c.args[0]) for c in gr.made))
 ui_tab.add_page('World Knowledge', lambda gr: None)
 check('adding a page twice replaces it', [n for n, _ in ui_tab.MODULE_PAGES].count('World Knowledge') == 1)
 ui_tab.MODULE_PAGES.clear()
 gr = Gr()
 ui_tab.build_pages(gr, Api(), Cfg, lambda: None)
-check('without Knowledge: the pages', [c.args[0] for c in gr.made if c.kind == 'Tab'] == ['Living World', 'Status', 'NPCs', 'Player', 'Annoyances', 'Events', 'Settings', 'Help'])
+check('without Knowledge: the pages', [c.args[0] for c in gr.made if c.kind == 'Tab'] == ['Living World', 'Status', 'NPCs', 'Player', 'Annoyances', 'Events', 'Follower voices', 'Settings', 'Help'])
 SECTIONS = ('Prompt preview', 'Personality', 'Background', 'Now', 'Facts history', 'Memories', 'Commands', 'Knows about')
 tab_at = [i for i, c in enumerate(gr.made) if c.kind == 'Tab']
 npcs = gr.made[next(i for i in tab_at if gr.made[i].args[0] == 'NPCs'):next(i for i in tab_at if gr.made[i].args[0] == 'Player')]

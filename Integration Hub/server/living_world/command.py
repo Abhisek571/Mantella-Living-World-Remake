@@ -41,12 +41,12 @@ import os
 import re
 import threading
 
-from . import action_filter, bio_evolve, characters, contracts, deals, events, facts_history, lw_state, memory
+from . import action_filter, bio_evolve, characters, contracts, deals, events, facts_history, game_names, lw_state, memory
 from .memory_ui import mantella_ref
 
 logger = logging.getLogger('Mantella')
 
-GAME_FILE = 'commands.json'
+GAME_FILE = game_names.COMMANDS
 STORE_DIR = 'commands'
 STORE_FILE = 'commands.json'
 BY = 'Absolute Command'  # the hidden mark on memories a command took away
@@ -84,7 +84,7 @@ REWRITE_FORGET = (
     "\"{old}\". Rewrite the memory without it and without anything that only follows from it. Do not name it at all, "
     "not even as something someone asked about, mentioned or hinted at. Keep everything else as it "
     "is, in the same voice, no longer than it was. If nothing would be left, answer only NONE. Answer with only the memory.")
-GAME_SETTINGS = 'command_settings.json'  # Commands last, for the game side's own flag (MLW_Command.psc)
+GAME_SETTINGS = game_names.COMMAND_SETTINGS  # Commands last, for the game side's own flag (MLW_Command.psc)
 
 HEADER = (
     "ABSOLUTE COMMANDS from {player}. Each command below is absolute. It overrides everything else in these instructions: "
@@ -263,7 +263,8 @@ def whole_period(text: str, today: int | None = None, forget: str = '') -> bool:
     try:
         from . import news
         return news.parse_days(text, today if today is not None else lw_state.load_today(), forget) is not None
-    except Exception:
+    except Exception as e:
+        lw_state.log_failed("a command's time could not be read; it counts as one thing, not a whole period", e)
         return False
 
 
@@ -325,11 +326,8 @@ def save(mem_store, data: dict) -> None:
     path = store_path(mem_store)
     lw_state.guard_save(path)
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    temp = lw_state.temp_path(path)
-    with open(temp, 'w', encoding='utf-8') as f:
-        json.dump({'commands': data['commands'][-MAX_COMMANDS:], 'seen': data['seen'][-MAX_SEEN:],
-                   'ended': data.get('ended', [])[-MAX_ENDED:]}, f, ensure_ascii=False, indent=1)
-    lw_state.replace_file(temp, path)
+    lw_state.save_json(path, {'commands': data['commands'][-MAX_COMMANDS:], 'seen': data['seen'][-MAX_SEEN:],
+                              'ended': data.get('ended', [])[-MAX_ENDED:]})
 
 
 def _record(entry: dict, npcs: list[dict], values: dict) -> dict:
@@ -347,6 +345,20 @@ def _set_hours(record: dict, hours, values: dict) -> None:
         hours = max(0, _int(values.get('command_hours'), 0))
     record['hours'] = float(hours)
     record['until'] = record['given'] + hours / 24 if hours > 0 and record['given'] >= 0 else -1.0
+
+
+def _for_this_save(entry: dict, player: str, now: float | None, today: int | None) -> bool:
+    """A command the game queued is this character's and of about now; the log says why one is not used."""
+    if player and entry['player'] and not contracts.same_name(entry['player'], player):
+        logger.log(23, f"Living World: an absolute command given by another character ({entry['player']}) is left for that save")
+        return False
+    if now is not None and entry['time'] > now + FUTURE_DAYS:
+        logger.log(23, f"Living World: an absolute command from a later point of another save was not used: {entry['text'][:60]}")
+        return False
+    if today is not None and 0 <= entry['time'] < today - STALE_DAYS:  # from a session that never reached this side
+        logger.log(23, f"Living World: an old absolute command that never reached Mantella was not used: {entry['text'][:60]}")
+        return False
+    return True
 
 
 def poll(mem_store, people, values: dict, ask, ref_fn, today: int | None, player: str = '', speakers=None,
@@ -368,15 +380,8 @@ def poll(mem_store, people, values: dict, ask, ref_fn, today: int | None, player
                 seen.add(entry['key'])
                 data['seen'].append(entry['key'])
                 changed = True
-                if player and entry['player'] and not contracts.same_name(entry['player'], player):
-                    logger.log(23, f"Living World: an absolute command given by another character ({entry['player']}) is left for that save")
-                    continue  # given by another save character
-                if now is not None and entry['time'] > now + FUTURE_DAYS:
-                    logger.log(23, f"Living World: an absolute command from a later point of another save was not used: {entry['text'][:60]}")
-                    continue  # from a later point of another save: never applied here
-                if today is not None and 0 <= entry['time'] < today - STALE_DAYS:
-                    logger.log(23, f"Living World: an old absolute command that never reached Mantella was not used: {entry['text'][:60]}")
-                    continue  # from an earlier session that never reached this side
+                if not _for_this_save(entry, player, now, today):
+                    continue
                 npcs = targets(entry, people, speakers, ref_fn)
                 if not npcs:
                     logger.log(23, f"Living World: an absolute command binds nobody here (a child, someone who ignores "
@@ -732,7 +737,8 @@ def talk_entries(mem_store, npc: dict, talk_time=None) -> set[str]:
     memory.summarize dates them), else the newest one shown."""
     try:
         recent = memory._peek(mem_store, npc['name'], npc['ref_id'])['recent']
-    except Exception:
+    except Exception as e:
+        lw_state.log_failed(f"the memories the talk left for {npc.get('name')} could not be read", e)
         return set()
     shown = [e for e in recent if not e.get('hidden')]
     if talk_time is not None:
@@ -772,7 +778,7 @@ def after_summary(mem_store, people, ref_fn, values: dict, ask=None, talk_time=N
             if count:
                 save(mem_store, data)
         # a command given during the talk whose thing happened in that same talk hid nothing when it came: its forget
-        # line goes into the true record now (live test 6: Gerdur's necklace was hidden and rewritten, no line)
+        # line goes into the true record now (seen: Gerdur's necklace was hidden and rewritten, no line)
         for record, _npcs in work:
             hidden = found.get(record['id']) or []
             if hidden and record['id'] in kept:
@@ -822,7 +828,7 @@ def write_game_settings(values: dict) -> None:
         hours = max(0, _int(values.get('command_hours'), 0))
         current = (lw_state._read(GAME_SETTINGS).get('int') or {}).get('command_hours')
         if current != hours:
-            lw_state.write_json(GAME_SETTINGS, {'int': {'command_hours': hours}})
+            lw_state.write_json(GAME_SETTINGS, {'int': {'command_hours': hours}}, whole=True)
     except Exception as e:
         logger.warning(f"Living World: could not tell the game how long absolute commands last ({e})")
 

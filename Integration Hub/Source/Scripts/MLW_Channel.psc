@@ -2,7 +2,7 @@ Scriptname MLW_Channel extends Quest
 {The file channel: what Mantella's side needs to know about the NPCs in a conversation, written as PapyrusUtil
 JSON under SKSE/Plugins/StorageUtilData/MantellaLivingWorld/ for the Living World extension in Mantella.
 
-npc/<base id>.json: name, ref_id, close (see CloseStanding), intimate (see IntimateStanding), minor (1 for a child),
+npc/<base id>.json (npc/<base id>-<reference id>.json for the second of one kind in a talk, see NewFileId): name, ref_id, close (see CloseStanding), intimate (see IntimateStanding), minor (1 for a child),
 follower, guard, rated (OStim Expansion positions), and for the world note and the basic bio: hold (where they belong, see NpcHold),
 location (where they are now), here_hold (the hold they are in now), race, sex, class, work (their vanilla job faction) and groups (the guilds and sides
 World's quest outcomes are told to), and for the Characters page: rank, spouse, housecarl, allow_intimacy (Always willing), home,
@@ -117,7 +117,7 @@ Event OnUpdate()
 	If npc.IsDead() || PlayerRef.IsInCombat() || Utility.IsInMenuMode() || npc.GetDistance(PlayerRef) > PREPARE_DISTANCE || InMantellaTalk(npc)
 		Return
 	EndIf
-	If FileIsOthers(npc, DIR + "npc/" + BaseId(npc) + ".json")  ; its owner may be in a talk; a join takes the file over
+	If NewFileId(npc) != BaseId(npc) || MLW_Common.FileIsOthers(npc, DIR + "npc/" + BaseId(npc) + ".json")  ; its owner may be in a talk; a join takes the file over
 		Return
 	EndIf
 	preparing = true
@@ -152,7 +152,7 @@ Function WriteNpcChanging(Actor akNpc, string asId)
 	JsonUtil.SetStringValue(path, "ref_id", Hex(akNpc.GetFormID()))
 	JsonUtil.SetIntValue(path, "close", CloseStanding(akNpc))
 	JsonUtil.SetIntValue(path, "intimate", IntimateStanding(akNpc))
-	JsonUtil.SetIntValue(path, "follower", IsFollower(akNpc) as int)
+	JsonUtil.SetIntValue(path, "follower", MLW_Common.IsFollower(akNpc) as int)
 	JsonUtil.SetIntValue(path, "rated", StorageUtil.GetIntValue(akNpc, "MAE_PosesRated", 0))
 	JsonUtil.SetIntValue(path, "rank", akNpc.GetRelationshipRank(PlayerRef))
 	JsonUtil.SetIntValue(path, "dead", akNpc.IsDead() as int)  ; "child" never changes: only WriteNpc writes it
@@ -198,7 +198,12 @@ EndFunction
 ; the file from another plugin's NPC who may be in one (ClaimFile would empty it): their own join writes it.
 Event OnRefreshNpc(Form akActor)
 	Actor npc = akActor as Actor
-	If npc && npc != PlayerRef && (InMantellaTalk(npc) || !FileIsOthers(npc, DIR + "npc/" + BaseId(npc) + ".json"))
+	If !npc || npc == PlayerRef
+		Return
+	EndIf
+	If InMantellaTalk(npc)
+		WriteNpcChanging(npc, FileId(npc))
+	ElseIf NewFileId(npc) == BaseId(npc) && !MLW_Common.FileIsOthers(npc, DIR + "npc/" + BaseId(npc) + ".json")
 		WriteNpcChanging(npc, BaseId(npc))
 	EndIf
 EndEvent
@@ -260,16 +265,19 @@ Event OnNpcAdded(Form akActor)
 		EndIf
 		MLW_Timing.Mark("hub", "npc_added_start", npc.GetDisplayName())
 	EndIf
-	WriteMinorFirst(npc, BaseId(npc))  ; before anything slow: Mantella's first request is already on its way
+	string fileName = NewFileId(npc)
+	bool wasTheirs = fileName == BaseId(npc) && StorageUtil.GetFormValue(self, "MLW_FileOf" + fileName) == npc  ; what was prepared is still in it
+	StorageUtil.SetStringValue(npc, "MLW_FileId", fileName)
+	WriteMinorFirst(npc, fileName)  ; before anything slow: Mantella's first request is already on its way
 	ReadMantellaSide()
-	If MLW_Timing.PrepareOn() && PreparedFresh(npc) && preparingNpc != npc  ; a prepare still running: the full write
-		WriteNpcChanging(npc, BaseId(npc))
+	If MLW_Timing.PrepareOn() && PreparedFresh(npc) && wasTheirs && preparingNpc != npc  ; a prepare still running: the full write
+		WriteNpcChanging(npc, fileName)
 		MLW_Timing.Mark("hub", "npc_file_prepared_path", npc.GetDisplayName())
 	Else
-		WriteNpc(npc, BaseId(npc))
+		WriteNpc(npc, fileName)
 		MLW_Timing.Mark("hub", "npc_file_full_path", npc.GetDisplayName())
 	EndIf
-	If PlayerInTalk()
+	If MLW_Talk.PlayerInTalk()
 		StorageUtil.SetFormValue(None, "MLW_LastNpc", npc)  ; the MCM's cheats page targets them when nobody is aimed at
 	EndIf
 	float now = Utility.GetCurrentRealTime()
@@ -295,6 +303,7 @@ EndEvent
 
 Event OnNpcRemoved(Form akActor)
 	StorageUtil.FormListRemove(self, "MLW_Speakers", akActor, true)
+	StorageUtil.UnsetStringValue(akActor, "MLW_FileId")
 	WriteSpeakers()
 EndEvent
 
@@ -309,7 +318,9 @@ Event OnEnded()
 	int i = StorageUtil.FormListCount(self, "MLW_Speakers")
 	While i > 0
 		i -= 1
-		If !InMantellaTalk(StorageUtil.FormListGet(self, "MLW_Speakers", i) as Actor)
+		Form left = StorageUtil.FormListGet(self, "MLW_Speakers", i)
+		If !InMantellaTalk(left as Actor)
+			StorageUtil.UnsetStringValue(left, "MLW_FileId")
 			StorageUtil.FormListRemoveAt(self, "MLW_Speakers", i)
 		EndIf
 	EndWhile
@@ -329,7 +340,7 @@ Function WriteSpeakers()
 	int count = StorageUtil.FormListCount(self, "MLW_Speakers")
 	i = 0
 	While i < count
-		JsonUtil.StringListAdd(CONVERSATION, "speakers", BaseId(StorageUtil.FormListGet(self, "MLW_Speakers", i) as Actor), false)  ; no duplicates when two joins write at once
+		JsonUtil.StringListAdd(CONVERSATION, "speakers", FileId(StorageUtil.FormListGet(self, "MLW_Speakers", i) as Actor), false)  ; no duplicates when two joins write at once
 		i += 1
 	EndWhile
 	JsonUtil.SetStringValue(CONVERSATION, "player", PlayerRef.GetDisplayName())
@@ -352,9 +363,9 @@ Function WriteMinorFirst(Actor akNpc, string asId)
 	ClaimFile(akNpc, path)
 	JsonUtil.SetStringValue(path, "name", akNpc.GetDisplayName())
 	JsonUtil.SetStringValue(path, "ref_id", Hex(akNpc.GetFormID()))
-	JsonUtil.SetIntValue(path, "minor", IsMinor(akNpc) as int)
+	JsonUtil.SetIntValue(path, "minor", MLW_Common.IsMinor(akNpc) as int)
 	JsonUtil.Save(path)
-	; the other mods' facts too, here: the first prompt is built before WriteNpc's slower part is saved (live test 14)
+	; the other mods' facts too, here: the first prompt is built before WriteNpc's slower part is saved
 	MLW_ModFacts.WriteNpc(akNpc, path)
 	JsonUtil.Save(path)
 EndFunction
@@ -364,16 +375,31 @@ EndFunction
 ; that NPC's values are cleared, so nothing (a child flag, standing, facts) carries over. A file from an older version
 ; has no base_full and is kept.
 Function ClaimFile(Actor akNpc, string asPath)
-	If FileIsOthers(akNpc, asPath)
+	If asPath == DIR + "npc/" + BaseId(akNpc) + ".json"
+		StorageUtil.SetFormValue(self, "MLW_FileOf" + BaseId(akNpc), akNpc)  ; see NewFileId
+	EndIf
+	If MLW_Common.FileIsOthers(akNpc, asPath)
 		JsonUtil.ClearAll(asPath)
 		StorageUtil.UnsetFloatValue(akNpc, "MLW_PreparedAt")  ; the prepared static part went with it: written again in full
 	EndIf
 	JsonUtil.SetStringValue(asPath, "base_full", Hex(akNpc.GetActorBase().GetFormID()))
 EndFunction
 
-bool Function FileIsOthers(Actor akNpc, string asPath)
-	string stored = JsonUtil.GetStringValue(asPath, "base_full", "")
-	Return stored != "" && stored != Hex(akNpc.GetActorBase().GetFormID())
+; The name of an NPC's file in npc/: the base id, or "<base id>-<reference id>" while someone else in Mantella's talk has
+; that one (two guards of one kind, or two mods' NPCs whose base ids end alike), so each keeps their own standing.
+; Decided when they join (NewFileId) and the same until they leave: the other may leave first. The other modules read
+; MLW_FileId from the actor for the file they write to.
+string Function FileId(Actor akNpc)
+	Return StorageUtil.GetStringValue(akNpc, "MLW_FileId", BaseId(akNpc))
+EndFunction
+
+string Function NewFileId(Actor akNpc)
+	string id = BaseId(akNpc)
+	Actor holder = StorageUtil.GetFormValue(self, "MLW_FileOf" + id) as Actor
+	If holder && holder != akNpc && FileId(holder) == id && InMantellaTalk(holder)
+		Return id + "-" + Hex(akNpc.GetFormID())
+	EndIf
+	Return id
 EndFunction
 
 Function WriteNpc(Actor akNpc, string asId)
@@ -383,8 +409,8 @@ Function WriteNpc(Actor akNpc, string asId)
 	JsonUtil.SetStringValue(path, "ref_id", Hex(akNpc.GetFormID()))
 	JsonUtil.SetIntValue(path, "close", CloseStanding(akNpc))  ; Mantella's side adds absolute commands itself, and ends them
 	JsonUtil.SetIntValue(path, "intimate", IntimateStanding(akNpc))
-	JsonUtil.SetIntValue(path, "minor", IsMinor(akNpc) as int)
-	JsonUtil.SetIntValue(path, "follower", IsFollower(akNpc) as int)
+	JsonUtil.SetIntValue(path, "minor", MLW_Common.IsMinor(akNpc) as int)
+	JsonUtil.SetIntValue(path, "follower", MLW_Common.IsFollower(akNpc) as int)
 	JsonUtil.SetIntValue(path, "guard", akNpc.IsGuard() as int)
 	; who may settle a bounty or take a crime report (World's MLWW_Crime.IsAuthority): a guard, a Jarl or a steward
 	JsonUtil.SetIntValue(path, "authority", (akNpc.IsGuard() || InFaction(akNpc, 0x050920, "Skyrim.esm") || InFaction(akNpc, 0x050922, "Skyrim.esm")) as int)  ; JobJarlFaction, JobStewardFaction
@@ -543,7 +569,7 @@ EndFunction
 
 Function SetFaction(int aiIndex, string asName, int aiFaction, string asPlugin)
 	factionNames[aiIndex] = asName
-	If Loaded(asPlugin)
+	If MLW_Common.PluginLoaded(asPlugin)
 		factionFacs[aiIndex] = Game.GetFormFromFile(aiFaction, asPlugin) as Faction
 	EndIf
 EndFunction
@@ -674,7 +700,7 @@ int Function IntimacyMode()
 EndFunction
 
 ; Where an NPC is now: in the player's cell the player's own place, since the game can keep the old one for an NPC that was
-; just moved here by a script (live test: Lydia stood in Breezehome and was still "in Dragonsreach").
+; just moved here by a script (Lydia stands in Breezehome and is still "in Dragonsreach").
 Location Function WhereNow(Actor akNpc)
 	Cell room = akNpc.GetParentCell()
 	If room && room == PlayerRef.GetParentCell()
@@ -790,14 +816,14 @@ int Function CloseValue(Actor akNpc)
 	If standing > 0
 		Return standing
 	EndIf
-	If !IsMinor(akNpc) && Commanded(akNpc)
+	If !MLW_Common.IsMinor(akNpc) && Commanded(akNpc)
 		Return 1
 	EndIf
 	Return 0
 EndFunction
 
 int Function CloseStanding(Actor akNpc)
-	If IsMinor(akNpc)
+	If MLW_Common.IsMinor(akNpc)
 		Return 0
 	EndIf
 	int standing = ArousalStanding(akNpc)
@@ -826,14 +852,14 @@ int Function IntimateValue(Actor akNpc)
 	If NpcFlag(akNpc, "never_intimate")  ; nothing overrides it, not even a command
 		Return 0
 	EndIf
-	If !IsMinor(akNpc) && Commanded(akNpc)
+	If !MLW_Common.IsMinor(akNpc) && Commanded(akNpc)
 		Return 1
 	EndIf
 	Return 0
 EndFunction
 
 int Function IntimateStanding(Actor akNpc)
-	If IsMinor(akNpc)
+	If MLW_Common.IsMinor(akNpc)
 		Return 0
 	EndIf
 	If NpcFlag(akNpc, "never_intimate")  ; Mantella's Characters page: never, whatever else says yes
@@ -860,7 +886,7 @@ EndFunction
 
 ; Arousal's MLW_IsClose while Arousal is installed; cleared when it is not, so a value frozen by an uninstall is gone.
 int Function ArousalStanding(Actor akNpc)
-	If Loaded("Mantella Living World - Arousal.esp")
+	If MLW_Common.PluginLoaded("Mantella Living World - Arousal.esp")
 		Return StorageUtil.GetIntValue(akNpc, "MLW_IsClose", 0)
 	EndIf
 	StorageUtil.UnsetIntValue(akNpc, "MLW_IsClose")
@@ -869,70 +895,25 @@ EndFunction
 
 ; Relationships' MRB_Close while Relationships is installed; cleared when it is not.
 int Function RelationshipsClose(Actor akNpc)
-	If Loaded("Mantella Living World - Relationships.esp")
+	If MLW_Common.PluginLoaded("Mantella Living World - Relationships.esp")
 		Return StorageUtil.GetIntValue(akNpc, "MRB_Close", 0)
 	EndIf
 	StorageUtil.UnsetIntValue(akNpc, "MRB_Close")
 	Return 0
 EndFunction
 
-bool Function Loaded(string asPlugin)
-	Return Game.GetModByName(asPlugin) != 255 || Game.GetLightModByName(asPlugin) != 65535
-EndFunction
-
 ; True while the actor is one of the people in Mantella's running conversation.
 bool Function InMantellaTalk(Actor akActor)
-	MantellaConversation talk = Game.GetFormFromFile(0x03D41A, "Mantella.esp") as MantellaConversation
-	If !akActor || !talk || !talk.IsRunning()
-		Return false
-	EndIf
-	int i = talk.CountActorsInConversation()
-	While i > 0
-		i -= 1
-		If talk.GetActorInConversationByIndex(i) == akActor
-			Return true
-		EndIf
-	EndWhile
-	Return false
-EndFunction
-
-bool Function PlayerInTalk()
-	MantellaConversation talk = Game.GetFormFromFile(0x03D41A, "Mantella.esp") as MantellaConversation
-	Return talk && talk.IsRunning() && talk.IsPlayerInConversation()
-EndFunction
-
-; Children are never close and get no temperament. Some mods clear the child flag, so the race is checked too.
-bool Function IsMinor(Actor akActor)
-	If akActor.IsChild()
-		Return true
-	EndIf
-	Race actorRace = akActor.GetRace()
-	Return actorRace && StringUtil.Find(MiscUtil.GetRaceEditorID(actorRace), "Child") >= 0
-EndFunction
-
-; In the party: a teammate or hired (CurrentFollowerFaction rank 0 or more; dismissed is -1). A potential follower is not.
-bool Function IsFollower(Actor akNpc)
-	If akNpc.IsPlayerTeammate()
-		Return true
-	EndIf
-	Faction current = Game.GetFormFromFile(0x05C84E, "Skyrim.esm") as Faction
-	Return current && akNpc.GetFactionRank(current) >= 0
+	Return MLW_Talk.InTalk(akActor)
 EndFunction
 
 ; The base record's FormID as its last 6 hex digits, like Mantella's base_id (and the World module's npc files).
 ; Not the leveled base: for leveled NPCs that is a temporary form shared by unrelated people.
+; BaseId and Hex stay here for the modules that ask the Hub for them.
 string Function BaseId(Actor akNpc)
-	Return StringUtil.Substring(Hex(akNpc.GetActorBase().GetFormID()), 2)
+	Return MLW_Common.BaseId(akNpc)
 EndFunction
 
 string Function Hex(int aiValue)
-	string digits = "0123456789ABCDEF"
-	string out = ""
-	int i = 0
-	While i < 8
-		int nibble = Math.LogicalAnd(Math.RightShift(aiValue, 28 - i * 4), 15)
-		out += StringUtil.GetNthChar(digits, nibble)
-		i += 1
-	EndWhile
-	Return out
+	Return MLW_Common.Hex(aiValue, 8)
 EndFunction

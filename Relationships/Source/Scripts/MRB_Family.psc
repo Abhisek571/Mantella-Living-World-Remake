@@ -39,9 +39,7 @@ int Property REGISTER_VERSION = 2 AutoReadOnly
 int registeredVersion = 0
 
 Event OnNpcAdded(Form akActor)
-	If StorageUtil.GetIntValue(None, "MLW_TimingOn", 0) == 1  ; speed testing (off by default): one stage-time row
-		MiscUtil.WriteToFile("Data/SKSE/Plugins/StorageUtilData/MantellaLivingWorld/timing_game.csv", StorageUtil.GetIntValue(None, "MLW_TimingTalk", 0) + "," + Utility.GetCurrentRealTime() + ",MRB_Family,OnNpcAdded_start,\n", true, false)
-	EndIf
+	MRB_Common.TimingRow("MRB_Family", "OnNpcAdded_start")
 	If registeredVersion != REGISTER_VERSION
 		Register()
 	EndIf
@@ -50,15 +48,13 @@ Event OnNpcAdded(Form akActor)
 		Return
 	EndIf
 	bool finder = SKSE.GetPluginVersion("RelationsFinder") >= 0
-	If finder && PlayerInTalk()
+	If finder && MRB_Talk.PlayerInTalk()
 		SendTies(npc)
 	EndIf
 	WriteAdoptedFact(npc)  ; also in a talk between NPCs: the file may hold another save's facts
 	WriteKinFacts(npc)
 	WriteTies(npc, finder)  ; last, so nothing is held up by it
-	If StorageUtil.GetIntValue(None, "MLW_TimingOn", 0) == 1  ; speed testing (off by default): one stage-time row
-		MiscUtil.WriteToFile("Data/SKSE/Plugins/StorageUtilData/MantellaLivingWorld/timing_game.csv", StorageUtil.GetIntValue(None, "MLW_TimingTalk", 0) + "," + Utility.GetCurrentRealTime() + ",MRB_Family,OnNpcAdded_end,\n", true, false)
-	EndIf
+	MRB_Common.TimingRow("MRB_Family", "OnNpcAdded_end")
 EndEvent
 
 Function SendTies(Actor npc)
@@ -129,13 +125,7 @@ string Function SpouseWord(Actor[] akSpouses)
 EndFunction
 
 bool Function MarasLoaded()
-	Return Game.GetModByName("TT_MARAS.esp") != 255 || Game.GetLightModByName("TT_MARAS.esp") != 65535
-EndFunction
-
-; Mantella also sends NPC_Added for radiant talks between NPCs; those get no lines.
-bool Function PlayerInTalk()
-	MantellaConversation talk = Game.GetFormFromFile(0x03D41A, "Mantella.esp") as MantellaConversation
-	Return talk && talk.IsRunning() && talk.IsPlayerInConversation()
+	Return MRB_Common.PluginLoaded("TT_MARAS.esp")
 EndFunction
 
 ; SpouseWord names a spouse "husband" or "wife": those are close too.
@@ -208,11 +198,7 @@ EndFunction
 
 ; Sends one event line to the running Mantella conversation and keeps the last ten (MRB_Sent) for troubleshooting.
 Function AddMantellaEvent(string asText)
-	int handle = ModEvent.Create("MantellaAddEvent")
-	If handle
-		ModEvent.PushString(handle, asText)
-		ModEvent.Send(handle)
-	EndIf
+	MRB_Common.AddEvent(asText)
 	StorageUtil.StringListAdd(None, "MRB_Sent", asText)
 	While StorageUtil.StringListCount(None, "MRB_Sent") > 10
 		StorageUtil.StringListRemoveAt(None, "MRB_Sent", 0)
@@ -234,7 +220,7 @@ Function WriteTies(Actor akNpc, bool abFinder)
 	EndIf
 	StorageUtil.SetIntValue(akNpc, "MRB_TiesDay", today)  ; first, so a second join the same moment skips
 	ActorBase base = akNpc.GetActorBase()
-	string id = "." + MRB_Text.Id6(base.GetFormID())
+	string id = "." + MRB_Common.Hex(base.GetFormID(), 6)
 	string[] kinds = new string[128]
 	string[] bases = new string[128]
 	string[] names = new string[128]
@@ -315,7 +301,7 @@ int Function AddTie(string[] akKinds, string[] akBases, string[] akNames, int ai
 	If asKind == "" || !akBase || akBase == PlayerRef.GetActorBase()
 		Return aiCount
 	EndIf
-	string id = MRB_Text.Id6(akBase.GetFormID())
+	string id = MRB_Common.Hex(akBase.GetFormID(), 6)
 	string name = asName
 	If name == ""
 		name = akBase.GetName()
@@ -453,7 +439,10 @@ Function WriteAdoptedFact(Actor akNpc)
 	If !akNpc.GetActorBase().IsUnique()
 		Return  ; a generic NPC shares the file with every actor of that base
 	EndIf
-	string path = DIR + MRB_Text.Id6(akNpc.GetActorBase().GetFormID()) + ".json"
+	string path = MRB_Common.NpcFile(akNpc)
+	If MRB_Common.FileIsOthers(akNpc, path)
+		Return
+	EndIf
 	string fact = AdoptedFact(akNpc)
 	If JsonUtil.GetStringValue(path, FACT_ADOPTED) == fact
 		Return
@@ -510,7 +499,7 @@ string Function SpouseLine(Actor akSpouse, Actor akFirst, Actor akSecond, string
 		children = akFirst.GetDisplayName()
 	EndIf
 	If akSecond && !akSecond.IsDead()
-		children = MRB_Text.ListAdd(children, akSecond.GetDisplayName(), children != "")
+		children = MRB_Common.ListAdd(children, akSecond.GetDisplayName(), children != "")
 	EndIf
 	If children == ""
 		Return ""
@@ -545,15 +534,15 @@ Event OnMarasStatusChanged(string asEventName, string asStatus, float afStatusEn
 	EndIf
 	ActorBase base = npc.GetActorBase()
 	int today = Utility.GetCurrentGameTime() as int
-	string factKey = FACT_KIN + MRB_Text.Id6(base.GetFormID())
+	string factKey = FACT_KIN + MRB_Common.Hex(base.GetFormID(), 6)
 	ActorBase[] kin = new ActorBase[12]
 	string[] kinds = new string[12]
 	int n = KinOf(npc, kin, kinds)
 	int i = 0
 	While i < n
 		If kin[i] && kin[i].IsUnique() && kin[i] != PlayerRef.GetActorBase()
-			string path = DIR + MRB_Text.Id6(kin[i].GetFormID()) + ".json"
-			If !MRB_Text.FileIsOthers(kin[i], path)
+			string path = DIR + MRB_Common.Hex(kin[i].GetFormID(), 6) + ".json"
+			If !MRB_Common.BaseFileIsOthers(kin[i], path)
 				JsonUtil.SetStringValue(path, factKey, today + "|-1|2|" + KinText(npc, kinds[i], news))
 				JsonUtil.Save(path)
 			EndIf
@@ -570,8 +559,8 @@ EndFunction
 ; The file is shared by every save: akNpc's kin facts are made what M.A.R.A.S knows in this one (its few partners and
 ; exes of the player), and any other (another character's marriage, or one from after this save) is removed.
 Function WriteKinFacts(Actor akNpc)
-	string path = DIR + MRB_Text.Id6(akNpc.GetActorBase().GetFormID()) + ".json"
-	If !akNpc.GetActorBase().IsUnique() || MRB_Text.FileIsOthers(akNpc.GetActorBase(), path)
+	string path = MRB_Common.NpcFile(akNpc)
+	If !akNpc.GetActorBase().IsUnique() || MRB_Common.FileIsOthers(akNpc, path)
 		Return
 	EndIf
 	string[] factKeys = new string[12]
@@ -621,7 +610,7 @@ int Function KinFacts(Actor akNpc, string asPath, string[] akKeys, string[] akFa
 					looked = true
 					KinOf(akNpc, kin, kinds)
 				EndIf
-				string factKey = FACT_KIN + MRB_Text.Id6(partner.GetActorBase().GetFormID())
+				string factKey = FACT_KIN + MRB_Common.Hex(partner.GetActorBase().GetFormID(), 6)
 				string fact = KinFact(partner, statuses[s], kin, kinds, JsonUtil.GetStringValue(asPath, factKey))
 				If fact != ""
 					akKeys[n] = factKey

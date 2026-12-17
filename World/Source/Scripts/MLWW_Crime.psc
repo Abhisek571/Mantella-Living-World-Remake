@@ -21,6 +21,10 @@ reported: the game already charges them when the player is caught. Each crime co
 so reports never add more than one vanilla bounty per crime per day. When the murdered or struck person was Thalmor,
 the report line says so (MLWW_Util.ThalmorClause: folk outside the big walled cities do not much care); the bounty is
 the same.
+FineDisrespect (only a Jarl or steward, never a plain guard): the player kept insulting them in their hall after a clear
+warning; a small bounty (DISRESPECT_GOLD, non-violent) goes on the player in their hold, once per talk and once per game day
+per hold, and not at all when the Annoyances switch for money and bounties is off. Vanilla has no such crime: the amount
+sits between trespassing and assault.
 What a guard was paid or talked into, and who reported the player, is kept on that guard or witness (their own reference,
 so one generic guard is not every guard of that base) for MLWW_Personal's line: 30 days. A repeat bribe costs the same as the first.}
 
@@ -28,6 +32,8 @@ MLWW_State Property World Auto
 
 string Property ACTION_SETTLE = "mantella_mlww_settle_crime" AutoReadOnly
 string Property ACTION_REPORT = "mantella_mlww_report_crime" AutoReadOnly
+string Property ACTION_DISRESPECT = "mantella_mlww_fine_disrespect" AutoReadOnly
+int Property DISRESPECT_GOLD = 20 AutoReadOnly
 string Property ADVANCED = "MantellaConversation_Advanced_Action_" AutoReadOnly
 string Property LEGACY = "MantellaConversation_Action_" AutoReadOnly
 string Property KEY_REPORTED_TALK = "MLWW_ReportedThisTalk" AutoReadOnly
@@ -55,18 +61,16 @@ Function Register()
 	RegisterForModEvent(LEGACY + ACTION_SETTLE, "OnSettleLegacy")
 	RegisterForModEvent(ADVANCED + ACTION_REPORT, "OnReportAdvanced")
 	RegisterForModEvent(LEGACY + ACTION_REPORT, "OnReportLegacy")
+	RegisterForModEvent(ADVANCED + ACTION_DISRESPECT, "OnDisrespect")
+	RegisterForModEvent(LEGACY + ACTION_DISRESPECT, "OnDisrespectLegacy")
 	RegisterForModEvent("MantellaConversation_Started", "OnTalkStarted")
 EndFunction
 
 ; A new conversation: crimes reported in the last one may be reported again (still once per day per hold).
 Event OnTalkStarted()
-	If StorageUtil.GetIntValue(None, "MLW_TimingOn", 0) == 1  ; speed testing (off by default): one stage-time row
-		MiscUtil.WriteToFile("Data/SKSE/Plugins/StorageUtilData/MantellaLivingWorld/timing_game.csv", StorageUtil.GetIntValue(None, "MLW_TimingTalk", 0) + "," + Utility.GetCurrentRealTime() + ",MLWW_Crime,OnTalkStarted_start,\n", true, false)
-	EndIf
+	MLWW_Common.TimingRow("MLWW_Crime", "OnTalkStarted_start")
 	StorageUtil.StringListClear(None, KEY_REPORTED_TALK)
-	If StorageUtil.GetIntValue(None, "MLW_TimingOn", 0) == 1  ; speed testing (off by default): one stage-time row
-		MiscUtil.WriteToFile("Data/SKSE/Plugins/StorageUtilData/MantellaLivingWorld/timing_game.csv", StorageUtil.GetIntValue(None, "MLW_TimingTalk", 0) + "," + Utility.GetCurrentRealTime() + ",MLWW_Crime,OnTalkStarted_end,\n", true, false)
-	EndIf
+	MLWW_Common.TimingRow("MLWW_Crime", "OnTalkStarted_end")
 EndEvent
 
 ; ---------------------------------------------------------------------------
@@ -77,13 +81,13 @@ EndEvent
 ; gold or goods are taken.
 Event OnSettleAdvanced(Form akSpeaker, Form akConversation, int aiArguments)
 	Settle(akSpeaker as Actor, SKSE_HTTP.getString(aiArguments, "method", "pay"), true)
-	MLWW_Util.ActionDone(ACTION_SETTLE)
+	MLWW_Common.ActionDone(ACTION_SETTLE)
 EndEvent
 
 ; Mantella sent no arguments: treat it as paying.
 Event OnSettleLegacy(Form akSpeaker)
 	Settle(akSpeaker as Actor, "pay", true)
-	MLWW_Util.ActionDone(ACTION_SETTLE)
+	MLWW_Common.ActionDone(ACTION_SETTLE)
 EndEvent
 
 ; Yes/No before gold is taken. True when the player agreed.
@@ -236,12 +240,12 @@ EndFunction
 
 Event OnReportAdvanced(Form akSpeaker, Form akConversation, int aiArguments)
 	Report(akSpeaker as Actor, akConversation as MantellaConversation, SKSE_HTTP.getString(aiArguments, "crime", ""))
-	MLWW_Util.ActionDone(ACTION_REPORT)
+	MLWW_Common.ActionDone(ACTION_REPORT)
 EndEvent
 
 Event OnReportLegacy(Form akSpeaker)
 	Tell("The report did not say which crime; nothing was reported.")
-	MLWW_Util.ActionDone(ACTION_REPORT)
+	MLWW_Common.ActionDone(ACTION_REPORT)
 EndEvent
 
 string Function Report(Actor akSpeaker, MantellaConversation akConversation, string asCrime)
@@ -287,6 +291,46 @@ string Function Report(Actor akSpeaker, MantellaConversation akConversation, str
 		thalmor = " (" + MLWW_Util.ThalmorClause(akSpeaker) + ")"
 	EndIf
 	Return Tell(witness.GetDisplayName() + " reported " + player + " for " + asCrime + thalmor + "; " + akSpeaker.GetDisplayName() + " added " + gold + " gold to the bounty in " + where + ".")
+EndFunction
+
+;---------------------------------------------------------------------------
+; Disrespect
+; ---------------------------------------------------------------------------
+
+Event OnDisrespect(Form akSpeaker, Form akConversation, int aiArguments)
+	FineDisrespect(akSpeaker as Actor)
+	MLWW_Common.ActionDone(ACTION_DISRESPECT)
+EndEvent
+
+; An action without parameters may come as Mantella's plain action event, which carries only the speaker
+Event OnDisrespectLegacy(Form akSpeaker)
+	FineDisrespect(akSpeaker as Actor)
+	MLWW_Common.ActionDone(ACTION_DISRESPECT)
+EndEvent
+
+string Function FineDisrespect(Actor akSpeaker)
+	If !IsJarlOrSteward(akSpeaker) || !akSpeaker.GetCrimeFaction()
+		Return Tell("Only a Jarl or steward fines insults; " + Name(akSpeaker) + " cannot.")
+	EndIf
+	If !MLWW_Util.SettingOn("crime_report")  ; Annoyances, "Money and bounties" off
+		Return Tell(Name(akSpeaker) + " remembers the insults but adds no bounty.")
+	EndIf
+	Faction crime = akSpeaker.GetCrimeFaction()
+	int hold = World.HoldOfFaction(crime)
+	string where = HoldText(hold, crime)
+	string fineKey = HoldKey(hold, crime) + "_disrespect"
+	If StorageUtil.StringListHas(None, KEY_REPORTED_TALK, fineKey)
+		Return Tell(MLWW_Util.PlayerName() + " was already fined for insults in this talk; no more bounty is added.")
+	EndIf
+	string dayKey = KEY_REPORT_DAY + fineKey
+	If StorageUtil.GetIntValue(None, dayKey, -1) == MLWW_Util.Today()
+		Return Tell(MLWW_Util.PlayerName() + " was already fined for insults in " + where + " today; no more bounty is added.")
+	EndIf
+	StorageUtil.StringListAdd(None, KEY_REPORTED_TALK, fineKey, false)
+	StorageUtil.SetIntValue(None, dayKey, MLWW_Util.Today())
+	crime.ModCrimeGold(DISRESPECT_GOLD, false)
+	Notify(DISRESPECT_GOLD + " bounty added in " + where)
+	Return Tell(akSpeaker.GetDisplayName() + " put " + DISRESPECT_GOLD + " gold on " + MLWW_Util.PlayerName() + "'s bounty in " + where + " for the insults.")
 EndFunction
 
 ; The reported murder or assault was of a Thalmor: the murder this hold's report rests on (MLWW_Personal.OnMurder keeps
@@ -416,8 +460,12 @@ bool Function IsAuthority(Actor akActor)
 	If !akActor || akActor == PlayerRef || akActor.IsDead()
 		Return false
 	EndIf
-	If akActor.IsGuard()
-		Return true
+	Return akActor.IsGuard() || IsJarlOrSteward(akActor)
+EndFunction
+
+bool Function IsJarlOrSteward(Actor akActor)
+	If !akActor || akActor.IsDead()
+		Return false
 	EndIf
 	Faction jarl = Game.GetFormFromFile(0x050920, "Skyrim.esm") as Faction
 	Faction steward = Game.GetFormFromFile(0x050922, "Skyrim.esm") as Faction
@@ -435,7 +483,7 @@ string Function HoldKey(int aiHold, Faction akCrime)
 	If aiHold >= 0
 		Return World.HoldName(aiHold)
 	EndIf
-	Return MLWW_Util.Hex(akCrime.GetFormID(), 8)
+	Return MLWW_Common.Hex(akCrime.GetFormID(), 8)
 EndFunction
 
 string Function Name(Actor akActor)
@@ -449,14 +497,14 @@ EndFunction
 bool notified = false
 
 Function Notify(string asText)
-	MLWW_Util.Hud(asText)
+	MLWW_Common.Hud(asText)
 	notified = true
 EndFunction
 
 ; Every result goes to the talk as an event line, and to the HUD (refusals too, so the player sees why nothing happened).
 string Function Tell(string asLine)
 	If !notified
-		MLWW_Util.Hud(asLine)
+		MLWW_Common.Hud(asLine)
 	EndIf
 	notified = false
 	MLWW_Util.Send("crime", asLine)

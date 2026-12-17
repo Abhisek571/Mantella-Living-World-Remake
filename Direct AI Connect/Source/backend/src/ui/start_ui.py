@@ -7,9 +7,11 @@ from src.http.routes.routeable import routeable
 from src.ui.settings_ui_constructor import SettingsUIConstructor
 import src.utils as utils
 import src.extensions as src_extensions
+from src.ui import pocket_page
 
 logger = utils.get_logger()
 
+TTS_TAB = 'TTS'
 LOCAL_HOSTS = {'localhost', '127.0.0.1', '[::1]', '::1'}
 
 
@@ -72,6 +74,8 @@ class StartUI(routeable):
             if not cf.is_hidden:
                 with gr.Tab(cf.name):
                     cf.accept_visitor(self.__constructor)
+                    if cf.identifier == TTS_TAB:
+                        pocket_page.build(gr, self._config)
         return None #settings
     
     def __generate_extension_tab(self):

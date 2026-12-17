@@ -11,7 +11,7 @@ import re
 import shutil
 import time
 
-from . import archive, memory, ui_help, ui_overrides
+from . import archive, lw_state, memory, ui_help, ui_overrides
 
 DEFAULT_CONVERSATIONS = os.path.join(ui_overrides.user_folder(), 'data', 'Skyrim', 'conversations')
 DEFAULT_BACKUPS = os.path.join(ui_overrides.user_folder(), 'data', 'Skyrim', 'living_world_memory_removed')
@@ -300,7 +300,8 @@ def archive_counts(store, name, ref_id) -> tuple[int | None, int]:
             return None, 0
         ids = store.archive_for(name, ref_id).ids()
         return len(ids), sum(1 for h in ids.values() if h)
-    except Exception:
+    except Exception as e:
+        lw_state.log_failed(f"the archive of {name} could not be read", e)
         return None, 0
 
 
@@ -348,7 +349,7 @@ def save_counts(conversations_dir, world) -> tuple[int, int]:
             with open(os.path.join(world_dir, 'living_world', f), encoding='utf-8-sig') as fh:
                 memories += len(memory.clean(json.load(fh))['recent'])
         except (OSError, ValueError):
-            pass
+            pass  # only the number of memories shown is lower
     try:
         folders = os.listdir(world_dir)
     except OSError:

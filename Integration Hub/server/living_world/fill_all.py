@@ -148,7 +148,7 @@ def ask_fill(ask, name: str, default_bio: str, pasted: str, voices) -> tuple[dic
     system, text = build_request(name, default_bio, pasted, voices)
     try:
         reply = ask(system, text)
-    except Exception as e:
+    except Exception as e:  # the AI model's side, whatever it raises: shown on the page
         return None, f"Could not ask the model: {e}"
     raw = parse_reply(reply)
     if raw is None:

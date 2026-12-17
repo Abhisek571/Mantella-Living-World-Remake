@@ -29,34 +29,34 @@ Event OnMarkOnMap(Form akSpeaker, Form akConversation, int aiArguments)
 	string player = Game.GetPlayer().GetDisplayName()
 	int today = Utility.GetCurrentGameTime() as int
 	If speaker && StorageUtil.GetIntValue(speaker, MARKED_DAY, -1) == today
-		Send(who + " already marked a place on " + player + "'s map today.")
+		MLWK_Common.AddEvent(who + " already marked a place on " + player + "'s map today.")
 		Return
 	EndIf
 	string placeName = MarkerKey(Lower(place))
 	If placeName == ""
-		Send(who + " could not mark that place on the map.")
+		MLWK_Common.AddEvent(who + " could not mark that place on the map.")
 		Return
 	EndIf
 	string gate = JsonUtil.GetStringValue(MARKERS, "gate:" + placeName, "")
 	If gate != ""
 		Quest q = Quest.GetQuest(gate)
 		If !q || q.GetStage() == 0
-			Send(who + " does not know the way there.")
+			MLWK_Common.AddEvent(who + " does not know the way there.")
 			Return
 		EndIf
 	EndIf
 	If speaker && !KnowsRegion(speaker, JsonUtil.GetStringValue(MARKERS, "hold:" + placeName, ""))
-		Send(who + " does not know the way there; it is too far from where " + who + " lives.")
+		MLWK_Common.AddEvent(who + " does not know the way there; it is too far from where " + who + " lives.")
 		Return
 	EndIf
 	If !Mark(placeName)
-		Send(who + " could not mark that place on the map.")
+		MLWK_Common.AddEvent(who + " could not mark that place on the map.")
 		Return
 	EndIf
 	If speaker
 		StorageUtil.SetIntValue(speaker, MARKED_DAY, today)
 	EndIf
-	Send(who + " marked " + place + " on " + player + "'s map.")
+	MLWK_Common.AddEvent(who + " marked " + place + " on " + player + "'s map.")
 EndEvent
 
 ; Does akNpc know the way to a place in asPlaceHold ("hold:<name>" in markers.json)? "any" (a city or town) and ""
@@ -244,10 +244,3 @@ string Function Lower(string asText)
 	Return out
 EndFunction
 
-Function Send(string asLine)
-	int handle = ModEvent.Create("MantellaAddEvent")
-	If handle
-		ModEvent.PushString(handle, asLine)
-		ModEvent.Send(handle)
-	EndIf
-EndFunction

@@ -10,7 +10,8 @@ the UseDialogueLine action that carries one out.
 Actor Property PlayerRef Auto
 GlobalVariable Property MLWQ_On Auto            ; the module on or off
 GlobalVariable Property MLWQ_AskQuestLines Auto ; ask the player before a quest line is used
-GlobalVariable Property MLWQ_AllowService Auto  ; trade, rooms, training and goodbye lines too (read by the plugin)
+GlobalVariable Property MLWQ_AllowService Auto  ; trade and goodbye lines too (read by the plugin)
+GlobalVariable Property MLWQ_AllowWork Auto  ; rooms, training and carriages, always after Yes or No (read by the plugin)
 GlobalVariable Property MLWQ_PrivateGuild Auto   ; guild secret lines held back near outsiders (read by the plugin)
 GlobalVariable Property MLWQ_GreetingFollowUp Auto  ; the quest greeting the game would open with (read by the plugin)
 GlobalVariable Property MLWQ_JournalFacts Auto  ; journal facts: objectives that point at an NPC, followers' plan (read by the plugin)
@@ -19,7 +20,6 @@ GlobalVariable Property MLWQ_FollowerObjective Auto  ; followers know the shown 
 string Property ACTION_USE = "mantella_mlwq_use_dialogue_line" AutoReadOnly
 string Property ADVANCED = "MantellaConversation_Advanced_Action_" AutoReadOnly
 string Property LEGACY = "MantellaConversation_Action_" AutoReadOnly
-string Property HUB_PLUGIN = "Mantella Living World - Integration Hub.esp" AutoReadOnly
 float Property ONE_PER_REPLY = 8.0 AutoReadOnly  ; real seconds in which a second line from the same NPC is refused
 float Property AFTER_LINE = 3.0 AutoReadOnly     ; real seconds for a fired line's fragments to run (the end one runs at 1)
 float Property DECLINE_DAYS = 1.0 AutoReadOnly  ; game days a line the player said No to is marked as declined
@@ -44,6 +44,9 @@ EndFunction
 Event OnNpcAdded(Form akActor)
 	Actor npc = akActor as Actor
 	If npc && npc != PlayerRef
+		If !npc.GetActorBase().IsUnique()
+			Utility.Wait(0.5)  ; two guards of one kind in a talk: the Integration Hub first says whose file is whose
+		EndIf
 		Refresh(npc)
 	EndIf
 EndEvent
@@ -52,11 +55,14 @@ EndEvent
 int Function Refresh(Actor akNpc)
 	int count = 0
 	int facts = 0
-	If MLWQ_On.GetValueInt() == 1 && !akNpc.IsDead() && !akNpc.IsChild()
+	If MLWQ_On.GetValueInt() == 1 && !akNpc.IsDead() && !MLWQ_Common.IsMinor(akNpc)
 		count = MLWQ_Native.RefreshLines(akNpc)
 		facts = MLWQ_Native.FactCount(akNpc)
 	EndIf
-	string path = NpcFile(akNpc)
+	string path = MLWQ_Common.NpcFile(akNpc)
+	If MLWQ_Common.FileIsOthers(akNpc, path)
+		Return count  ; their own join writes it
+	EndIf
 	bool hadAny = JsonUtil.GetIntValue(path, "mlwq_lines", 0) == 1 || JsonUtil.GetIntValue(path, "mlwq_facts", 0) == 1
 	JsonUtil.SetIntValue(path, "mlwq_lines", (count > 0) as int)
 	JsonUtil.SetIntValue(path, "mlwq_facts", (facts > 0) as int)
@@ -69,7 +75,7 @@ int Function Refresh(Actor akNpc)
 		ModEvent.Send(handle)
 	EndIf
 	If count > 0 || facts > 0 || hadAny
-		AddEvent(akNpc.GetDisplayName() + LINES_CHANGED)  ; Mantella's side puts the new list in the talk once, if it changed
+		MLWQ_Common.AddEvent(akNpc.GetDisplayName() + LINES_CHANGED)  ; Mantella's side puts the new list in the talk once, if it changed
 	EndIf
 	Return count
 EndFunction
@@ -77,7 +83,7 @@ EndFunction
 Event OnUseAdvanced(Form akSpeaker, Form akConversation, int aiArguments)
 	Actor npc = akSpeaker as Actor
 	Send(UseLine(npc, SKSE_HTTP.getString(aiArguments, "line", "")))
-	ActionDone()
+	MLWQ_Common.ActionDone(ACTION_USE)
 	RefreshLater(npc)
 EndEvent
 
@@ -89,7 +95,7 @@ Event OnUseLegacy(Form akSpeaker)
 		name = npc.GetDisplayName()
 	EndIf
 	Send(name + " named no dialogue line, so none was used.")
-	ActionDone()
+	MLWQ_Common.ActionDone(ACTION_USE)
 EndEvent
 
 ; Returns the event line for the talk.
@@ -101,7 +107,7 @@ string Function UseLine(Actor akNpc, string asWhich)
 	If MLWQ_On.GetValueInt() != 1
 		Return name + " used no dialogue line: Living World Quests is switched off."
 	EndIf
-	If akNpc.IsChild()
+	If MLWQ_Common.IsMinor(akNpc)
 		Return name + " used no dialogue line."
 	EndIf
 	float now = Utility.GetCurrentRealTime()
@@ -117,6 +123,7 @@ string Function UseLine(Actor akNpc, string asWhich)
 		info = MLWQ_Native.ListedLine(akNpc, number)
 	EndIf
 	If !info
+		StorageUtil.UnsetFloatValue(akNpc, "MLWQ_FiredAt")  ; nothing was used: the right number may still come in this reply
 		Return name + " has no dialogue line " + asWhich + " now, so none was used."
 	EndIf
 	string prompt = MLWQ_Native.LinePrompt(info)
@@ -127,11 +134,27 @@ string Function UseLine(Actor akNpc, string asWhich)
 			Return PlayerName() + " did not want " + name + " to go on with \"" + prompt + "\" yet; nothing in the quest changed."
 		EndIf
 	EndIf
+	string work = MLWQ_Native.LineWork(info)
+	If work != "" && SkyMessage.Show(name + ": \"" + prompt + "\"\n\n" + WorkText(work), "Yes", "No") != "Yes"
+		Return PlayerName() + " said no to \"" + prompt + "\" after all; nothing was paid."
+	ElseIf work == "carriage"
+		akNpc.Activate(PlayerRef)  ; the driver's own menu: which town, at the game's price
+		Return name + " asks " + PlayerName() + " where to go."
+	EndIf
 	If !MLWQ_Native.FireLine(akNpc, info)
 		Return "The dialogue line \"" + prompt + "\" was not open to " + name + " any more, so nothing changed."
 	EndIf
 	Log("fired " + info + " \"" + prompt + "\" for " + name)
 	Return name + " went through the dialogue line \"" + prompt + "\" with " + PlayerName() + "; the game carried it out."
+EndFunction
+
+string Function WorkText(string asWork)
+	If asWork == "training"
+		Return "This opens the training menu. Train now?"
+	ElseIf asWork == "carriage"
+		Return "This opens the driver's menu, where you pick the town. Go on?"
+	EndIf
+	Return "Rent the room for that price?"
 EndFunction
 
 ; The player said No to this line: Mantella's side marks it for a day, so the NPC does not offer it again at once.
@@ -164,7 +187,7 @@ string Function DeclinedList(Actor akNpc)
 			If out != ""
 				out = "," + out
 			EndIf
-			out = Hex(StorageUtil.IntListGet(akNpc, DECLINED_INFO, i), 8) + out
+			out = MLWQ_Common.Hex(StorageUtil.IntListGet(akNpc, DECLINED_INFO, i), 8) + out
 		EndIf
 	EndWhile
 	Return out
@@ -258,68 +281,22 @@ string Function PlayerName()
 	Return PlayerRef.GetDisplayName()
 EndFunction
 
-; The file the Hub reads for an NPC: the base record's FormID as its last 6 hex digits.
-string Function NpcFile(Actor akNpc)
-	Return "MantellaLivingWorld/npc/" + Hex(akNpc.GetActorBase().GetFormID(), 6) + ".json"
-EndFunction
-
-; The last aiDigits hex digits of a number, upper case.
-string Function Hex(int aiValue, int aiDigits)
-	string digits = "0123456789ABCDEF"
-	int v = aiValue
-	string out = ""
-	int i = 0
-	While i < aiDigits
-		out = StringUtil.GetNthChar(digits, Math.LogicalAnd(v, 15)) + out
-		v = Math.RightShift(v, 4)
-		i += 1
-	EndWhile
-	Return out
-EndFunction
-
-bool Function HubLoaded()
-	Return Game.GetModByName(HUB_PLUGIN) != 255 || Game.GetLightModByName(HUB_PLUGIN) != 65535
-EndFunction
-
 Function Log(string asText)
-	If HubLoaded()
-		MLW_Hub hub = Game.GetFormFromFile(0x000820, HUB_PLUGIN) as MLW_Hub
-		If hub
-			hub.Log("quests", asText)
-		EndIf
-	EndIf
+	MLWQ_HubLink.Log("quests", asText)
 EndFunction
 
 ; One event line for the running Mantella conversation.
 Function Send(string asLine)
-	AddEvent(asLine)
+	MLWQ_Common.AddEvent(asLine)
 	Log(asLine)
 EndFunction
 
-; An event for the running Mantella conversation, without a log line (one per NPC per list made).
-Function AddEvent(string asLine)
-	int handle = ModEvent.Create("MantellaAddEvent")
-	If handle
-		ModEvent.PushString(handle, asLine)
-		ModEvent.Send(handle)
-	EndIf
-EndFunction
-
-; Tells Mantella the action has finished; sent on every path.
-Function ActionDone()
-	int handle = ModEvent.Create("Mantella_ActionResponseCompleted")
-	If handle
-		ModEvent.PushString(handle, ACTION_USE)
-		ModEvent.Send(handle)
-	EndIf
-EndFunction
-
 Event OnReportRequest()
-	If !HubLoaded()
+	If !MLWQ_Common.HubLoaded()
 		Return
 	EndIf
-	MLW_Hub hub = Game.GetFormFromFile(0x000820, HUB_PLUGIN) as MLW_Hub
+	MLW_Hub hub = MLWQ_HubLink.Hub()
 	If hub
-		hub.ReportAdd("quests", "on " + MLWQ_On.GetValueInt() + ", ask before quest lines " + MLWQ_AskQuestLines.GetValueInt() + ", service lines " + MLWQ_AllowService.GetValueInt() + ", journal facts " + MLWQ_JournalFacts.GetValueInt() + ", follower objective " + MLWQ_FollowerObjective.GetValueInt() + ", private guild talk " + MLWQ_PrivateGuild.GetValueInt() + ", quest greetings " + MLWQ_GreetingFollowUp.GetValueInt())
+		hub.ReportAdd("quests", "on " + MLWQ_On.GetValueInt() + ", ask before quest lines " + MLWQ_AskQuestLines.GetValueInt() + ", service lines " + MLWQ_AllowService.GetValueInt() + ", rooms, training and carriages " + MLWQ_AllowWork.GetValueInt() + ", journal facts " + MLWQ_JournalFacts.GetValueInt() + ", follower objective " + MLWQ_FollowerObjective.GetValueInt() + ", private guild talk " + MLWQ_PrivateGuild.GetValueInt() + ", quest greetings " + MLWQ_GreetingFollowUp.GetValueInt())
 	EndIf
 EndEvent

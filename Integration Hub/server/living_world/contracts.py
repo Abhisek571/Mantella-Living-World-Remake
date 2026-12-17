@@ -19,12 +19,12 @@ import threading
 import time
 import uuid
 
-from . import lw_state
+from . import game_names, lw_state
 
-TIES = 'ties.json'
-MARRIAGES = 'marriages.json'
-REQUESTS = 'requests.json'
-RESULTS = 'request_results.json'
+TIES = game_names.TIES
+MARRIAGES = game_names.MARRIAGES
+REQUESTS = game_names.REQUESTS
+RESULTS = game_names.REQUEST_RESULTS
 TIE_KINDS = ('spouse', 'courting', 'parent', 'child', 'sibling', 'cousin', 'works_for', 'employs', 'household', 'enemy')
 FAMILY = ('parent', 'child', 'sibling', 'cousin')
 MARRIED = ('married', 'engaged')

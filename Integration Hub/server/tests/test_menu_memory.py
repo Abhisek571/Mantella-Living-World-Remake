@@ -12,9 +12,9 @@ from types import SimpleNamespace
 
 SERVER = Path(sys.argv[1]).resolve()
 sys.path.insert(0, str(SERVER))
-from living_world import archive, bio_evolve, lw_state, memory, menu_dialogue as MD, timeline
+from living_world import archive, bio_evolve, lw_state, memory, memory_reply, menu_dialogue as MD, timeline
 from menu_talk import end_talk
-memory.SUMMARY_RETRY_SECONDS = 0
+memory_reply.SUMMARY_RETRY_SECONDS = 0
 
 FAILS = []
 def check(name, cond, detail=''):

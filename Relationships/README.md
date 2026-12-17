@@ -23,6 +23,7 @@ Mantella NPCs who know where they stand with you. A module of [Mantella Living W
 | OStim Lovers | An NPC whose affair you started counts as your lover: close for the other modules and told so |
 | Touch scenes (Awwww) | Without the Touch module, the mood at the end of a touch scene moves a M.A.R.A.S partner's affection (event-point limits apply) |
 | M.A.R.A.S 2.x | Dating, lover, ex-dating and ex-lover lines. A Mantella talk counts as attention |
+| Outings and dates | Up to three people go out with you, now or this evening, and remember it. Dates are for adults only |
 
 Each part runs only when its mod is installed. Group talks: if the last speaker cannot take a marriage step, the action goes to the one NPC in the talk who can; with two or more possible, nothing happens. A child, or an NPC with a M.A.R.A.S status (spouse, fiance, ex), always speaks for themselves and is never swapped for another. An affection change is always the speaker's own. Radiant talks between NPCs get none of these lines. Without Mantella's Advanced Actions on (Actions tab of Mantella's settings), the actions are not offered.
 

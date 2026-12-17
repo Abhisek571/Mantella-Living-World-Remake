@@ -10,10 +10,10 @@ Actor Property PlayerRef Auto
 GlobalVariable Property MRB_AfterSceneTalk Auto
 
 ; The after-scene talk waits until the player has been out of dialogue and scenes this long, and gives up after the
-; longer wait: it never cuts into the player's next dialogue line or a scene that follows (live test 15).
+; longer wait: it never cuts into the player's next dialogue line or a scene that follows.
 float Property QUIET_SECONDS = 10.0 AutoReadOnly
 float Property MAX_WAIT_SECONDS = 90.0 AutoReadOnly
-; Farther than this from the partner and the player has left: no talk (live test 17: 5,000+ units away). About 21 m, the
+; Farther than this from the partner and the player has left: no talk. About 21 m, the
 ; range a Mantella conversation is started at by hand.
 float Property TALK_DISTANCE = 1500.0 AutoReadOnly
 
@@ -41,18 +41,16 @@ EndFunction
 ; ---------------------------------------------------------------------------
 
 Event OnNpcAdded(Form akActor)
-	If StorageUtil.GetIntValue(None, "MLW_TimingOn", 0) == 1  ; speed testing (off by default): one stage-time row
-		MiscUtil.WriteToFile("Data/SKSE/Plugins/StorageUtilData/MantellaLivingWorld/timing_game.csv", StorageUtil.GetIntValue(None, "MLW_TimingTalk", 0) + "," + Utility.GetCurrentRealTime() + ",MRB_Ledger,OnNpcAdded_start,\n", true, false)
-	EndIf
+	MRB_Common.TimingRow("MRB_Ledger", "OnNpcAdded_start")
 	Actor npc = akActor as Actor
-	If !npc || npc == PlayerRef || !PlayerTalkRunning()
+	If !npc || npc == PlayerRef || !MRB_Talk.PlayerInTalk()
 		Return
 	EndIf
 	string rank = RankLine(npc)
 	; Lover's Ledger not installed, or a child in the talk: no intimate history, acts or lovers are told.
-	If SKSE.GetPluginVersion("LoversLedger") < 0 || IsMinor(npc) || MinorInTalk()
+	If SKSE.GetPluginVersion("LoversLedger") < 0 || MRB_Common.IsMinor(npc) || MRB_Talk.MinorInTalk()
 		If rank != ""
-			AddMantellaEvent(rank)
+			MRB_Common.AddEvent(rank)
 		EndIf
 		Return
 	EndIf
@@ -66,11 +64,9 @@ Event OnNpcAdded(Form akActor)
 		line = Join(line, lovers)
 	EndIf
 	If line != ""
-		AddMantellaEvent(line)
+		MRB_Common.AddEvent(line)
 	EndIf
-	If StorageUtil.GetIntValue(None, "MLW_TimingOn", 0) == 1  ; speed testing (off by default): one stage-time row
-		MiscUtil.WriteToFile("Data/SKSE/Plugins/StorageUtilData/MantellaLivingWorld/timing_game.csv", StorageUtil.GetIntValue(None, "MLW_TimingTalk", 0) + "," + Utility.GetCurrentRealTime() + ",MRB_Ledger,OnNpcAdded_end,\n", true, false)
-	EndIf
+	MRB_Common.TimingRow("MRB_Ledger", "OnNpcAdded_end")
 EndEvent
 
 ; The relationship rank other mods set through dialogue. Mantella's own prompt doesn't mention it.
@@ -115,7 +111,7 @@ string Function ActsLine(Actor akActor)
 	int i = 0
 	While i < acts.Length && count < names.Length
 		If acts[i] != ""
-			string name = MRB_Text.ActName(acts[i])
+			string name = MRB_Acts.ActName(acts[i])
 			If name != "" && names.Find(name) < 0
 				names[count] = name
 				count += 1
@@ -129,13 +125,13 @@ string Function ActsLine(Actor akActor)
 	string list = ""
 	i = 0
 	While i < count
-		list = MRB_Text.ListAdd(list, names[i], i == count - 1 && count > 1)
+		list = MRB_Common.ListAdd(list, names[i], i == count - 1 && count > 1)
 		i += 1
 	EndWhile
 	Return "What " + akActor.GetDisplayName() + " does most in bed: " + list + "."
 EndFunction
 
-; Their own spouse is left out: being intimate with one's husband or wife is not news (live test: "Gerdur has also been
+; Their own spouse is left out: being intimate with one's husband or wife is not news ("Gerdur has also been
 ; intimate with Hod").
 string Function LoversLine(Actor akActor)
 	Form[] lovers = TTLL_Store.GetAllLovers(akActor, MAX_LOVERS + 1)
@@ -161,7 +157,7 @@ string Function LoversLine(Actor akActor)
 	string list = ""
 	i = 0
 	While i < count
-		list = MRB_Text.ListAdd(list, names[i], i == count - 1 && count > 1)
+		list = MRB_Common.ListAdd(list, names[i], i == count - 1 && count > 1)
 		i += 1
 	EndWhile
 	Return akActor.GetDisplayName() + " has also been intimate with " + list + "."
@@ -182,7 +178,7 @@ Event OnLedgerThreadData(int aiThreadID)
 	int i = 0
 	While i < actors.Length
 		If actors[i] && actors[i] != PlayerRef
-			If IsMinor(actors[i])  ; no line and no talk for a thread with a child
+			If MRB_Common.IsMinor(actors[i])  ; no line and no talk for a thread with a child
 				NotStarted(actors[i], "a child is in the scene")
 				Return
 			EndIf
@@ -202,16 +198,16 @@ Event OnLedgerThreadData(int aiThreadID)
 	While i < actors.Length
 		If actors[i] && actors[i] != PlayerRef
 			named += 1
-			partners = MRB_Text.ListAdd(partners, actors[i].GetDisplayName(), named == count && count > 1)
+			partners = MRB_Common.ListAdd(partners, actors[i].GetDisplayName(), named == count && count > 1)
 		EndIf
 		i += 1
 	EndWhile
 	string line = partners + " and the player just finished having sex."
 	; Mantella keeps a queued line until the next talk with anyone, so it is sent only to the player's running talk or
 	; right before opening one.
-	If PlayerTalkRunning()
-		If !OStimExpansionLoaded() && !MinorInTalk()  ; OStim Expansion tells the running talk about the scene itself
-			AddMantellaEvent(line)
+	If MRB_Talk.PlayerInTalk()
+		If !OStimExpansionLoaded() && !MRB_Talk.MinorInTalk()  ; OStim Expansion tells the running talk about the scene itself
+			MRB_Common.AddEvent(line)
 		EndIf
 	ElseIf MRB_AfterSceneTalk.GetValueInt() == 1
 		StartTalk(first, line, sceneToken)
@@ -263,25 +259,25 @@ Function StartTalk(Actor akPartner, string asLine, int aiToken)
 	ElseIf akPartner.IsDead() || akPartner.IsInCombat()
 		NotStarted(akPartner, "the partner is dead or in combat")
 		Return
-	ElseIf PlayerTalkRunning()
+	ElseIf MRB_Talk.PlayerInTalk()
 		NotStarted(akPartner, "a talk was already open")
 		Return
 	ElseIf PlayerBusy()
 		NotStarted(akPartner, "the player is in dialogue or a scene")
 		Return
-	ElseIf HubLoaded() && !MLW_Pace.TrySpeak("afterscene", 2, akPartner, 0.0)  ; the Hub's chattiness: an owed talk
+	ElseIf MRB_Common.HubLoaded() && !MLW_Pace.TrySpeak("afterscene", 2, akPartner, 0.0)  ; the Hub's chattiness: an owed talk
 		NotStarted(akPartner, "the Hub's pacing said not now")
 		Return
 	EndIf
 	If !OStimExpansionLoaded()  ; OStim Expansion keeps the scene and tells this talk itself: never two lines
-		AddMantellaEvent(asLine)
+		MRB_Common.AddEvent(asLine)
 	EndIf
 	mantellaSpell.Cast(PlayerRef, akPartner)
 EndFunction
 
 ; In the game's own dialogue, in a scene (OStim disables the controls while one runs) or in a Mantella talk.
 bool Function PlayerBusy()
-	Return UI.IsMenuOpen("Dialogue Menu") || !Game.IsMovementControlsEnabled() || PlayerTalkRunning()
+	Return UI.IsMenuOpen("Dialogue Menu") || !Game.IsMovementControlsEnabled() || MRB_Talk.PlayerInTalk()
 EndFunction
 
 ; ---------------------------------------------------------------------------
@@ -328,55 +324,6 @@ string Function Join(string asA, string asB)
 EndFunction
 
 
-Function AddMantellaEvent(string asText)
-	int handle = ModEvent.Create("MantellaAddEvent")
-	If handle
-		ModEvent.PushString(handle, asText)
-		ModEvent.Send(handle)
-	EndIf
-EndFunction
-
-; Mantella's conversation quest runs only during a talk (the Ended event can be missed), and
-; also for radiant talks between NPCs, so the player is looked for too.
-bool Function PlayerTalkRunning()
-	MantellaConversation talk = Game.GetFormFromFile(0x03D41A, "Mantella.esp") as MantellaConversation
-	Return talk && talk.IsRunning() && talk.IsPlayerInConversation()
-EndFunction
-
-; A child, as the Integration Hub tells them apart: the child flag or a child race.
-bool Function IsMinor(Actor akActor)
-	If akActor.IsChild()
-		Return true
-	EndIf
-	Race actorRace = akActor.GetRace()
-	Return actorRace && StringUtil.Find(MiscUtil.GetRaceEditorID(actorRace), "Child") >= 0
-EndFunction
-
-; A child is in the running Mantella conversation.
-bool Function MinorInTalk()
-	MantellaConversation talk = Game.GetFormFromFile(0x03D41A, "Mantella.esp") as MantellaConversation
-	If !talk || !talk.IsRunning()
-		Return false
-	EndIf
-	int count = talk.CountActorsInConversation()
-	int i = 0
-	While i < count
-		Actor member = talk.GetActorInConversationByIndex(i)
-		If member && member != PlayerRef && IsMinor(member)
-			Return true
-		EndIf
-		i += 1
-	EndWhile
-	Return false
-EndFunction
-
-; The Hub is looked up, never assumed: without it the after-scene talk only has its own checks.
-bool Function HubLoaded()
-	string esp = "Mantella Living World - Integration Hub.esp"
-	Return Game.GetModByName(esp) != 255 || Game.GetLightModByName(esp) != 65535
-EndFunction
-
 bool Function OStimExpansionLoaded()
-	string esp = "Mantella Living World - OStim Expansion.esp"
-	Return Game.GetModByName(esp) != 255 || Game.GetLightModByName(esp) != 65535
+	Return MRB_Common.PluginLoaded("Mantella Living World - OStim Expansion.esp")
 EndFunction

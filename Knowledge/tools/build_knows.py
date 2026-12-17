@@ -182,9 +182,16 @@ def write_quest_list(db_path, out_path):
         quests |= {q for (q,) in con.execute("SELECT DISTINCT also_quest FROM npc_knows WHERE also_quest NOT IN ('', 'war_side')")}
     quests = sorted(quests | set(ALWAYS_TRACKED))
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
+    quests = sorted(set(quests) | moment_quests())
     with open(out_path, 'w', encoding='utf-8', newline='\n') as f:
         json.dump({'stringList': {'quests': quests}}, f, indent=1)
     return quests
+
+
+def moment_quests():
+    """Editor ids of the quests that are a moment for an NPC (the Integration Hub's moments.py reads those files)."""
+    folder = os.path.join(ROOT, 'SKSE', 'Plugins', 'MantellaSoftware', 'data', 'living_world', 'moment_quests')
+    return {row['quest'] for path in glob.glob(os.path.join(folder, '*.json')) for row in read_json(path)}
 
 
 def read_json(path):

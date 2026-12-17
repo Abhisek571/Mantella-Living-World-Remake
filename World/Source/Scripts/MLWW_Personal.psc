@@ -231,11 +231,11 @@ EndEvent
 ; A murder or an attack by the player on a person (not the party). One attack row per person per day; a murder the same
 ; day replaces that attack row. aiHold: the hold of the victim's crime faction, used when the place has none.
 Function LogCrime(Actor akVictim, string asCrime, int aiHold)
-	If !akVictim || akVictim == PlayerRef || akVictim.IsChild() || akVictim.IsPlayerTeammate() || !akVictim.HasKeyword(Keyword.GetKeyword("ActorTypeNPC"))
+	If !akVictim || akVictim == PlayerRef || MLWW_Common.IsMinor(akVictim) || akVictim.IsPlayerTeammate() || !akVictim.HasKeyword(Keyword.GetKeyword("ActorTypeNPC"))
 		Return
 	EndIf
 	float now = Utility.GetCurrentGameTime()
-	string ref = MLWW_Util.Hex(akVictim.GetFormID(), 8)
+	string ref = MLWW_Common.Hex(akVictim.GetFormID(), 8)
 	string id = asCrime + "-" + ref + "-" + ((now * 1000.0) as int)
 	string replace = ""
 	bool attackedToday = StorageUtil.GetIntValue(akVictim, KEY_ASSAULT_DAY, -1) == now as int
@@ -249,7 +249,7 @@ Function LogCrime(Actor akVictim, string asCrime, int aiHold)
 		replace = StorageUtil.GetStringValue(akVictim, KEY_ASSAULT_ROW)
 	EndIf
 	string row = "{\"id\":" + MLWW_Util.Quote(id) + ",\"crime\":\"" + asCrime + "\",\"day\":" + now + PlaceJson(akVictim, aiHold) \
-		+ ",\"victim\":{\"base\":\"" + MLWW_Util.BaseId(akVictim) + "\",\"ref_id\":\"" + ref + "\",\"name\":" \
+		+ ",\"victim\":{\"base\":\"" + MLWW_Common.BaseId(akVictim) + "\",\"ref_id\":\"" + ref + "\",\"name\":" \
 		+ MLWW_Util.Quote(akVictim.GetDisplayName()) + ",\"thalmor\":" + (MLWW_Util.IsThalmor(akVictim) as int) + "}" \
 		+ ",\"witnesses\":" + WitnessJson(akVictim) + ",\"by_player\":true,\"masked\":" + Masked() \
 		+ ",\"player\":" + MLWW_Util.Quote(MLWW_Util.PlayerName()) + "}"
@@ -267,7 +267,7 @@ Function LogCleared(Location akPlace, bool abNamed)
 	If world
 		hold = world.HoldName(world.HoldOfLocation(akPlace))
 	EndIf
-	string row = "{\"id\":\"cleared-" + MLWW_Util.Hex(akPlace.GetFormID(), 8) + "-" + ((now * 1000.0) as int) + "\",\"day\":" + now \
+	string row = "{\"id\":\"cleared-" + MLWW_Common.Hex(akPlace.GetFormID(), 8) + "-" + ((now * 1000.0) as int) + "\",\"day\":" + now \
 		+ ",\"place\":" + MLWW_Util.Quote(akPlace.GetName()) + ",\"hold\":" + MLWW_Util.Quote(hold) + ",\"named\":" + (abNamed as int) \
 		+ ",\"player\":" + MLWW_Util.Quote(MLWW_Util.PlayerName()) + "}"
 	AppendRow("cleared", row, "")
@@ -275,12 +275,12 @@ EndFunction
 
 ; A named person who died, not by the player's hand (MLWW_Died only reports named people).
 Function LogDeath(Actor akDead)
-	If !akDead || akDead.IsChild()
+	If !akDead || MLWW_Common.IsMinor(akDead)
 		Return
 	EndIf
 	float now = Utility.GetCurrentGameTime()
-	string ref = MLWW_Util.Hex(akDead.GetFormID(), 8)
-	string row = "{\"id\":\"death-" + ref + "-" + ((now * 1000.0) as int) + "\",\"base\":\"" + MLWW_Util.BaseId(akDead) \
+	string ref = MLWW_Common.Hex(akDead.GetFormID(), 8)
+	string row = "{\"id\":\"death-" + ref + "-" + ((now * 1000.0) as int) + "\",\"base\":\"" + MLWW_Common.BaseId(akDead) \
 		+ "\",\"ref_id\":\"" + ref + "\",\"name\":" + MLWW_Util.Quote(akDead.GetDisplayName()) + ",\"day\":" + now \
 		+ PlaceJson(akDead, -1) + ",\"by_player\":false,\"unique\":true,\"witnesses\":" + WitnessJson(akDead) \
 		+ ",\"player\":" + MLWW_Util.Quote(MLWW_Util.PlayerName()) + "}"
@@ -328,8 +328,8 @@ string Function WitnessJson(Actor akAt)
 			If seen > 0
 				out += ","
 			EndIf
-			out += "{\"base\":\"" + MLWW_Util.BaseId(a) + "\",\"ref_id\":\"" + MLWW_Util.Hex(a.GetFormID(), 8) + "\""
-			If a.IsChild()
+			out += "{\"base\":\"" + MLWW_Common.BaseId(a) + "\",\"ref_id\":\"" + MLWW_Common.Hex(a.GetFormID(), 8) + "\""
+			If MLWW_Common.IsMinor(a)
 				out += ",\"minor\":1}"
 			Else
 				out += ",\"name\":" + MLWW_Util.Quote(a.GetDisplayName()) + "}"
@@ -344,11 +344,7 @@ EndFunction
 ; One of the player's followers: a teammate, or in the current follower faction (rank 0 or more; dismissed is -1),
 ; which vanilla, NFF and the Followers module all use, also for a follower who is waiting or not set as a teammate.
 bool Function InParty(Actor akActor)
-	If akActor.IsPlayerTeammate()
-		Return true
-	EndIf
-	Faction current = Game.GetFormFromFile(0x05C84E, "Skyrim.esm") as Faction  ; CurrentFollowerFaction
-	Return current && akActor.GetFactionRank(current) >= 0
+	Return MLWW_Common.IsFollower(akActor)
 EndFunction
 
 ; 1 when a hood or helmet hides the player's face where that hides who they are: inside a hold where the player is not
@@ -707,18 +703,14 @@ EndFunction
 ; ---------------------------------------------------------------------------
 
 Event OnNpcAdded(Form akActor)
-	If StorageUtil.GetIntValue(None, "MLW_TimingOn", 0) == 1  ; speed testing (off by default): one stage-time row
-		MiscUtil.WriteToFile("Data/SKSE/Plugins/StorageUtilData/MantellaLivingWorld/timing_game.csv", StorageUtil.GetIntValue(None, "MLW_TimingTalk", 0) + "," + Utility.GetCurrentRealTime() + ",MLWW_Personal,OnNpcAdded_start,\n", true, false)
-	EndIf
+	MLWW_Common.TimingRow("MLWW_Personal", "OnNpcAdded_start")
 	Actor npc = akActor as Actor
 	If !npc || npc == PlayerRef || npc.IsDead()
 		Return
 	EndIf
 	MLWW_Facts.Sync(npc)
 	MLWW_Util.Send("personal", Line(npc))
-	If StorageUtil.GetIntValue(None, "MLW_TimingOn", 0) == 1  ; speed testing (off by default): one stage-time row
-		MiscUtil.WriteToFile("Data/SKSE/Plugins/StorageUtilData/MantellaLivingWorld/timing_game.csv", StorageUtil.GetIntValue(None, "MLW_TimingTalk", 0) + "," + Utility.GetCurrentRealTime() + ",MLWW_Personal,OnNpcAdded_end,\n", true, false)
-	EndIf
+	MLWW_Common.TimingRow("MLWW_Personal", "OnNpcAdded_end")
 EndEvent
 
 ; One line with what the player did to this NPC; "" when nothing matters now.
@@ -765,7 +757,7 @@ string Function Line(Actor akNpc)
 
 	float struck = StorageUtil.GetFloatValue(akNpc, KEY_STRUCK, -1.0)
 	; With the Hub, a party member the player has hurt already has it as a fact (MLWW_Facts, friendly fire).
-	bool hitFact = StorageUtil.GetIntValue(akNpc, "MLWW_HitByPlayer") > 0 && MLWW_Util.Hub()
+	bool hitFact = StorageUtil.GetIntValue(akNpc, "MLWW_HitByPlayer") > 0 && MLWW_HubLink.Hub()
 	If grudges && struck >= 0.0 && now - struck <= MEMORY_DAYS && !hitFact
 		items[n] = player + " struck " + name + " " + When(struck, now)
 		n += 1
@@ -787,12 +779,19 @@ string Function Line(Actor akNpc)
 		n += 1
 	EndIf
 
-	string use = GiftInUse(akNpc, name, player)
+	; each is told once, so only asked for while there is room for it in the line
+	string use = ""
+	If n < MAX_ITEMS
+		use = GiftInUse(akNpc, name, player)
+	EndIf
 	If use != ""
 		items[n] = use
 		n += 1
 	EndIf
-	use = GotInUse(akNpc, name, player)
+	use = ""
+	If n < MAX_ITEMS
+		use = GotInUse(akNpc, name, player)
+	EndIf
 	If use != ""
 		items[n] = use
 		n += 1
@@ -810,6 +809,12 @@ string Function Line(Actor akNpc)
 			items[n] = ledger
 			n += 1
 		EndIf
+	EndIf
+
+	string safe = StorageUtil.GetStringValue(akNpc, "MLWW_KeepsSafe")
+	If base && !base.IsUnique() && safe != ""
+		items[n] = safe
+		n += 1
 	EndIf
 
 	string deal = Deal(akNpc, now, name, player)

@@ -8,8 +8,8 @@ from types import SimpleNamespace
 
 SERVER = Path(sys.argv[1]).resolve()
 sys.path.insert(0, str(SERVER))
-from living_world import archive, battle, memory, menu_dialogue as MD
-memory.SUMMARY_RETRY_SECONDS = 0
+from living_world import archive, battle, memory, memory_reply, memory_talk, menu_dialogue as MD
+memory_reply.SUMMARY_RETRY_SECONDS = 0
 
 FAILS = []
 def check(name, cond, detail=''):
@@ -54,9 +54,10 @@ def part_promise_first(tmp: Path):
     reply = json.dumps({'memory': 'x', 'promises': [{'text': 'Player will bring Lydia a sword', 'by': 'Player'}]})
     memory._link_promises(entry, mem, reply, 3)
     check('5. a promise made in the talk: promise flag', entry.get('flags') == ['promise'] and entry.get('promises'), entry)
-    src = (SERVER / 'living_world' / 'memory.py').read_text(encoding='utf-8')
+    src = (SERVER / 'living_world' / 'memory_talk.py').read_text(encoding='utf-8')
     check("11. their first talk with the player carries first_meeting (no earlier talk, no counted talks)",
-          "archive.add_flag(added, 'first_meeting')" in src and "not memory.get('talks')" in src)
+          "archive.add_flag(added, 'first_meeting')" in src and memory.first_contact(memory.empty())
+          and not memory.first_contact(dict(memory.empty(), talks=1)))
 
 
 def part_news_menu(tmp: Path):
@@ -132,9 +133,11 @@ def part_shared_note(tmp: Path):
     # the real talk-end path: a group entry carries only its shared key, no text
     key2 = store.save_shared({'text': 'We shared a meal at the inn.'})
     faendal = SimpleNamespace(name='Faendal', ref_id='01A69B')
-    ctx = {'talk_texts': ['(Player handed Faendal 700 gold.)'], 'player': 'Player'}
-    memory._save_talk(store, 'Faendal', faendal, {'day': 4, 'hour': 20, 'shared': key2, 'witnesses': ['Faendal', 'Lydia']},
-                      '', {}, 4, ctx, None, lambda c: False, lambda c: False)
+    texts = ['(Player handed Faendal 700 gold.)']
+    talk = memory_talk._TalkEnd({}, store, 'Player', 4, 20, None, wanted={'Faendal': faendal})
+    group = memory_talk._Group(['Faendal', 'Lydia'], None, [], texts, 'Player')
+    memory_talk._save_talk(talk, group, 'Faendal', {'day': 4, 'hour': 20, 'shared': key2, 'witnesses': ['Faendal', 'Lydia']},
+                           memory_talk._GroupSummary('We shared a meal at the inn.'), [])
     got = store.load('Faendal', '01A69B')['recent']
     check('a gift in a group talk gets its note on the real talk-end path (entry with only a shared key)',
           got and got[-1]['text'] == 'We shared a meal at the inn. (A gift of 700 gold.)' and 'gift' in (got[-1].get('flags') or []), got)

@@ -122,8 +122,8 @@ class DataFiles(unittest.TestCase):
         # Mantella already shows MantellaAddEvent lines in parentheses
         with open(os.path.join(ROOT, "Source", "Scripts", "MLWK_Map.psc"), encoding="utf-8") as f:
             text = f.read()
-        self.assertIn('Send(who + " marked "', text)
-        self.assertNotIn('Send("("', text)
+        self.assertIn('AddEvent(who + " marked "', text)
+        self.assertNotIn('AddEvent("("', text)
 
 
 if __name__ == "__main__":

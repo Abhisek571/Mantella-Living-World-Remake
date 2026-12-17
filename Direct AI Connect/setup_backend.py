@@ -21,6 +21,7 @@ MODULES = {
     'src.remember.summaries': 'src/remember/summaries.py',
     'src.ui.start_ui': 'src/ui/start_ui.py',
     'src.tts.xtts': 'src/tts/xtts.py',
+    'src.tts.tts_factory': 'src/tts/tts_factory.py',
     'src.config.definitions.tts_definitions': 'src/config/definitions/tts_definitions.py',
     # vision captures only the game's own window, and only while it is in front
     'src.image.image_manager': 'src/image/image_manager.py',
@@ -40,6 +41,16 @@ NEW_MODULES = {
     'src.conversation.earshot': 'src/conversation/earshot.py',
     # optional overrides of three settings, written by Mantella Living World's MCM
     'src.conversation.annoyances': 'src/conversation/annoyances.py',
+    # what the player picked in Living World's talk box: interrupt, whisper, shout, look
+    'src.conversation.talk_control': 'src/conversation/talk_control.py',
+    # a second voice service for when the first does not answer
+    'src.tts.backup': 'src/tts/backup.py',
+    # Pocket TTS: voices on the player's own processor, its program fetched from the makers when the player asks
+    'src.tts.pocket_program': 'src/tts/pocket_program.py',
+    'src.tts.pocket_tts': 'src/tts/pocket_tts.py',
+    'src.ui.pocket_page': 'src/ui/pocket_page.py',
+    # the voices of mod NPCs the player installed on Living World's Follower voices page
+    'src.own_voices': 'src/own_voices.py',
     # clear Mantella voices: voice files also saved for the clear lines in Mantella - Direct AI Connect.esp
     'src.clear_voices': 'src/clear_voices.py',
 }

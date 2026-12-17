@@ -7,7 +7,7 @@ gets one line built from the mod's own text:
     <mod>: <editor id> <value> (of <lowest>-<highest>). Said at this value: "<that NPC's own line at that value>"
 A quoted line with an explicit word is not quoted: for a mod whose scripts start sex scenes (OStim or SexLab) it says
 "has been intimate with {player} (<editor id> <value> of <lowest>-<highest>)" above the lowest value, otherwise just
-the value. A line with no quoted text of the mod's own is dropped (live test 14: an editor id and a number told the
+the value. A line with no quoted text of the mod's own is dropped (seen: an editor id and a number told the
 model nothing), except that intimate line. The explicit-word rule applies to every plugin. Config-like globals
 (installed, toggle, timer, cooldown, SMP, voice, combat, speaking, debug, MCM, ...), follower-framework factions and
 framework plugins (DENY: OStim, SexLab, follower frameworks, ...) are skipped. A quote ends at a sentence end, at most
@@ -504,9 +504,6 @@ def write(drafts: dict, folder: str) -> list[str]:
     for plugin, made in drafts.items():
         if isinstance(made, dict):
             path = os.path.join(folder, plugin + '.json')
-            temp = lw_state.temp_path(path)
-            with open(temp, 'w', encoding='utf-8') as f:
-                json.dump(made, f, ensure_ascii=False, indent=1)
-            lw_state.replace_file(temp, path)
+            lw_state.save_json(path, made)
             written.append(path)
     return written

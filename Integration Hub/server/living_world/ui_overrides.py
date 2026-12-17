@@ -8,12 +8,15 @@ import configparser
 import csv
 import html
 import json
+import logging
 import os
 import re
 import shutil
 import time
 
 from . import lw_state, ui_help, ui_mode
+
+logger = logging.getLogger('Mantella')
 
 FIELDS = ('bio', 'voice_model')
 PLAYER_SETTING = 'player_character_description'
@@ -33,14 +36,14 @@ def user_folder(ini_text=None) -> str:
         if custom:
             return custom
     except (OSError, configparser.Error):
-        pass
+        pass  # no folder of their own was chosen: the Documents folder below, as Mantella does
     documents = os.path.join(os.path.expanduser('~'), 'Documents')
     try:
         import winreg
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders") as key:
             documents = winreg.QueryValueEx(key, 'Personal')[0]
     except (ImportError, OSError):
-        pass
+        pass  # the usual Documents folder is used
     return os.path.join(documents, 'My Games', 'Mantella')
 
 
@@ -73,6 +76,23 @@ def _override_rows(overrides_dir):
             continue
         rows.extend(d for d in (data if isinstance(data, list) else [data]) if isinstance(d, dict) and d.get('name'))
     return rows
+
+
+def csv_rows(path: str) -> list[dict]:
+    """The rows of one CSV file of overrides, as Mantella Remake's Bio Editor writes them."""
+    try:
+        with open(path, encoding='utf-8-sig', errors='replace', newline='') as f:
+            return [{k: v or '' for k, v in row.items() if isinstance(k, str) and not isinstance(v, list)} for row in csv.DictReader(f)]
+    except (OSError, csv.Error) as e:
+        logger.warning(f"Living World: {os.path.basename(path)} could not be read ({e})")
+        return []
+
+
+def _all_override_rows(overrides_dir) -> list[dict]:
+    """The people in every override file, CSV and JSON."""
+    names = sorted(os.listdir(overrides_dir)) if os.path.isdir(overrides_dir) else []
+    rows = [r for n in names if n.lower().endswith('.csv') for r in csv_rows(os.path.join(overrides_dir, n)) if r.get('name')]
+    return rows + _override_rows(overrides_dir)
 
 
 def _same(a, b):
@@ -121,7 +141,7 @@ def find_characters(query, csv_path=None, overrides_dir=None, limit=20, only_min
     follower_names = {f.lower() for f in followers}
     base = _base_rows(csv_path)
     base_names = {r.get('name', '').lower() for r in base}
-    extra = [o for o in _override_rows(overrides_dir) if q in o.get('name', '').lower()]
+    extra = [o for o in _all_override_rows(overrides_dir) if q in o.get('name', '').lower()]
     mine = {o['name'].lower() for o in extra}
     wanted = lambda n: q in n if q else (everyone or n in mine or n in follower_names)
     rows = [dict(r) for r in base if wanted(r.get('name', '').lower())]
@@ -231,6 +251,13 @@ def save_my_preset(path, name, text, built_in=None) -> str:
     return ''
 
 
+def delete_my_preset(path, name) -> None:
+    """Removes one of the user's own presets (its name without (mine))."""
+    presets = _presets_to_change(path)
+    presets.pop(name, None)
+    _write_presets(path, presets)
+
+
 MY_NPC_PRESETS = os.path.join(user_folder(), 'data', 'Skyrim', 'living_world_npc_presets.json')
 DEFAULT_VERSION = 'Default'
 CURRENT_VERSION = 'Current override'
@@ -261,10 +288,7 @@ def _presets_to_change(path) -> dict:
 
 def _write_presets(path, data) -> None:
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = path + '.tmp'
-    with open(tmp, 'w', encoding='ascii') as f:
-        json.dump(data, f, ensure_ascii=True, indent=2)
-    os.replace(tmp, path)
+    lw_state.save_json(path, data, indent=2, ensure_ascii=True)
 
 
 def npc_presets(path=None, row=None) -> dict:
@@ -512,7 +536,8 @@ def running_bio_fn(game):
                 same_race = hit[hit['race'].astype(str).str.lower() == row['race'].lower()]
                 hit = same_race if len(same_race) else hit
             return str(hit.iloc[0]['bio']) if len(hit) else None
-        except Exception:
+        except Exception as e:
+            lw_state.log_failed(f"the stock bio of {row.get('name')} could not be read", e)
             return None
     return lookup
 
@@ -584,11 +609,8 @@ def save_override(overrides_dir, current, changes, csv_path=DEFAULT_CSV, race=''
     path, data = _own_file(overrides_dir, keys)
     data.update(keys)
     data.update(changed)
-    tmp = path + '.tmp'
     # ASCII only: Mantella reads override files with the system codepage, so é or curly quotes would turn to mojibake
-    with open(tmp, 'w', encoding='ascii') as f:
-        json.dump(data, f, ensure_ascii=True, indent=2)
-    os.replace(tmp, path)
+    lw_state.save_json(path, data, indent=2, ensure_ascii=True)
     return path
 
 
@@ -629,7 +651,8 @@ def apply_now(game, overrides_dir=DEFAULT_OVERRIDES):
 def _player_value(config):
     try:
         return config.definitions.get_config_value_definition(PLAYER_SETTING)
-    except Exception:
+    except Exception as e:
+        lw_state.log_failed("the player's description could not be read from Mantella's settings", e)
         return None
 
 
@@ -652,10 +675,33 @@ def save_player_description(config, text) -> bool:
 def request_reload(config) -> bool:
     """Makes Mantella rebuild its character list (csv + overrides) before the next conversation, the same way a changed
     setting does. Needed after a reset: re-applying overrides cannot bring back the default a removed one replaced."""
+    try:
+        from src import extension_hooks  # Mantella Remake keeps its list when a setting changes: it is asked to read it again
+    except ImportError:
+        pass  # not Mantella Remake
+    else:
+        extension_hooks.reload_characters()
+        return True
     if config is None or not hasattr(config, '_ConfigLoader__has_any_value_changed'):
         return False
     config._ConfigLoader__has_any_value_changed = True
     return True
+
+
+def _new_client(config, summary: bool):
+    """A client of the model Mantella talks with, or of the custom summary model when one is set."""
+    summary = summary and getattr(config, 'summary_llm_enabled', False)
+    try:
+        from src import extension_hooks  # Mantella Remake
+    except ImportError:
+        pass  # not Mantella Remake
+    else:
+        return extension_hooks.ai_client(config, summary)
+    if summary:
+        from src.llm.summary_client import SummaryLLMClient
+        return SummaryLLMClient(config)
+    from src.llm.llm_client import LLMClient
+    return LLMClient(config)
 
 
 def model_asker(config, summary: bool = False, max_tokens: int = 1500):
@@ -668,12 +714,7 @@ def model_asker(config, summary: bool = False, max_tokens: int = 1500):
         from src.llm.message_thread import message_thread
         from src.llm.messages import UserMessage
         if 'llm' not in client:
-            if summary and getattr(config, 'summary_llm_enabled', False):
-                from src.llm.summary_client import SummaryLLMClient
-                client['llm'] = SummaryLLMClient(config)
-            else:
-                from src.llm.llm_client import LLMClient
-                client['llm'] = LLMClient(config)
+            client['llm'] = _new_client(config, summary)
             # its own copy: room for a whole bio, and no stop sequence (Mantella's '#' would cut it short)
             params = dict(getattr(client['llm'], '_request_params', None) or {})
             params['max_tokens'] = max(int(params.get('max_tokens') or 0), max_tokens)
@@ -863,16 +904,22 @@ SPEED_HELP = ("For measuring how long a talk takes to start. Stage times: the ga
               "moment. Both are off by default and take effect from the next NPC who joins a talk; no restart needed.")
 
 
+def _save_settings(path: str, values: dict) -> None:
+    """A failed save is logged only: the switch still works until Mantella is closed."""
+    from . import settings
+    try:
+        settings.save(path, values)
+    except OSError as e:
+        logger.warning(f"Living World: the settings could not be saved ({e})")
+
+
 def set_speed_testing(timing: bool, prepare: bool, settings_path: str | None = None) -> str:
     """Saves both switches and writes perf.json for the game side; the stage timers here switch at once."""
     from . import settings, stage_timing
     path = settings_path or settings.PATH
     values = settings.load(path)
     values.update(stage_timing=bool(timing), prepare_npc_data=bool(prepare))
-    try:
-        settings.save(path, values)
-    except OSError:
-        pass
+    _save_settings(path, values)
     stage_timing.apply(bool(timing))
     if not stage_timing.settings_file(bool(timing), bool(prepare)):
         return 'Saved, but the game side could not be told (perf.json not written).'
@@ -919,10 +966,7 @@ def scan_mod_facts(instance: str, data_dir: str = '', plugins_txt: str = '', wai
     values = settings.load(path)
     values.update(mod_facts_mo2=(instance or '').strip(), mod_facts_data=(data_dir or '').strip(),
                   mod_facts_plugins=(plugins_txt or '').strip())
-    try:
-        settings.save(path, values)
-    except OSError:
-        pass
+    _save_settings(path, values)
     where = mod_facts_where(values)
     if where.get('error'):
         yield where['error']
@@ -948,10 +992,7 @@ def use_scanned_facts(on: bool, settings_path: str | None = None) -> str:
     path = settings_path or settings.PATH
     values = settings.load(path)
     values['mod_facts_generated'] = bool(on)
-    try:
-        settings.save(path, values)
-    except OSError:
-        pass
+    _save_settings(path, values)
     where = mod_facts_where(values)
     if where.get('error'):
         return f"Saved. {where['error']}"

@@ -87,8 +87,8 @@ check('Trade: a ware asked for by name is offer_trade with no price agreed (shop
 check('Trade: no gate (offer_trade is refused by the game for anyone who is no merchant)', not data.get('lw_gate'), data.get('lw_gate'))
 KINDS = {'give_gold': 'GiveGold(akNpc, aiAmount, aiLoanDays, true, aiInterest)', 'ask_gold': 'AskGold(akNpc, aiAmount, true, aiLoanDays)', 'give_item': 'GiveItem(akNpc, asItem, aiCount)',
          'ask_item': 'AskItem(akNpc, asItem, aiCount, true)', 'offer_trade': 'OfferTrade(akNpc, asItem, aiCount, aiPrice, true)',
-         'take_gift': 'TakeGift(akNpc)', 'more_time': 'MoreTime(akNpc, aiLoanDays, aiInterest, aiAmount)'}
-check('Trade: the kind enum is the seven kinds', params.get('kind', {}).get('enum') == list(KINDS), params.get('kind', {}).get('enum'))
+         'take_gift': 'TakeGift(akNpc)', 'more_time': 'MoreTime(akNpc, aiLoanDays, aiInterest, aiAmount)', 'keep_safe': 'services.KeepSafe(akNpc)'}
+check('Trade: the kind enum is the eight kinds', params.get('kind', {}).get('enum') == list(KINDS), params.get('kind', {}).get('enum'))
 dispatch = block('Function', 'Trade')
 for kind, call in KINDS.items():
     check(f'Trade kind {kind}: dispatched to {call.split("(")[0]} (asking box on where gold or goods leave the player)',
@@ -141,7 +141,7 @@ for prop in ('ACTION_TRADE',):
         handler = registered.get(f'{path} + {prop}')
         body = block('Event', handler) if handler else ''
         check(f'{prop}: {path.lower()} handler {handler} tells Mantella it is done',
-              bool(body) and f'MLWW_Util.ActionDone({prop})' in body, handler)
+              bool(body) and f'MLWW_Common.ActionDone({prop})' in body, handler)
 check('legacy Trade (no arguments) opens the gift menu, as TakeGift did', 'TakeGift(akSpeaker as Actor)' in block('Event', 'OnTradeLegacy'))
 check('offer_trade for someone who is no merchant: refused with a line', '" is no merchant and has no wares to sell"' in block('Function', 'OfferTrade'))
 check('World still writes the merchant field (the Hub line about wares)', 'JsonUtil.SetIntValue(path, "merchant"' in SRC)
@@ -193,17 +193,17 @@ for fn in ('Trade', 'GiveGold', 'AskGold', 'GiveItem', 'AskItem', 'OfferTrade', 
     body = block('Function', fn)
     returns = re.findall(r'\bReturn\b([^\n]*)', body)
     # Trade only hands on what the kind's function returns (each checked here too)
-    bad = [r.strip() for r in returns if not re.match(r'\s*(Done|Fail)\(', r) and not (fn == 'Trade' and re.match(r'\s*(GiveGold|AskGold|GiveItem|AskItem|OfferTrade|TakeGift|MoreTime)\(', r))]
+    bad = [r.strip() for r in returns if not re.match(r'\s*(Done|Fail)\(', r) and not (fn == 'Trade' and re.match(r'\s*(GiveGold|AskGold|GiveItem|AskItem|OfferTrade|TakeGift|MoreTime|services\.KeepSafe)\(', r))]
     check(f'{fn}: all {len(returns)} results go through Done or Fail', returns and not bad, bad)
 done, fail = block('Function', 'Done'), block('Function', 'Fail')
 check('Done: one event line in parentheses, plus the HUD line', '"(" + asFact + ".)"' in done and 'MLWW_Util.Result("trade", asHud, line)' in done)
 check('Fail: "(Nothing happened: <why>.)", plus the HUD line', '"(Nothing happened: " + asWhy + ".)"' in fail and 'MLWW_Util.Result("trade", asHud, line)' in fail)
 result = re.search(r'Function Result\(.*?EndFunction', UTIL, re.S).group(0)
 check('MLWW_Util.Result shows the HUD line and sends the event line', 'Hud(asHud)' in result and 'Send(asSource, asFact)' in result)
-hud = re.search(r'Function Hud\(.*?EndFunction', UTIL, re.S).group(0)
+hud = re.search(r'Function Hud\(.*?EndFunction', (Path(HUB).parent / 'Shared' / 'Scripts' / 'Common.psc').read_text(encoding='utf-8'), re.S).group(0)
 check('World HUD lines obey the Hub switch MLW_ActionHud (0x80D), on when missing', '0x00080D' in hud and '!on || on.GetValueInt() != 0' in hud)
 notify = Path(os.path.join(HUB, 'Source', 'Scripts', 'MLW_Notify.psc')).read_text(encoding='utf-8')
-check('the Hub MLW_Notify reads the same switch', '0x00080D' in notify and '!on || on.GetValueInt() != 0' in notify)
+check('the Hub MLW_Notify reads the same switch', 'MLW_Common.Hud(asText)' in notify)
 glob_yaml = os.path.join(HUB, 'esp', 'Globals', 'MLW_ActionHud - 00080D_Mantella Living World - Integration Hub.esp.yaml')
 check('the switch is a Hub global, on by default', os.path.isfile(glob_yaml) and 'Data: 1' in Path(glob_yaml).read_text(encoding='utf-8'))
 mcm = json.loads(Path(os.path.join(HUB, 'MCM', 'Config', 'Mantella Living World - Integration Hub', 'config.json')).read_text(encoding='utf-8'))
@@ -212,7 +212,7 @@ check('the MCM has an "Action notifications" toggle for it', len(toggles) == 1 a
 raw = [f for f, t in (('MLWW_Trade', code(TRADE)), ('MLWW_Crime', code(CRIME))) if 'Debug.Notification' in t]
 check('trade and crime show HUD lines only through the switch', not raw, raw)
 check('crime refusals reach the HUD too (Tell shows the line when no HUD line was set)',
-      re.search(r'If !notified\s+MLWW_Util\.Hud\(asLine\)', CRIME) is not None)
+      re.search(r'If !notified\s+MLWW_Common\.Hud\(asLine\)', CRIME) is not None)
 
 # ---------------------------------------------------------------------------------------------------------------------
 # Money paths and consent
@@ -536,7 +536,7 @@ check('follower: gives freely, but only what they carry', f.give_gold(200) and n
 stranger_rule = block('Function', 'GiveGold') + block('Function', 'GiveItem')
 check('script: the stranger rule is in GiveGold (not for a loan) and GiveItem',
       stranger_rule.count('!Free(akNpc)') == 2 and 'If aiLoanDays <= 0 && !Free(akNpc)' in stranger_rule and stranger_rule.count('> credit') == 2)
-check('script: a child is never free, an absolute command is', 'If akNpc.IsChild()' in block('Function', 'Free') and 'MLW_CommandUntil' in block('Function', 'Free'))
+check('script: a child is never free, an absolute command is', 'If MLWW_Common.IsMinor(akNpc)' in block('Function', 'Free') and 'MLW_CommandUntil' in block('Function', 'Free'))
 
 # live test 11: the Hub now tells a merchant to try any ware asked for with offer_trade and let the result decide; the
 # game must refuse a ware the chest (and the merchant) lacks with a told-back line, and nothing else

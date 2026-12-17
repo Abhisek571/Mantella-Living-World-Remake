@@ -15,12 +15,12 @@ import re
 import threading
 import time
 
-from . import lw_state
+from . import game_names, lw_state
 
-PERF = 'perf.json'
-TALK_FILE = 'timing_talk.json'
+PERF = game_names.PERF
+TALK_FILE = game_names.TIMING_TALK
 BACKEND_FILE = 'timing_backend.csv'
-GAME_FILE = 'timing_game.csv'
+GAME_FILE = game_names.TIMING_GAME
 
 # Mantella's own log lines, in the order a talk reaches them
 STAGES = (
@@ -41,7 +41,7 @@ _lock = threading.Lock()
 def settings_file(on_timing: bool, on_prepare: bool) -> bool:
     """Writes perf.json, which the game side reads at each NPC join and talk end. Never raises."""
     try:
-        lw_state.write_json(PERF, {'int': {'timing': 1 if on_timing else 0, 'prepare': 1 if on_prepare else 0}})
+        lw_state.write_json(PERF, {'int': {'timing': 1 if on_timing else 0, 'prepare': 1 if on_prepare else 0}}, whole=True)
         return True
     except OSError:
         return False
@@ -78,6 +78,8 @@ def stage_of(message: str) -> tuple[str, str] | None:
 
 
 class _Handler(logging.Handler):
+    """Writes a timing row for each line of Mantella's log that marks the end of a stage."""
+
     def emit(self, record):
         try:
             message = record.getMessage()
@@ -132,7 +134,7 @@ def _patch_voice() -> None:
     that defines it, not only on the base; run again at each switch-on, for a service class loaded later."""
     try:
         from src.tts import ttsable
-    except Exception:
+    except ImportError:  # not inside Mantella
         return
     for cls in _classes(ttsable.TTSable):
         _timed(cls, 'tts_synthesize', 'voice_audio')

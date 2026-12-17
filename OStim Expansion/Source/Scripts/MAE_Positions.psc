@@ -139,7 +139,7 @@ string Function FavouritesLine(Actor akActor)
 	string list = ""
 	int i = 0
 	While i < count
-		list = MAE_Text.ListAdd(list, fav[i], i == count - 1 && count > 1)
+		list = MAE_Common.ListAdd(list, fav[i], i == count - 1 && count > 1)
 		i += 1
 	EndWhile
 	Return akActor.GetDisplayName() + "'s favourite sex positions: " + list + "."
@@ -148,7 +148,7 @@ EndFunction
 ; The NPC file's fact: "<day>|-1|2|Favourite positions with <player>: <name>, <name>."; "" with none, for a child
 ; or the player.
 string Function FavouritesFact(Actor akNpc)
-	If !akNpc || akNpc == PlayerRef || MAE_Text.IsChildActor(akNpc)
+	If !akNpc || akNpc == PlayerRef || MAE_Common.IsMinor(akNpc)
 		Return ""
 	EndIf
 	string[] fav = Favourites(akNpc)
@@ -192,15 +192,13 @@ bool Function FromLaterDay(string asFact)
 EndFunction
 
 Event OnNpcAdded(Form akActor)
-	If StorageUtil.GetIntValue(None, "MLW_TimingOn", 0) == 1  ; speed testing (off by default): one stage-time row
-		MiscUtil.WriteToFile("Data/SKSE/Plugins/StorageUtilData/MantellaLivingWorld/timing_game.csv", StorageUtil.GetIntValue(None, "MLW_TimingTalk", 0) + "," + Utility.GetCurrentRealTime() + ",MAE_Positions,OnNpcAdded_start,\n", true, false)
-	EndIf
+	MAE_Common.TimingRow("MAE_Positions", "OnNpcAdded_start")
 	Register()  ; saves made before an event here existed never ran OnInit again; ScenePace needs no built flows
 	Actor npc = akActor as Actor
-	If !npc || npc == PlayerRef || !Flows.Built() || MAE_Text.IsChildActor(npc)
+	If !npc || npc == PlayerRef || !Flows.Built() || MAE_Common.IsMinor(npc)
 		Return
 	EndIf
-	If MAE_Text.MinorInTalk() || !MAE_Text.PlayerInTalk()
+	If MAE_Talk.MinorInTalk() || !MAE_Talk.PlayerInTalk()
 		Return
 	EndIf
 	string line = FavouritesLine(npc)
@@ -210,16 +208,14 @@ Event OnNpcAdded(Form akActor)
 	If line != ""
 		AddMantellaEvent(line)
 	EndIf
-	If StorageUtil.GetIntValue(None, "MLW_TimingOn", 0) == 1  ; speed testing (off by default): one stage-time row
-		MiscUtil.WriteToFile("Data/SKSE/Plugins/StorageUtilData/MantellaLivingWorld/timing_game.csv", StorageUtil.GetIntValue(None, "MLW_TimingTalk", 0) + "," + Utility.GetCurrentRealTime() + ",MAE_Positions,OnNpcAdded_end,\n", true, false)
-	EndIf
+	MAE_Common.TimingRow("MAE_Positions", "OnNpcAdded_end")
 EndEvent
 
 ; A scene with the player started while she was already talking: ask for the rating now. Not talking: OnNpcAdded
 ; asks when she joins, since Mantella queues events for whoever talks next.
 Event OnThreadStart(string asEventName, string asArg, float afThreadID, Form akSender)
 	Actor npc = Flows.PartnerOf(afThreadID as int)
-	If npc && Flows.Built() && InConversation(npc) && FavouritesLine(npc) == "" && !MAE_Text.MinorInTalk()
+	If npc && Flows.Built() && InConversation(npc) && FavouritesLine(npc) == "" && !MAE_Talk.MinorInTalk()
 		string line = UnratedLine(npc)
 		If line != ""
 			AddMantellaEvent(line)
@@ -243,7 +239,7 @@ EndFunction
 ; Mantella's one-time rating from her personality: up to three position names, comma separated.
 Event OnRateAdvanced(Form akSpeaker, Form akConversation, int aiArguments)
 	Actor npc = akSpeaker as Actor
-	If !npc || npc == PlayerRef || StorageUtil.GetIntValue(npc, KEY_RATED, 0) == 1 || MAE_Text.IsChildActor(npc)
+	If !npc || npc == PlayerRef || StorageUtil.GetIntValue(npc, KEY_RATED, 0) == 1 || MAE_Common.IsMinor(npc)
 		Return
 	EndIf
 	string[] names = PapyrusUtil.StringSplit(SKSE_HTTP.getString(aiArguments, "positions", ""), ",")
@@ -316,7 +312,7 @@ Event OnPaceAdvanced(Form akSpeaker, Form akConversation, int aiArguments)
 	Actor npc = akSpeaker as Actor
 	int threadID = OActor.GetThreadID(PlayerRef)
 	If !npc || npc == PlayerRef || threadID < 0 || OActor.GetThreadID(npc) != threadID || MAE_Text.IsAffectionThread(threadID) \
-			|| MAE_Text.ChildInThread(threadID) || MAE_Text.MinorInTalk()
+			|| MAE_Text.ChildInThread(threadID) || MAE_Talk.MinorInTalk()
 		PaceLog("REFUSED|not the player's partner in a scene")
 		Return
 	ElseIf MAE_Text.ClimaxBusy(threadID)
@@ -385,7 +381,7 @@ Function PaceLog(string asLine)
 	If Flows.MAE_TestMode.GetValueInt() == 1
 		MAE_Text.TestLog(asLine)
 	EndIf
-	MLW_Hub hub = Game.GetFormFromFile(0x000820, "Mantella Living World - Integration Hub.esp") as MLW_Hub
+	MLW_Hub hub = MAE_HubLink.Hub()
 	If hub
 		hub.Log("ostim", "scene pace: " + asLine)
 	EndIf
@@ -410,11 +406,7 @@ Function AddMantellaEvent(string asLine)
 		MAE_Text.TestLog("EVENT|" + asLine)
 		Return
 	EndIf
-	int handle = ModEvent.Create("MantellaAddEvent")
-	If handle
-		ModEvent.PushString(handle, asLine)
-		ModEvent.Send(handle)
-	EndIf
+	MAE_Common.AddEvent(asLine)
 EndFunction
 
 ; Testing: favourites as text.

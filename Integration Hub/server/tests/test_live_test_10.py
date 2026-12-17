@@ -10,8 +10,8 @@ from pathlib import Path
 SERVER = Path(sys.argv[1]).resolve()
 sys.path.insert(0, str(SERVER))
 import living_world as LW
-from living_world import battle, bio_optimise as BO, embed, lw_state, memory, prompt_rules, silent_requests as SR, trade
-memory.SUMMARY_RETRY_SECONDS = 0
+from living_world import battle, bio_optimise as BO, embed, lw_state, memory, memory_reply, prompt_rules, silent_requests as SR, trade
+memory_reply.SUMMARY_RETRY_SECONDS = 0
 embed.use(None)
 
 LIVE10 = os.path.join(os.environ.get('MLW_EVIDENCE', ''), r'lw-live-test-10-2026-11-16')

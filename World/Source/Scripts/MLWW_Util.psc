@@ -1,23 +1,8 @@
 Scriptname MLWW_Util Hidden
 {Shared helpers for Mantella Living World - World.}
 
-string Function HUB_PLUGIN() global
-	Return "Mantella Living World - Integration Hub.esp"
-EndFunction
-
-; The Integration Hub, or None when it is not installed.
-MLW_Hub Function Hub() global
-	If Game.GetModByName(HUB_PLUGIN()) == 255 && Game.GetLightModByName(HUB_PLUGIN()) == 65535  ; the Hub is a light plugin
-		Return None
-	EndIf
-	Return Game.GetFormFromFile(0x000820, HUB_PLUGIN()) as MLW_Hub
-EndFunction
-
 Function Log(string asText) global
-	MLW_Hub hub = Hub()
-	If hub
-		hub.Log("world", asText)
-	EndIf
+	MLWW_HubLink.Log("world", asText)
 EndFunction
 
 ; Sends one event line to the running Mantella conversation and keeps the last ten for the troubleshooting report.
@@ -25,11 +10,7 @@ Function Send(string asSource, string asLine) global
 	If asLine == ""
 		Return
 	EndIf
-	int handle = ModEvent.Create("MantellaAddEvent")
-	If handle
-		ModEvent.PushString(handle, asLine)
-		ModEvent.Send(handle)
-	EndIf
+	MLWW_Common.AddEvent(asLine)
 	StorageUtil.StringListAdd(None, "MLWW_Sent", asSource + ": " + asLine)
 	While StorageUtil.StringListCount(None, "MLWW_Sent") > 10
 		StorageUtil.StringListRemoveAt(None, "MLWW_Sent", 0)
@@ -37,62 +18,11 @@ Function Send(string asSource, string asLine) global
 	Log(asSource + ": " + asLine)
 EndFunction
 
-; A short HUD line for what an action did, unless "Action notifications" is off in the Hub's MCM (MLW_ActionHud; an
-; older Hub without it counts as on). Same switch as the Hub's MLW_Notify.Hud, read here so World needs no new Hub script.
-Function Hud(string asText) global
-	If asText == ""
-		Return
-	EndIf
-	GlobalVariable on = None
-	If Hub()
-		on = Game.GetFormFromFile(0x00080D, HUB_PLUGIN()) as GlobalVariable
-	EndIf
-	If !on || on.GetValueInt() != 0
-		Debug.Notification(asText)
-	EndIf
-EndFunction
-
 ; What an action did: a HUD line (Hud) and the same news for the NPCs in the talk as an in-game event line, so they know
 ; whether it worked. asSource names the job in the troubleshooting report.
 Function Result(string asSource, string asHud, string asFact) global
-	Hud(asHud)
+	MLWW_Common.Hud(asHud)
 	Send(asSource, asFact)
-EndFunction
-
-; Tells Mantella an action that requires a response has finished.
-Function ActionDone(string asIdentifier) global
-	int handle = ModEvent.Create("Mantella_ActionResponseCompleted")
-	If handle
-		ModEvent.PushString(handle, asIdentifier)
-		ModEvent.Send(handle)
-	EndIf
-EndFunction
-
-; Upper-case hex of the low aiDigits digits, zero padded.
-string Function Hex(int aiValue, int aiDigits) global
-	string digits = "0123456789ABCDEF"
-	string out = ""
-	int v = aiValue
-	int i = 0
-	While i < aiDigits
-		out = StringUtil.GetNthChar(digits, Math.LogicalAnd(v, 0xF)) + out
-		v = Math.RightShift(v, 4)
-		i += 1
-	EndWhile
-	Return out
-EndFunction
-
-; The base id Mantella uses for an NPC (last six hex digits of the base form), as in npc/<baseid>.json.
-string Function BaseId(Actor akActor) global
-	; GetActorBase like the Hub: a leveled NPC's leveled base is a temporary form shared by unrelated people
-	Return Hex(akActor.GetActorBase().GetFormID(), 6)
-EndFunction
-
-; npc/<baseid>.json is shared by NPCs of different plugins whose base ids end in the same digits. The Integration Hub
-; gives it to the one in the talk ("base_full"): true when that is another NPC than akActor.
-bool Function FileIsOthers(Actor akActor, string asPath) global
-	string owner = JsonUtil.GetStringValue(asPath, "base_full")
-	Return owner != "" && owner != Hex(akActor.GetActorBase().GetFormID(), 8)
 EndFunction
 
 string Function Replace(string asText, string asFind, string asWith) global

@@ -21,6 +21,11 @@ write(f'esp/Quests/MLWF_QuestGifts - 000801_{E}.yaml',
       f"  Aliases:\n  - Property:\n      Name: ''\n      Object: 000801:{E}\n      Alias: 0\n    Scripts:\n    - Name: MLWF_GiftsAlias\n"
       f"Name:\n  TargetLanguage: English\n  Value: Mantella Living World - Followers gifts\nFlags:\n- StartGameEnabled\nNextAliasID: 1\n"
       f"Aliases:\n- Name: PlayerAlias\n  Flags: []\n  ForcedReference: 000014:Skyrim.esm\n  VoiceTypes: Null\n")
+write(f'esp/Quests/MLWF_QuestPlan - 000802_{E}.yaml',
+      f"FormKey: 000802:{E}\nEditorID: MLWF_QuestPlan\nVirtualMachineAdapter:\n  Scripts:\n  - Name: MLWF_Plan\n    Properties:\n"
+      f"    - MutagenObjectType: ScriptObjectProperty\n      Name: PlayerRef\n      Object: 000014:Skyrim.esm\n"
+      f"    - MutagenObjectType: ScriptObjectProperty\n      Name: Main\n      Object: 000800:{E}\n  FileName: ''\n"
+      f"Name:\n  TargetLanguage: English\n  Value: Mantella Living World - Followers fight plan\nFlags:\n- StartGameEnabled\nNextAliasID: 0\n")
 write('esp/RecordData.yaml', f'ModKey: {E}\nGameRelease: SkyrimSE\nModHeader:\n  Flags:\n  - Small\n  Author: itsPigeon2000\n'
       '  Description: Mantella Living World - Followers. Mantella actions for Nether\'s Follower Framework.\n'
       '  MasterReferences:\n  - Master: Skyrim.esm\n    FileSize: 0\n')
@@ -45,18 +50,23 @@ def choice(orders, description):
 FOLLOWER_ORDERS = ['follow', 'wait', 'stay_behind', 'sit', 'leave', 'wear', 'fight', 'passive', 'attack',
                    'distance_near', 'distance_normal', 'distance_far', 'style_melee', 'style_ranged', 'style_magic',
                    'role_tank', 'role_healer', 'role_none', 'torch_on', 'torch_off']
+PLAN_ROLES = ['stay_close', 'stay_out', 'melee', 'ranged', 'magic', 'tank', 'healer']
 PARTY_ORDERS = ['follow', 'wait', 'gather', 'relax', 'loot_on', 'loot_off']
 # JoinParty plus the two order actions that replaced the separate actions of earlier versions (MLWF_Main still
 # registers those for one version, but no action file ships for them).
 ACTIONS = [
-    {'ident': 'join', 'name': 'JoinParty', 'description': "Make NPC(s) join the player's party as followers.",
+    {'ident': 'join', 'name': 'JoinParty', 'description': "The speaker joins the player's party and sets out with them now: needed in "
+                                                          "the same reply in which they agree to come along or take pay for it, as a "
+                                                          "promise to come later moves nobody; only once thoroughly convinced, and "
+                                                          "someone with a post to keep (a guard, a steward, an innkeeper) stays at it "
+                                                          "whatever is offered.",
      'note': NOTE + ' If the party is full, the NPC says so and does not join. Releases the NPC from Mantella\'s own follower '
-             'first. Not offered to guards; children, guards, Jarls, stewards and NPCs who already follow the player through '
-             'another framework are refused, and the NPC is told why.',
-     'lw_gate': 'guard=0',  # refusals happen in game (MLWF_Main.JoinRefusal)
+             'first. Guards and stewards can be asked and decide for themselves. Children, Jarls, your house steward and NPCs '
+             'who already follow the player through another framework are refused, and the NPC is told why.',
      'parameters': {'source': source('The NPC(s) this applies to.')}, 'required': ['source'],
-     'prompt': "If the player asks you to follow them, travel with them or join their party, and you are thoroughly convinced "
-               "to do so, begin your response with '{key}:'"},
+     'prompt': "If the player asks you to follow them, travel with them or join their party, and you are thoroughly convinced to do "
+               "so, begin your response with '{key}:'. Never agree to come, now or later, or take pay for it without this. If you "
+               "have a post to keep (a guard, a steward, an innkeeper), you stay at it whatever is offered."},
     {'ident': 'order', 'name': 'FollowerOrder', 'description': 'Give the named followers an order.',
      'note': f'{NOTE} {PARTY_ONLY} One action for every order to named followers (it replaces WaitHere, FollowMe, StayBehind, '
              'SitThere, LeaveParty, WearThis, StayPassive, FightFreely, AttackTarget, FollowDistance, CombatStyle, PartyRole and '
@@ -86,6 +96,16 @@ ACTIONS = [
                                     'containers nearby.')},
      'required': ['order'],
      'prompt': "If the player gives the whole party an order, begin your response with '{key}:'"},
+    {'ident': 'plan', 'name': 'AgreePlan', 'description': 'Agree on a plan for the next fight, with a part for each follower.',
+     'note': f'{NOTE} {PARTY_ONLY} {ADVANCED} Not during a fight. Each follower fights in their part until the next fight against '
+             'three or more enemies is over, or for 12 game hours; then their own orders are back.',
+     'lw_gate': 'nff=1',
+     'parameters': {
+         'source': source('The followers who take this part.'),
+         'role': choice(PLAN_ROLES, 'Their part in the fight.'),
+         'plan': {'type': 'string', 'description': 'The whole plan in one short sentence.'}},
+     'required': ['source', 'role', 'plan'],
+     'prompt': "If you and the player settle on a plan for a fight ahead, begin your response with '{key}:'", 'allow_repeat': True},
 ]
 COMMON = {'allowed_games': ['skyrim'], 'requires_response': False, 'is-interrupting': False, 'allow_repeat': False,
           'one-on-one': True, 'multi-npc': True, 'radiant': False}
@@ -94,9 +114,9 @@ COMMON = {'allowed_games': ['skyrim'], 'requires_response': False, 'is-interrupt
 def action_file(spec):
     """The Mantella action JSON for one ACTIONS entry, in the field order Mantella's own files use."""
     data = {'identifier': f"mantella_mlw_{spec['ident']}", 'name': spec['name'], 'description': spec['description'],
-            'note': spec['note'], 'key': spec['name'], 'enabled': True, 'lw_gate': spec['lw_gate'],
+            'note': spec['note'], 'key': spec['name'], 'enabled': True, **({'lw_gate': spec['lw_gate']} if 'lw_gate' in spec else {}),
             'parameters': spec['parameters'], 'required': spec['required'], 'prompt': spec['prompt']}
-    data.update(COMMON)
+    data.update(COMMON, allow_repeat=spec.get('allow_repeat', False))
     return json.dumps(data, indent=4) + '\n'
 
 

@@ -105,10 +105,10 @@ def start(sources, plugins, **fakes):
         GetModByName=lambda name: 1 if name in plugins else 255, GetLightModByName=lambda name: 65535,
         GetFormFromFile=lambda form, plugin: plugins.get(plugin, {}).get(form), QueryStat=lambda name: 0)
     text = papyrus_sim.Namespace(
-        GetLength=len, GetNthChar=lambda s, at: s[at], Split=lambda s, by: Array(s.split(by)),
+        GetLength=len, IsDigit=lambda c: c.isdigit(), GetNthChar=lambda s, at: s[at], Split=lambda s, by: Array(s.split(by)),
         Substring=lambda s, at, n=0: s[at:at + n] if n else s[at:], Find=lambda s, what, at=0: s.lower().find(what.lower(), at))
-    utility = papyrus_sim.Namespace(GetCurrentGameTime=lambda: started['game'].day, RandomInt=lambda low, high: low)
-    bits = papyrus_sim.Namespace(LogicalAnd=lambda a, b: a & b, RightShift=lambda a, by: a >> by, Sin=lambda a: 0.0, Cos=lambda a: 1.0)
+    utility = papyrus_sim.Namespace(Wait=lambda seconds: None, GetCurrentRealTime=lambda: 1000.0, GetCurrentGameTime=lambda: started['game'].day, RandomInt=lambda low, high: low)
+    bits = papyrus_sim.Namespace(LogicalAnd=lambda a, b: a & b, RightShift=lambda a, by: a >> by, Floor=lambda a: int(a // 1), Ceiling=lambda a: -int(-a // 1), Sin=lambda a: 0.0, Cos=lambda a: 1.0)
     with tempfile.TemporaryDirectory() as folder:
         for name, source in sources.items():
             Path(folder, name + '.psc').write_text(source, encoding='utf-8')
