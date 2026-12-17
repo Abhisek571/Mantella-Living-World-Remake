@@ -24,10 +24,11 @@ export function Presets<T extends Choice>({ name, items, picked, inUse, onPick, 
   );
 }
 
-type SaveAsProps = { button: string; hint: string; disabled?: boolean; onSave: (name: string) => Promise<boolean> };
+/** confirm: the words on the button that keeps it, "Keep" unless given. */
+type SaveAsProps = { button: string; hint: string; disabled?: boolean; confirm?: string; onSave: (name: string) => Promise<boolean> };
 
 /** A button that asks for a name, to keep what is in the form. */
-export function SaveAs({ button, hint, disabled, onSave }: SaveAsProps) {
+export function SaveAs({ button, hint, disabled, confirm = "Keep", onSave }: SaveAsProps) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const close = () => { setOpen(false); setName(""); };
@@ -43,7 +44,7 @@ export function SaveAs({ button, hint, disabled, onSave }: SaveAsProps) {
           if (event.key === "Escape") close();
         }}
       />
-      <button type="button" className="btn main" disabled={!name.trim()} onClick={() => void store()}>Keep</button>
+      <button type="button" className="btn main" disabled={!name.trim()} onClick={() => void store()}>{confirm}</button>
       <button type="button" className="btn" onClick={close}>Cancel</button>
     </span>
   );

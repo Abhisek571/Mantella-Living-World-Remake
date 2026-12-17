@@ -350,6 +350,16 @@ def looking_changes_nothing(page, folder):
     check('no file was made or changed', before == after, sorted(k for k in {**before, **after} if before.get(k) != after.get(k)))
 
 
+def no_voice_extractor(page, app):
+    """The voice extractor was taken out on purpose: no route may find, cut or install voices from other mods."""
+    import importlib.util
+    paths = [route.path for route in app.routes if 'voice' in getattr(route, 'path', '')]
+    check('no route of the mod voice extractor', not any('mod-voices' in path for path in paths), paths)
+    check('asking for mod voices: not there', page('GET', '/mod-voices')[0] == 404 and page('POST', '/mod-voices/install', {'voice': 'x'})[0] in (404, 405))
+    gone = ('voice_clips', 'voice_install', 'voice_archive', 'voice_scan', 'voice_page_ui', 'web.mod_voices')
+    check('no extractor module in the package', all(importlib.util.find_spec(f'living_world.{name}') is None for name in gone))
+
+
 def nothing_yet(web, folder):
     """A new player: no save, no game files."""
     from living_world import lw_state
@@ -395,6 +405,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     for part in (people, memories, facts, skyrim, player_facts, switches, limits):
         part(page)
     own_versions(page, folder)
+    no_voice_extractor(page, app)
     player_presets(page, folder)
     for part in (npc_versions, knowledge_levels, told_to_others, told_and_forgotten):
         part(page)

@@ -35,8 +35,7 @@ export const PAGES: PageInfo[] = [
     guide: {
       head: "How this page works",
       steps: [
-        { section: "Set up an NPC", text: "Before a new playthrough: find followers from your mods, write who they are and give them the voice from their mod, one after the other." },
-        { section: "Write a bio for any NPC", text: "For someone you have not met yet, such as Serana: type their name and write who they are. It counts in every playthrough." },
+        { section: "Set up an NPC", text: "For someone you have not met yet, such as Serana or a follower from your mods: type their name, write who they are and pick a voice. It counts in every playthrough." },
         { section: "Search NPCs", text: "Finds every NPC in Mantella's list of characters, also those you never talked to. A word from a memory works too." },
         { section: "Bio", text: "Who this NPC is in every playthrough. Press Open the override to change it, or how they sound under Voice." },
         { section: "Your relationship", text: "What they think of you. It changes with what you do and say in the game." },
@@ -148,7 +147,7 @@ export const PAGES: PageInfo[] = [
     guide: {
       head: "Give NPCs a voice",
       steps: [
-        { section: "Voice service", text: "Pocket TTS for most PCs. XTTS sounds best but wants an NVIDIA graphics card. Piper for a weak PC." },
+        { section: "Voice service", text: "Pocket TTS for most PCs; it can copy NPCs' own voices, custom followers too. XTTS sounds best but wants an NVIDIA graphics card. Piper for a weak PC." },
         { section: "Test", text: "Press Test and listen. Red text says why it failed and what to do." },
         { section: "No sound?", text: "Find the line that fits what you hear." },
       ],

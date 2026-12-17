@@ -24,7 +24,7 @@ describe("Home, Ready to talk", () => {
     open("/");
     expect((await line("Game")).textContent).toContain("Connected, playing Dova");
     expect((await line("AI model (LLM)")).textContent).toContain("claude-sonnet-5-5");
-    expect((await line("Voices (TTS)")).textContent).toContain("Pocket TTS (free)");
+    expect((await line("Voices (TTS)")).textContent).toContain("Pocket TTS (free, can copy NPCs' own voices, custom followers too)");
     expect((await line("Microphone (STT)")).textContent).toContain("Off: you type your lines. To speak, switch it on in the game");
     const boxes = [...document.querySelectorAll("section.box")].map((box) => box.getAttribute("data-row"));
     expect(boxes).toEqual(["Ready to talk", "Journal"]);
@@ -44,7 +44,7 @@ describe("Home, Ready to talk", () => {
     server.when(({ path }) => (path === "test/voice" ? { status: 200, body: { ok: false, text: "The voice service did not answer.", seconds: null } } : undefined));
     await user.click(await screen.findByRole("button", { name: "Test: Voices (TTS)" }));
     const voices = await line("Voices (TTS)");
-    expect(await within(voices).findByText(/Pocket TTS \(free\)\. The voice service did not answer\. If Mantella just started/)).toBeTruthy();
+    expect(await within(voices).findByText(/Pocket TTS \(free, can copy NPCs' own voices, custom followers too\)\. The voice service did not answer\. If Mantella just started/)).toBeTruthy();
     expect(within(voices).getByRole("link", { name: "Voices (TTS) page" }).getAttribute("href")).toBe("#/voice");
     expect(voices.querySelector(".bad")).toBeTruthy();
   });

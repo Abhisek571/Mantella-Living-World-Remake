@@ -4,12 +4,12 @@ register_routes(app, config, game_fn) adds both to Mantella's own FastAPI app. E
 the facts come from the functions the rest of this package already has. Reading never changes a file."""
 from fastapi import APIRouter
 
-from . import (companions, deals, files, fill, history, launch, limits, lore, love, memories, mod_voices, moments, news, own, people, player, prompt,
+from . import (companions, deals, files, fill, history, launch, limits, lore, love, memories, moments, news, own, people, player, prompt,
                services, settings_api, state, switches, today, versions, wipe, you)
 from .http import API, ApiRoute, refuse_unknown
 from .site import Site
 
-PAGES = (state, today, people, history, memories, own, mod_voices, versions, fill, prompt, companions, love, deals, news, lore, moments, wipe,
+PAGES = (state, today, people, history, memories, own, versions, fill, prompt, companions, love, deals, news, lore, moments, wipe,
          you, player, switches, limits, settings_api, services)
 
 

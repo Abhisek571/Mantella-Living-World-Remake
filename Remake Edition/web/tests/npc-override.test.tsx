@@ -2,11 +2,9 @@ import { readFileSync } from "node:fs";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import type { ModVoice } from "../src/api/types";
 import { App } from "../src/App";
 import { findSection } from "../src/layout/HelpPanel";
 import { playthroughOf } from "../src/layout/playthrough";
-import { npcsOf, pickOut, standingOf } from "../src/pages/people/modNpcs";
 import { startServer } from "./server";
 
 function open(path: string, change: (server: ReturnType<typeof startServer>) => void = () => undefined) {
@@ -79,46 +77,5 @@ describe("Annoyances on Living World parts", () => {
   it("shows Touch working with the sample mods", async () => {
     open("/parts");
     expect(await screen.findByText(/Works. It needs Awwww - Interactive Touch/)).toBeTruthy();
-  });
-});
-
-const voice = (id: string, own: boolean, installed: boolean, npcs: { name: string; override?: boolean }[]): ModVoice =>
-  ({ id, own, installed, mod: `${id} mod`, lines: 100, npcs: npcs.map((npc) => ({ person_id: null, ...npc })) });
-
-describe("NPCs from the player's mods", () => {
-  const all = npcsOf([
-    voice("Sofia", true, true, [{ name: "Sofia", override: true }]), voice("Kaidan", true, false, [{ name: "Kaidan" }]),
-    voice("Guards", false, false, [{ name: "Guard", override: true }, { name: "Amelie" }]),
-  ]);
-  const names = (filter: Parameters<typeof pickOut>[1], text = "") => pickOut(all, filter, text).map(({ name }) => name);
-
-  it("fall into the lists a new playthrough needs", () => {
-    expect(names("all")).toEqual(["Amelie", "Guard", "Kaidan", "Sofia"]);
-    expect(names("no-override")).toEqual(["Amelie", "Kaidan"]);
-    expect(names("to-extract")).toEqual(["Kaidan"]);
-    expect(names("set-up")).toEqual(["Sofia"]);
-    expect(names("generic")).toEqual(["Amelie", "Guard"]);
-  });
-
-  it("are found by name or mod inside a list, and not at all by something else", () => {
-    expect(names("generic", "guards mod")).toEqual(["Amelie", "Guard"]);
-    expect(names("to-extract", "sofia")).toEqual([]);
-  });
-
-  it("say plainly how each stands", () => {
-    expect(all.map(standingOf)).toEqual([
-      "No override yet, generic voice shared with other NPCs", "Has an override, generic voice shared with other NPCs",
-      "No override yet, own voice in the mod, not set up yet", "Has an override, voice set up",
-    ]);
-  });
-
-  it("show their lists with how many are in each", async () => {
-    const { user } = open("/people/new");
-    await user.click(await screen.findByRole("button", { name: "Search my mods" }));
-    await user.click(await screen.findByRole("button", { name: /^Own voice to extract \(\d+\)$/ }));
-    expect(screen.getByRole("button", { name: /^Kaidan/ }).textContent).toMatch(/No override yet, own voice in the mod, not set up yet/);
-    expect(screen.queryByRole("button", { name: /^Sofia/ })).toBeNull();
-    await user.click(screen.getByRole("button", { name: /^Voice set up/ }));
-    expect(screen.getByRole("button", { name: /^Sofia/ })).toBeTruthy();
   });
 });

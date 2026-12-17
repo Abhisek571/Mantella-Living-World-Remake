@@ -11,7 +11,6 @@ Every change to Mantella Living World - Integration Hub. The Nexus page lists on
 - NPCs keep small things from your talks: a shared joke, a nickname, advice, a story about themselves, how you asked to be treated, a place they long to see. Each needs the real words behind it. Read and delete them on the NPCs page.
 - Moments you lived through together come up again when they fit: the same place, the same weather, a year later. Taking someone to the place they wished to see becomes a moment too.
 - Quarrels last for a week unless you make up.
-- Follower voices page: finds followers with a recorded voice in your mods and gives them that voice in XTTS. Only with the permission of the voice actor and the mod author; sex scenes need their own.
 
 ### Fixed
 - After 1,000 noted events, news and deaths are no longer forgotten when you load an older save: the events written last stay.

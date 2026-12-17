@@ -12,7 +12,7 @@ from contextlib import contextmanager
 from . import characters, data_io, lw_state, memory, memory_ui, preview, prompt_rules, settings, ui_help, ui_overrides, update_check
 from . import events_ui
 from . import module_switches
-from . import voices, voice_page_ui
+from . import voices
 from . import command_ui
 from . import npc_page_ui
 from . import annoyances_ui
@@ -960,8 +960,6 @@ def build_pages(gr, api, config, game_fn, last_world_fn=lambda: None) -> None:
                 build_annoyances(gr)
             with _page(gr, 'Events', current):
                 build_events(gr, config=config)
-            with _page(gr, 'Follower voices', current):
-                voice_page_ui.build(gr, config)
             _module_pages(gr, current)
             with _page(gr, 'Settings', current):
                 build_settings(gr, config)

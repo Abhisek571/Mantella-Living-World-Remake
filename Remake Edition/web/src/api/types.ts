@@ -164,19 +164,3 @@ export type Voice = { id: string; name: string; source?: string | null };
 export type TestResult = { ok: boolean; text: string; seconds: number | null };
 export type Listing<T> = { items: T[]; total?: number };
 
-/** An NPC of the player's mods who speaks with this voice; person_id once they are on the NPC page. */
-/** override: the player wrote a bio of their own for them, which counts in every playthrough. */
-export type ModNpc = { name: string; person_id: string | null; override?: boolean };
-/** A recorded voice one of the player's mods brings. `own`: used by three NPCs at most (a follower's own voice). */
-/** pick_as: the name to pick for an NPC once XTTS has it. file: where it went. taken: XTTS has its own voice of that name. */
-export type ModVoice = {
-  id: string; npcs: ModNpc[]; mod: string; lines: number; own: boolean; installed: boolean;
-  pick_as?: string; file?: string | null; taken?: boolean;
-};
-/** install: XTTS reads a clip under the voice's name. copies: the service copies voices from the game by itself. none: fixed voices. */
-export type ModVoiceUse = "install" | "copies" | "none";
-export type ModVoices = {
-  running: boolean; progress: string | null; error: string | null; searched: boolean; unread: number;
-  service: string; use: ModVoiceUse; items: ModVoice[];
-};
-export type ModClip = { id: string; ready: boolean; seconds: number; text: string };

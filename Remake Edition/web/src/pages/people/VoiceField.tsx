@@ -64,3 +64,13 @@ function VoiceFinder({ current, onPick }: { current: string; onPick: (voice: str
     />
   );
 }
+
+/** A follower's own recorded voice: what the voice services do with it. Living World itself copies no voice files. */
+export function OwnVoiceNote() {
+  return (
+    <p className="soft small">
+      A follower with their own recorded voice in their mod: Mantella Remake's voice services, such as Pocket TTS, can copy that voice from the game by
+      themselves. XTTS cannot: put a voice file of your own in XTTS's speakers folder, then pick it with Pick another voice.
+    </p>
+  );
+}

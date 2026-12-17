@@ -1,4 +1,4 @@
-import type { Companions, Deals, Fact, Heard, Levels, Limits, Lore, Love, Memory, ModVoice, Moments, News, Own, Person, PersonSummary, Player, Setting, State, Switch, Today, Version, You } from "../src/api/types";
+import type { Companions, Deals, Fact, Heard, Levels, Limits, Lore, Love, Memory, Moments, News, Own, Person, PersonSummary, Player, Setting, State, Switch, Today, Version, You } from "../src/api/types";
 
 /** A made-up save, for working on the page without Mantella and for the tests. Never part of the build. */
 
@@ -53,7 +53,7 @@ function person(id: string, name: string, who: string, parts: Partial<Person>, f
     memories: memories.map((text, at) => memory(`m${at}`, 42 - at, text)),
     own: {
       original: { bio: `A short bio of ${name}, from the game.`, voice: "Her own voice type" }, met: memories.length > 0, levels_now: LEVELS_OF.default,
-      choices: { age: ["child", "adult", "elder"], levels_like: Object.keys(LEVELS_OF), levels_of: LEVELS_OF },
+      choices: { age: ["young", "adult", "old"], levels_like: Object.keys(LEVELS_OF), levels_of: LEVELS_OF },
     },
     versions: [{ id: "Default", name: "Original", mine: false, fields: { bio: "" } }], news: makeHeard(),
   };
@@ -177,32 +177,3 @@ export const makeSettings = (): Setting[] => [
   setting("vision_enabled", "Vision", "vision", "bool", false), setting("port", "Port", "other", "int", 4999, { min: 0, max: 65535 }),
   setting("npc_initiative_threshold", "NPC Initiative Threshold", "events", "float", 0.6, { min: 0, max: 1 }),
 ];
-
-/** Voices found in made-up mods: followers with and without an override and a voice set up, one NPC already on the page, shared voices. */
-export const makeModVoices = (): ModVoice[] => [
-  { id: "InigoVoice", npcs: [{ name: "Inigo", person_id: null }], mod: "Inigo", lines: 1840, own: true, installed: false },
-  { id: "MM_AsheVoice", npcs: [{ name: "Ashe", person_id: null }], mod: "Ashe - Crystal Heart", lines: 3393, own: true, installed: false },
-  { id: "LydiaModVoice", npcs: [{ name: "Lydia", person_id: "lydia" }], mod: "Lydia Revoiced", lines: 210, own: true, installed: false, taken: true }, // XTTS has its own
-  { id: "GuardPackVoice", npcs: ["Guard 1", "Guard 2", "Guard 3", "Guard 4"].map((name) => ({ name, person_id: null })), mod: "Guard Voices", lines: 300, own: false, installed: false },
-  { id: "SofiaVoice", npcs: [{ name: "Sofia", person_id: null, override: true }], mod: "Sofia - The Funny Female Follower", lines: 2700, own: true, installed: true },
-  { id: "AuriVoice", npcs: [{ name: "Auri", person_id: null, override: true }], mod: "Auri - Snow Elf Follower", lines: 1500, own: true, installed: false },
-  { id: "KaidanVoice", npcs: [{ name: "Kaidan", person_id: null }], mod: "Kaidan", lines: 1100, own: true, installed: false },
-  { id: "ViljaVoice", npcs: [{ name: "Vilja", person_id: null }], mod: "Vilja in Skyrim", lines: 5200, own: true, installed: true },
-  { id: "FemaleYoungEager", npcs: ["Hroki", "Ysolde the Bard", "Brina Merilis", "Amelie"].map((name) => ({ name, person_id: null })), mod: "Interesting NPCs", lines: 900, own: false, installed: false },
-  { id: "MaleNordCommander", npcs: [{ name: "Captain Valmir", person_id: null, override: true }, ...["Hadring", "Thorek", "Oskar"].map((name) => ({ name, person_id: null }))], mod: "Immersive Wenches", lines: 420, own: false, installed: false },
-];
-
-const TONE_RATE = 8000;
-const TONE_SECONDS = 1;
-const TONE_HERTZ = 220;
-/** A one-second hum as a 16 bit mono WAV, standing in for a clip of a voice. */
-export function toneWav(): Uint8Array {
-  const count = TONE_RATE * TONE_SECONDS;
-  const view = new DataView(new ArrayBuffer(44 + count * 2));
-  const text = (at: number, word: string) => [...word].forEach((letter, i) => view.setUint8(at + i, letter.charCodeAt(0)));
-  text(0, "RIFF"); view.setUint32(4, 36 + count * 2, true); text(8, "WAVE"); text(12, "fmt ");
-  view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true); view.setUint32(24, TONE_RATE, true);
-  view.setUint32(28, TONE_RATE * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true); text(36, "data"); view.setUint32(40, count * 2, true);
-  for (let i = 0; i < count; i++) view.setInt16(44 + i * 2, Math.round(Math.sin((2 * Math.PI * TONE_HERTZ * i) / TONE_RATE) * 8000), true);
-  return new Uint8Array(view.buffer);
-}

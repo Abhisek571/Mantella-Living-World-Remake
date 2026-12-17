@@ -621,7 +621,7 @@ with tempfile.TemporaryDirectory() as tmp:
     gr = Gr()
     ui_tab.build_pages(gr, Api(), None, lambda: None)
     check('tab builds without optional modules', [c.args[0] for c in gr.made if c.kind == 'Tab'] ==
-          ['Living World', 'Status', 'NPCs', 'Player', 'Annoyances', 'Events', 'Follower voices', 'Settings', 'Help'])
+          ['Living World', 'Status', 'NPCs', 'Player', 'Annoyances', 'Events', 'Settings', 'Help'])
 
 print(f"\n{len(FAILS)} failed" if FAILS else "\nall passed")
 sys.exit(1 if FAILS else 0)

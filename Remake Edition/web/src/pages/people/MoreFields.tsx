@@ -1,5 +1,6 @@
 import type { Levels, Own } from "../../api/types";
 import { Field, Pick } from "../../shared/inputs";
+import { PickOrType } from "../../shared/PickOrType";
 import { capital } from "../../shared/Lines";
 import { Row } from "../../shared/Row";
 import { TickRow } from "../../shared/TickRow";
@@ -26,7 +27,14 @@ export function Personality({ form, change }: Omit<Props, "own">) {
 export function Background({ own, form, change }: Props) {
   const ages = (own.choices?.age ?? []).map((age) => ({ value: age, label: capital(age) }));
   const fields = (identity: boolean) => BACKGROUND.filter(({ id }) => ["race", "sex", "role"].includes(id) === identity)
-    .map(({ id, name, hint }) => <Field key={id} name={name} hint={hint} value={form[id]} onChange={(text) => change({ [id]: text })} />);
+    .map(({ id, name, hint, choices }) => choices
+      ? (
+        <div key={id} className="field" data-row={name}>
+          <b>{name}</b>
+          <PickOrType name={name} hint={hint} empty={FROM_THE_GAME.label} groups={choices} value={form[id]} onChange={(text) => change({ [id]: text })} />
+        </div>
+      )
+      : <Field key={id} name={name} hint={hint} value={form[id]} onChange={(text) => change({ [id]: text })} />);
   return (
     <>
       <details className="group">

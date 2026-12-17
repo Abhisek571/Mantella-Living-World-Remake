@@ -12,7 +12,7 @@ import { Row } from "../../shared/Row";
 import { SiteLink } from "../../shared/SiteLink";
 import { TestRow } from "../../shared/TestRow";
 import { KeyRow } from "../ai/KeyRow";
-import { voiceServiceNote, voiceTestHelp } from "./notes";
+import { voiceServiceName, voiceServiceNote, voiceTestHelp } from "./notes";
 
 const COPY_SERVICE = "Hugging Face";
 
@@ -31,7 +31,7 @@ export function VoicePage() {
       <Loaded of={settings}>
         {() => <>
           <Box name="Voice service" about="The program that speaks. Pick one, then press Test below.">
-            {service && <SettingPick setting={service} name="Voice service" more={<HelpButton id="voice" name="Voice service" />}>{voiceServiceNote(String(service.value))}</SettingPick>}
+            {service && <SettingPick setting={service} name="Voice service" labelOf={voiceServiceName} more={<HelpButton id="voice" name="Voice service" />}>{voiceServiceNote(String(service.value))}</SettingPick>}
             {/* XTTS never copies the game's voices: it gets them one by one on the NPC page */}
             {copies && copies !== "not needed" && !xtts && (
               <KeyRow
@@ -73,14 +73,14 @@ const isHere = (address: string): boolean => /\/\/(localhost|127\.0\.0\.1)\b/.te
 const addressProblem = (text: string): string | undefined =>
   /^https?:\/\/[^\s/]+/.test(text) ? undefined : "Type the whole address, like http://192.168.1.20:8020";
 
-/** Where XTTS is installed. Living World copies the voices given to XTTS into its speakers folder there. */
+/** Where XTTS is installed, so Mantella can start it. */
 function XttsFolder({ setting }: { setting: Setting }) {
   const { shown, change } = useSettingSaver(setting);
   const folder = String(shown);
   const now = folderNow(folder, setting.found);
   return (
     <Row name="XTTS folder" act={<LineInput name="XTTS folder" value={folder} placeholder="The folder of XTTS" onSave={(text) => void change(text.trim())} />}>
-      <span className={now.tone}>{now.text}</span> The folder you unpacked XTTS into, the one with xtts-api-server-mantella.exe in it. Voices you give to XTTS on the NPC page go into its speakers folder, so set this before you do that.
+      <span className={now.tone}>{now.text}</span> The folder you unpacked XTTS into, the one with xtts-api-server-mantella.exe in it. Mantella starts XTTS from there. To add a voice of your own, put its file in the speakers folder inside it.
     </Row>
   );
 }

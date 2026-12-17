@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { NavLink, useNavigate, useParams, useSearchParams } from "react-router";
+import { NavLink, useNavigate, useParams } from "react-router";
 import { usePages } from "../../api/hooks";
 import type { PersonSummary } from "../../api/types";
 import { Page } from "../../layout/Page";
@@ -15,15 +15,12 @@ import "./editor.css";
 import { PersonView } from "./PersonView";
 
 const NEW = "new";
-const BY_NAME = `${NEW}?by=name`; // the same form, without the search of the player's mods
 const npcs = (count: number): string => `${count} ${count === 1 ? "NPC" : "NPCs"}`;
 
 /** The list at the left, one person at the right. On a phone: first the list, then the person. */
 export function People({ adding = false }: { adding?: boolean }) {
   const { id } = useParams();
   const navigate = useNavigate();
-  const [params] = useSearchParams();
-  const byName = adding && params.get("by") === "name";
   const [page, setPage] = useState(1);
   const [wanted, setWanted] = useState("");
   const query = wanted.trim();
@@ -37,8 +34,7 @@ export function People({ adding = false }: { adding?: boolean }) {
     <Page name="NPCs" about={`Everyone you have talked to in ${playthrough}, newest on top. Your other playthroughs have their own list. Pick someone to see what they remember, or to change who they are and how they sound.`}>
       <div className={id || adding ? "two picked" : "two"}>
         <nav aria-label="NPCs">
-          <button type="button" className="btn main set-up" data-row="Set up an NPC" aria-pressed={adding && !byName} onClick={() => void navigate(`/people/${NEW}`)}>Set up NPCs from your mods</button>
-          <button type="button" className="btn set-up" data-row="Write a bio for any NPC" aria-pressed={byName} onClick={() => void navigate(`/people/${BY_NAME}`)}>Write a bio for any NPC</button>
+          <button type="button" className="btn main set-up" data-row="Set up an NPC" aria-pressed={adding} onClick={() => void navigate(`/people/${NEW}`)}>Set up an NPC</button>
           <div data-row="Search NPCs">
             <input type="search" className="find" placeholder="Name or memory" aria-label="Search NPCs by name, memory or fact"
               value={wanted} onChange={(event) => look(event.target.value)} />
@@ -58,9 +54,9 @@ export function People({ adding = false }: { adding?: boolean }) {
         </nav>
         <div className="person">
           {(id || adding) && <button type="button" className="link only-phone" onClick={() => void navigate("/people")}>All NPCs</button>}
-          {adding && <AddPerson key={String(byName)} byName={byName} />}
+          {adding && <AddPerson />}
           {open && <PersonView key={open} id={open} />}
-          {!open && !adding && people.data && <Empty>{query ? "Nobody found. Try a part of the name, or a word from a memory, such as troll." : `You have not talked to anyone in ${playthrough} yet. In the game, look at an NPC, hold the wheel key and pick Talk, and they show up here. To write who someone is before you meet them, such as Serana, press Write a bio for any NPC. For followers from your mods, with their own voice, press Set up NPCs from your mods.`}</Empty>}
+          {!open && !adding && people.data && <Empty>{query ? "Nobody found. Try a part of the name, or a word from a memory, such as troll." : `You have not talked to anyone in ${playthrough} yet. In the game, look at an NPC, hold the wheel key and pick Talk, and they show up here. To write who someone is before you meet them, such as Serana or a follower from your mods, press Set up an NPC.`}</Empty>}
         </div>
       </div>
       <Switches page="people" head="For all NPCs" />

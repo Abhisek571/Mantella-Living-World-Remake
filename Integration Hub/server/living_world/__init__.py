@@ -24,7 +24,7 @@ from . import cache_watch
 from . import worldlog
 from . import memory_inbox
 from . import claims
-from . import voices, voice_install
+from . import voices, voice_scenes
 
 @contextmanager
 def _logged(what: str, after: str = ''):
@@ -534,7 +534,7 @@ def _between_us(messages) -> str:
     if first and (not game.get('open') or game['id'] == _between_talk['id']):
         return ''
     _between_talk.update(id=game.get('id'), talk=talk, turn=turn, text='')
-    if voice_install.in_scene():
+    if voice_scenes.in_scene():
         return ''
     today += memory.MANTELLA_DAY
     player = lw_state.load_player_name() or 'the player'
@@ -1393,7 +1393,7 @@ def register(api):
     except ValueError:  # an older Direct AI Connect: actions go to the game unchecked, as before
         pass
     try:
-        api.on('voice_allowed', voice_install.voice_allowed)
+        api.on('voice_allowed', voice_scenes.voice_allowed)
     except ValueError:  # an older Direct AI Connect knows no own voices: nothing to keep silent
         pass
     api.on('conversation_limit', lambda tokens: settings.load()['trim_after_tokens'] or tokens)

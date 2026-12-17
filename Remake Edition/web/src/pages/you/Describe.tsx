@@ -49,8 +49,8 @@ export function Describe({ player }: { player: Player }) {
         <div className="act left">
           <button type="submit" className="btn main" disabled={!changed}>Save</button>
           <SaveAs
-            button="Save as preset" hint="Name of the preset" disabled={!text.trim()}
-            onSave={(name) => save({ what: name, done: `${name}: preset saved`, run: () => keep(name, text) })}
+            button="Save as preset" hint="Name of the preset" confirm="Save preset" disabled={!text.trim()}
+            onSave={(name) => save({ what: name, done: presetSaved(name, changed), run: () => keep(name, text) })}
           />
           {changed && <><button type="button" className="btn" onClick={clear}>Drop my changes</button><span className="soft">Not saved yet</span></>}
           {!changed && standard && !sameText(standard.text, text) && (
@@ -66,6 +66,10 @@ export function Describe({ player }: { player: Player }) {
     </Box>
   );
 }
+
+/** A new preset is not in use by itself: players took "preset saved" to mean NPCs already read it. */
+export const presetSaved = (name: string, notInUse: boolean): string =>
+  `${name}: preset saved${notInUse ? ". Press Save to use it" : ""}`;
 
 function inUse({ active, presets, description }: Player): string {
   const preset = presets.find((one) => one.id === active);

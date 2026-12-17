@@ -1,4 +1,5 @@
 import type { Levels, Own, OwnText } from "../../api/types";
+import type { Choice, ChoiceGroup } from "../../shared/PickOrType";
 
 /** The player's own version as it stands in the form. "Always true" has one thing on each line. */
 export type OwnForm = Omit<OwnText, "always_true"> & { always_true: string };
@@ -30,13 +31,38 @@ export const isEmpty = (form: OwnForm): boolean =>
 export const holds = (form: OwnForm, fields: Partial<OwnForm>): boolean =>
   Object.entries(fields).every(([name, value]) => String(form[name as keyof OwnForm] ?? "").trim() === String(value ?? "").trim());
 
+const named = (...values: string[]): Choice[] => values.map((value) => ({ value, label: value }));
+
+/** Saved as Mantella's character list writes them (data/Skyrim/skyrim_characters.csv), so the bio matches its race words. */
+export const RACES: ChoiceGroup[] = [{
+  choices: [
+    ...named("Nord", "Imperial", "Breton", "Redguard"),
+    { value: "Altmer", label: "Altmer (High Elf)" }, { value: "Bosmer", label: "Bosmer (Wood Elf)" },
+    { value: "Dunmer", label: "Dunmer (Dark Elf)" }, { value: "Orsimer", label: "Orsimer (Orc)" },
+    ...named("Khajiit", "Argonian"),
+  ],
+}];
+/** The server keeps sex in lower case (fill_all.SEXES). */
+export const SEXES: ChoiceGroup[] = [{ choices: [{ value: "male", label: "Male" }, { value: "female", label: "Female" }] }];
+/** "the Nine Divines" and single Divines are the words the server uses for temple members (characters.RELIGIONS). */
+export const RELIGIONS: ChoiceGroup[] = [
+  { name: "The Divines", choices: [{ value: "the Nine Divines", label: "All Nine Divines" }, ...named("Akatosh", "Arkay", "Dibella", "Julianos", "Kynareth", "Mara", "Stendarr", "Talos", "Zenithar")] },
+  {
+    name: "Daedric Princes",
+    choices: named("Azura", "Boethiah", "Clavicus Vile", "Hermaeus Mora", "Hircine", "Malacath", "Mehrunes Dagon", "Mephala", "Meridia", "Molag Bal", "Namira", "Nocturnal", "Peryite", "Sanguine", "Sheogorath", "Vaermina"),
+  },
+];
+/** The two sides are the game's faction names the server reads (characters.WAR_FACTIONS). */
+export const WAR_SIDES: ChoiceGroup[] = [{ choices: named("Imperial Legion", "Stormcloaks", "Neither side") }];
+
 type TextField = "race" | "sex" | "role" | "religion" | "war_side" | "likes" | "dislikes";
-export const BACKGROUND: { id: TextField; name: string; hint: string }[] = [
-  { id: "race", name: "Race", hint: "From the game" },
-  { id: "sex", name: "Sex", hint: "From the game" },
-  { id: "role", name: "Job", hint: "From the game" },
-  { id: "religion", name: "Religion", hint: "From the game" },
-  { id: "war_side", name: "Side in the civil war", hint: "From the game" },
+/** choices: a list to pick from, with a box for anything else a mod adds. Without them, a text box. */
+export const BACKGROUND: { id: TextField; name: string; hint: string; choices?: ChoiceGroup[] }[] = [
+  { id: "race", name: "Race", hint: "Such as Snow Elf", choices: RACES },
+  { id: "sex", name: "Sex", hint: "In your own words", choices: SEXES },
+  { id: "role", name: "Job", hint: "Empty: their job in the game" },
+  { id: "religion", name: "Religion", hint: "Such as the Old Gods", choices: RELIGIONS },
+  { id: "war_side", name: "Side in the civil war", hint: "Such as the Thalmor", choices: WAR_SIDES },
   { id: "likes", name: "Likes", hint: "Sweet rolls" },
   { id: "dislikes", name: "Dislikes", hint: "Nazeem" },
 ];

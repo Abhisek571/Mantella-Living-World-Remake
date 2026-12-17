@@ -247,7 +247,8 @@ describe("editing an NPC", () => {
   it("has the whole form in Basic", async () => {
     open("/people/lydia?tab=yours");
     for (const name of ["Background", "Knowledge", "Voice"]) expect(await screen.findByRole("heading", { level: 3, name })).toBeTruthy();
-    for (const name of [/^Race/, /^Likes/, /^Always true/]) expect(screen.getByRole("textbox", { name })).toBeTruthy();
+    for (const name of [/^Likes/, /^Always true/]) expect(screen.getByRole("textbox", { name })).toBeTruthy();
+    for (const name of ["Race", "Sex", "Religion", "Side in the civil war"]) expect(screen.getByRole("combobox", { name })).toBeTruthy();
     expect(screen.getAllByRole("slider")).toHaveLength(10);
   });
 
@@ -293,29 +294,27 @@ describe("editing an NPC", () => {
   });
 });
 
-describe("setting up NPCs from your mods", () => {
-  it("finds a follower, fills in name and voice, and goes on to the next one", async () => {
+describe("setting up an NPC", () => {
+  it("adds them from a name, a race from the list and a bio, and goes on to the next one", async () => {
     const { server, user } = open("/people");
-    await user.click(await screen.findByRole("button", { name: "Set up NPCs from your mods" }));
-    await user.click(await screen.findByRole("button", { name: "Search my mods" }));
-    await user.click(await screen.findByRole("button", { name: /^Inigo/ }));
-    expect(screen.getByRole<HTMLInputElement>("textbox", { name: /^Name/ }).value).toBe("Inigo");
-    expect(await screen.findByLabelText("The voice of Inigo from their mod")).toBeTruthy();
-    expect(screen.getByText(/copies this voice from the game by itself the first time Inigo talks/)).toBeTruthy();
+    await user.click(await screen.findByRole("button", { name: "Set up an NPC" }));
+    await user.type(await screen.findByRole("textbox", { name: /^Name/ }), "Inigo");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Race" }), "Khajiit");
     await user.type(screen.getByRole("textbox", { name: /^Bio/ }), "A Khajiit with a past.");
     await user.click(screen.getByRole("button", { name: "Add and do the next one" }));
     expect(await screen.findByText(/Inigo is set up/)).toBeTruthy();
-    expect(server.changes()).toContainEqual({ method: "POST", path: "people", body: { name: "Inigo", race: "", bio: "A Khajiit with a past.", voice: "InigoVoice" } });
+    expect(server.changes()).toContainEqual({ method: "POST", path: "people", body: { name: "Inigo", race: "Khajiit", bio: "A Khajiit with a past.", voice: "" } });
     expect(screen.getByRole<HTMLInputElement>("textbox", { name: /^Name/ }).value).toBe("");
-    await waitFor(() => expect(screen.getAllByText(/Already on your NPC list: opens their override/)).toHaveLength(2)); // Lydia, and now Inigo
+    expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Race" }).value).toBe("");
   });
 
-  it("lists NPCs with a shared voice apart, under their own list", async () => {
-    const { user } = open("/people/new");
-    await user.click(await screen.findByRole("button", { name: "Search my mods" }));
-    await user.click(await screen.findByRole("button", { name: /^Uses a generic voice/ }));
-    expect(screen.getByRole("button", { name: /^Guard 1/ })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /^Ashe/ })).toBeNull();
+  it("finds no voices in mods and makes none: it says where an own voice comes from", async () => {
+    const { server, user } = open("/people/new");
+    expect(await screen.findByText(/voice services, such as Pocket TTS, can copy that voice from the game by themselves/)).toBeTruthy();
+    expect(screen.getByText(/put a voice file of your own in XTTS's speakers folder/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Search my mods/ })).toBeNull();
+    await user.type(screen.getByRole("textbox", { name: /^Name/ }), "Ashe");
+    expect(server.asked.some(({ path }) => path.startsWith("mod-voices"))).toBe(false);
   });
 });
 
@@ -328,9 +327,8 @@ describe("NPCs you have not met", () => {
 
   it("get a bio from the top of the page: a name the game knows leads to their own page", async () => {
     const { user } = open("/people");
-    await user.click(await screen.findByRole("button", { name: "Write a bio for any NPC" }));
-    expect(await screen.findByRole("heading", { name: "Write a bio for any NPC" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Search my mods" })).toBeNull();
+    await user.click(await screen.findByRole("button", { name: "Set up an NPC" }));
+    expect(await screen.findByRole("heading", { name: "Set up an NPC" })).toBeTruthy();
     await user.type(screen.getByRole("textbox", { name: /^Name/ }), "Serana");
     await user.click(await screen.findByRole("link", { name: "Open the page of Serana" }));
     expect(await screen.findByRole("heading", { name: "Serana" })).toBeTruthy();
@@ -338,59 +336,17 @@ describe("NPCs you have not met", () => {
 });
 
 describe("an NPC's voice", () => {
-  it("is in the Override tab without opening anything, with their mod's voice and a test line", async () => {
+  it("is in the Override tab, with a ready-made voice and a test line, and no voice taken from mods", async () => {
     const { server, user } = open("/people/lydia?tab=yours");
-    await user.click(await screen.findByRole("button", { name: "Search my mods" }));
-    await user.click(await screen.findByRole("button", { name: "Use this voice for Lydia" }));
-    expect(await screen.findByText(/Lydia gets this voice when you save/)).toBeTruthy();
+    expect(await screen.findByText(/put a voice file of your own in XTTS's speakers folder/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Search my mods|Give this voice to XTTS|Use this voice/ })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Hear a test line" }));
-    await waitFor(() => expect(server.changes()).toContainEqual({ method: "POST", path: "test/voice", body: { voice: "LydiaModVoice" } }));
-    await user.click(screen.getByRole("button", { name: "Save" }));
-    await screen.findByText("Lydia: saved");
-    expect(server.people[0]!.own.voice).toBe("LydiaModVoice");
-  });
-
-  it("is given to XTTS only after the player says they may use it", async () => {
-    const { server, user } = open("/people/lydia?tab=yours");
-    server.state.voice.service = "XTTS";
-    await user.click(await screen.findByRole("button", { name: "Search my mods" }));
-    const give = await screen.findByRole("button", { name: "Give this voice to XTTS" });
-    expect((give as HTMLButtonElement).disabled).toBe(true);
-    await user.click(screen.getByRole("checkbox", { name: "I may use this voice" }));
-    await user.click(give);
-    expect(await screen.findByText("XTTS has this voice.")).toBeTruthy();
-    expect(screen.getByText("C:\\XTTS\\speakers\\en\\lydiamodvoice\\lydiamodvoice.wav")).toBeTruthy();
-    expect(screen.getByText("lydiamodvoice", { selector: "b" })).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Take it out of XTTS" }));
-    await waitFor(() => expect(server.changes().at(-1)).toMatchObject({ method: "DELETE", path: "mod-voices/install" }));
+    await waitFor(() => expect(server.changes().some(({ path }) => path === "test/voice")).toBe(true));
+    expect(server.asked.some(({ path }) => path.startsWith("mod-voices"))).toBe(false);
   });
 });
 
 describe("XTTS", () => {
-  it("takes a name of the player's own for a voice, and says that name is the one to pick", async () => {
-    const { server, user } = open("/people/lydia?tab=yours");
-    server.state.voice.service = "XTTS";
-    await user.click(await screen.findByRole("button", { name: "Search my mods" }));
-    await user.type(await screen.findByRole("textbox", { name: /^Name this voice/ }), "Raspy elf");
-    await user.click(screen.getByRole("checkbox", { name: "I may use this voice" }));
-    await user.click(screen.getByRole("button", { name: "Give this voice to XTTS" }));
-    expect(await screen.findByText("raspyelf", { selector: "b" })).toBeTruthy();
-    expect(screen.getByText(/That is the name you gave it/)).toBeTruthy();
-    expect(server.changes()).toContainEqual({ method: "POST", path: "mod-voices/install", body: { voice: "LydiaModVoice", allowed: true, replace: false, name: "Raspy elf" } });
-    await user.click(screen.getByRole("button", { name: "Use this voice for Lydia" }));
-    expect(await screen.findByText(/Lydia gets this voice when you save/)).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Take it out of XTTS" }));
-    await waitFor(() => expect(server.asked.filter(({ method }) => method === "DELETE").map(({ query }) => query.get("voice"))).toEqual(["raspyelf"]));
-  });
-
-  it("offers to replace a voice of the same name before anything is tried", async () => {
-    const { server, user } = open("/people/lydia?tab=yours");
-    server.state.voice.service = "XTTS";
-    await user.click(await screen.findByRole("button", { name: "Search my mods" }));
-    expect(await screen.findByRole("checkbox", { name: "Replace it" })).toBeTruthy();
-    expect(screen.getByText(/XTTS already has a voice of its own named lydiamodvoice/)).toBeTruthy();
-  });
-
   it("asks for its folder, says whether it is there, and leaves out what other services need", async () => {
     const { user } = open("/voice");
     expect(await screen.findByText(/Copy the game's voices/)).toBeTruthy();

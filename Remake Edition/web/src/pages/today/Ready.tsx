@@ -6,6 +6,7 @@ import { Box } from "../../shared/Box";
 import { Loaded } from "../../shared/Loaded";
 import { Row } from "../../shared/Row";
 import { TestRow } from "../../shared/TestRow";
+import { voiceServiceName } from "../voice/notes";
 
 const MIC_IN_GAME = "pause menu, Mod Configuration, Mantella, General";
 const PARTS = 4;
@@ -44,7 +45,7 @@ function ReadyRows({ state: { game, ai, voice, mic } }: { state: State }) {
           />
         )}
       <TestRow
-        what="voice" name="Voices (TTS)" tone="num" before={voice.service} keep more={<HelpButton id="voice" name="Voices (TTS)" />}
+        what="voice" name="Voices (TTS)" tone="num" before={voiceServiceName(voice.service)} keep more={<HelpButton id="voice" name="Voices (TTS)" />}
         failed={<>If Mantella just started, the voice program may still be loading: wait a minute and test again. Otherwise check it on the <Link to="/voice">Voices (TTS) page</Link>.</>}
       />
       <Row name="Microphone (STT)" tone={mic.on ? "ok" : undefined} act={<HelpButton id="mic" />}>{micText(mic.on)}</Row>

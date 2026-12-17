@@ -37,7 +37,6 @@ The shared base of Mantella Living World: one MCM, one settings tab in Mantella'
 | This and that | The NPC knows which thing or person you are looking at when you say "this", "that", "him" or "her" |
 | Kept from talks | Jokes, nicknames, advice, their own stories, how you asked to be treated and wishes, each resting on words really said. NPCs page: read and delete |
 | Moments | What you lived through together comes up again when the place, the weather or the day fits |
-| Follower voices | Finds followers with a recorded voice in your mods and gives them that voice in XTTS, when its owners allow it |
 
 Requires: [Mantella](https://www.nexusmods.com/skyrimspecialedition/mods/98631) 0.14, [Mantella - Direct AI Connect](https://github.com/Abhisek571/Mantella-Living-World-AIO), [powerofthree's Papyrus Extender](https://www.nexusmods.com/skyrimspecialedition/mods/22854), [PapyrusUtil](https://www.nexusmods.com/skyrimspecialedition/mods/13048), [Papyrus MessageBox - SKSE NG](https://www.nexusmods.com/skyrimspecialedition/mods/83578), [MCM Helper](https://www.nexusmods.com/skyrimspecialedition/mods/53000), [SkyUI](https://www.nexusmods.com/skyrimspecialedition/mods/12604), SKSE. The modules are optional; each needs only this hub. Mantella's Advanced Actions should be on.
 

@@ -11,11 +11,10 @@ import { Sure } from "../../shared/Sure";
 import { useDraft } from "../../shared/useDraft";
 import "./editor.css";
 import { Background, Knowledge, Personality } from "./MoreFields";
-import { TheirModVoice } from "./ModVoice";
 import { inForm, isEmpty, toForm, toServer, type OwnForm } from "./ownFields";
 import type { TabProps } from "./PersonView";
 import { Versions } from "./Versions";
-import { VoiceField } from "./VoiceField";
+import { OwnVoiceNote, VoiceField } from "./VoiceField";
 
 /** The override: who an NPC is in every playthrough, in one form. The same in Basic and Advanced. */
 export function Change({ person, path, openTab }: TabProps) {
@@ -76,10 +75,9 @@ function OwnEditor({ own, person, path }: { own: Own; person: Person; path: stri
       </details>
       <section className="group open-group" data-row="Voice">
         <h3>Voice</h3>
-        <p className="soft">How {person.name} sounds. Use the voice from their mod, or pick a ready-made one. Press Save to keep it.</p>
-        <TheirModVoice name={person.name} value={form.voice} onUse={(voice) => change({ voice })} />
-        <h4>Ready-made voice</h4>
+        <p className="soft">How {person.name} sounds. Keep the voice the game gives them, or pick a ready-made one. Press Save to keep it.</p>
         <VoiceField value={form.voice} original={own.original?.voice} onChange={(voice) => change({ voice })} />
+        <OwnVoiceNote />
       </section>
       <Background own={own} form={form} change={change} />
       <Knowledge own={own} form={form} change={change} />

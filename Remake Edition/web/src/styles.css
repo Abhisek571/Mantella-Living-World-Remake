@@ -172,6 +172,8 @@ meter::-webkit-meter-optimum-value { background: var(--lamp); border-radius: 4px
 .field > b { display: block; font-weight: 600; margin-bottom: 4px; }
 .field input, .field textarea { max-width: none; }
 .field small { display: block; margin-top: 3px; }
+.pick-or-type { display: grid; gap: 6px; }
+.field .pick-or-type select { max-width: none; }
 .fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0 20px; max-width: 620px; margin-top: 10px; }
 .sticky { position: sticky; bottom: -110px; /* the empty room below the page */ background: var(--night); padding: 12px 0; margin-top: 8px; }
 .used { color: var(--text); font-weight: 600; }

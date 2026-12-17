@@ -52,13 +52,6 @@ PAGES = {
         "page, under Commands.",
         "Advanced adds deleting every NPC's memories in one save.",
     ]),
-    'Follower voices': ('How the Follower voices page works', [
-        "Press Find voices: it lists the followers and other mod NPCs who have their own recorded voice.",
-        "Pick one and listen to the clip. If it has music, shouting or the wrong person in it, untick that line, tick "
-        "another and press Make the clip again.",
-        "Tick the permission box only if the voice actor and the mod author allow it, then press Install this voice.",
-        "The NPC speaks with it from the next talk. Remove takes it out again.",
-    ]),
     'World Knowledge': ('How the World Knowledge page works', [
         "Knowledge packs are sets of facts NPCs can know. Mods can ship packs; you can make your own.",
         "Pick a pack to turn it on or off, export it or delete it. New pack and Import a pack add one.",

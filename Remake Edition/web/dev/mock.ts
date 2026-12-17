@@ -46,30 +46,12 @@ export function createMock() {
   const describe = (description: string) => Object.assign(player, { description, active: player.presets.find(({ text }) => text === description)?.id ?? null });
   const versionsOf = (one: ReturnType<typeof saved>) => ({ items: one.versions, active: one.versions.find(({ fields }) => fields.bio === (one.own.bio ?? ""))?.id ?? null });
   const saved = (id: string | undefined) => { const one = [...people, ...strangers].find(({ summary }) => summary.id === id); if (!one) throw missing("person"); return one; };
-  const modVoices = data.makeModVoices();
-  let modSearched = false;
-  const modVoice = (id: unknown) => findIn(modVoices, String(id), "voice");
-  // as the server finds an override: a bio of the player's own for that name
-  const hasBio = (name: string) => !!people.find(({ summary }) => summary.name.toLowerCase() === name.toLowerCase())?.own.bio;
-  const idOf = (name: string) => people.find(({ summary }) => summary.name.toLowerCase() === name.toLowerCase())?.summary.id ?? null;
-  /** As the server names a voice in XTTS: lowercase, no spaces; and where the file of an installed one went. */
-  const ownNames = new Map<string, string>(); // voice type -> the name the player gave it in XTTS
-  const xttsName = ({ id, installed }: { id: string; installed: boolean }) => {
-    const pick_as = (ownNames.get(id) ?? id).toLowerCase().replace(/ /g, "");
-    return { pick_as, file: installed ? `C:\\XTTS\\speakers\\en\\${pick_as}\\${pick_as}.wav` : null };
-  };
   const putSetting = (id: string, value: SettingValue) => {
     const setting = Object.assign(findIn(settings, id, "setting"), { value });
     if (setting.type === "path") setting.found = value ? /xtts/i.test(String(value)) : null; // made up: only a folder named XTTS is there
     if (id === "tts_service") Object.assign(state.voice, { service: String(value), copies: /xtts/i.test(String(value)) ? "not needed" : "no" });
     return setting;
   };
-  const modVoicesNow = () => ({
-    running: false, progress: null, error: null, searched: modSearched, unread: 0, service: state.voice.service,
-    use: /xtts/i.test(state.voice.service) ? "install" : "copies",
-    items: modSearched ? modVoices.map((voice) => ({ ...voice, ...xttsName(voice), npcs: voice.npcs.map(({ name, override }) => ({ name, person_id: idOf(name), override: !!override || hasBio(name) })) })) : [],
-  });
-
   const routes: [method: string, path: RegExp, handler: Handler][] = [
     ["GET", /^state$/, () => state],
     ["GET", /^today$/, () => data.makeToday()],
@@ -88,25 +70,6 @@ export function createMock() {
       added.person = { ...added.person, id, name: String(body.name), who: null };
       people.unshift(added);
       return added.summary;
-    }],
-    ["GET", /^mod-voices$/, () => modVoicesNow()],
-    ["POST", /^mod-voices\/search$/, () => { modSearched = true; return modVoicesNow(); }],
-    ["POST", /^mod-voices\/clip$/, ({ body }) => ({ id: modVoice(body.voice).id, ready: true, seconds: 24, text: "Good clip, 24 seconds." })],
-    ["GET", /^mod-voices\/clip\.wav$/, () => new Sound(data.toneWav())],
-    ["POST", /^mod-voices\/install$/, ({ body }) => {
-      if (body.allowed !== true) throw new Refused("Tick that you may use this voice first. Without that it is not installed.", 400);
-      const voice = modVoice(body.voice);
-      voice.installed = true;
-      if (typeof body.name === "string") ownNames.set(voice.id, body.name);
-      return { ok: true, text: `Installed. ${String(body.name ?? body.voice)} is used from the next talk.` };
-    }],
-    ["DELETE", /^mod-voices\/install$/, ({ query }) => {
-      // taken out by the name XTTS has it under, as the server does
-      const voice = modVoices.find((one) => xttsName(one).pick_as === query.get("voice"));
-      if (!voice) throw missing("voice");
-      voice.installed = false;
-      ownNames.delete(voice.id);
-      return { ok: true, text: "Removed." };
     }],
     ["GET", /^people\/([^/]+)$/, (_, id) => saved(id).person],
     ["GET", /^people\/([^/]+)\/facts$/, (_, id) => ({ items: saved(id).facts, used: 60, room: limits.facts })],

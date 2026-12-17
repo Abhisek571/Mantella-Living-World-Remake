@@ -119,7 +119,7 @@ with tempfile.TemporaryDirectory() as tmp:
 gr = FakeGradio()
 ui_tab.build_pages(gr, FakeApi([]), _C, lambda: None)
 tabs = [c.args[0] for c in gr.made if c.kind == 'Tab']
-check('one tab, its pages, named', tabs == ['Living World', 'Status', 'NPCs', 'Player', 'Annoyances', 'Events', 'Follower voices', 'Settings', 'Help'], tabs)
+check('one tab, its pages, named', tabs == ['Living World', 'Status', 'NPCs', 'Player', 'Annoyances', 'Events', 'Settings', 'Help'], tabs)
 check('pages in their own Tabs', [c.kind for c in gr.made].count('Tabs') == 1)
 gr = FakeGradio()
 ui_tab.build(gr, FakeApi([]))

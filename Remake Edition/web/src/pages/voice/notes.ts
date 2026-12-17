@@ -8,6 +8,16 @@ const SERVICES: [RegExp, string][] = [
 ];
 export const voiceServiceNote = (service: string): string => noteFor(SERVICES, service);
 
+const POCKET_COPIES = "can copy NPCs' own voices, custom followers too";
+/**
+ * The name of a voice service as the page shows it. Pocket TTS gets what it can do in its brackets: Mantella Remake asks the game for an
+ * NPC's own voice lines and copies that voice, mod followers included. Only the words shown change, never the value Mantella saves.
+ */
+export function voiceServiceName(service: string): string {
+  if (!/^pocket/i.test(service)) return service;
+  return service.endsWith(")") ? `${service.slice(0, -1)}, ${POCKET_COPIES})` : `${service} (${POCKET_COPIES})`;
+}
+
 /** What to try after a failed voice test. xttsHere: XTTS is set to run on this PC. */
 export function voiceTestHelp(service: string, xttsHere: boolean): string {
   if (!/^xtts/i.test(service)) return "To keep playing meanwhile, pick another voice service above.";
