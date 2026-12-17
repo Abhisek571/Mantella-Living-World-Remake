@@ -1,0 +1,44 @@
+.npc-editor .group summary {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding-block: 14px;
+}
+.npc-editor .group summary span {
+  margin-left: auto;
+  font-size: .9em;
+  overflow-wrap: anywhere;
+}
+.npc-editor .group summary:hover h3 { color: var(--lamp); }
+.npc-editor .field, .npc-editor .fields, .npc-editor .levels { max-width: none; }
+.npc-editor .field:has(textarea) { margin-bottom: 4px; }
+.npc-editor .group summary + .field, .npc-editor .group .field + .field, .npc-editor .group > .link + .field, .npc-editor .group > .sure + .field { margin-top: 12px; }
+.npc-editor .group .fields .field { margin-top: 0; }
+.npc-editor .group { background: var(--panel); border: 0; border-radius: 6px; padding: 0 20px; margin: 0 0 12px; }
+.npc-editor .group[open] { padding-bottom: 18px; }
+.npc-editor .group h3 { color: var(--text); font-size: 19px; }
+.npc-editor .group .btn:not(.main) { background: var(--lifted); }
+.npc-editor .box .presets { margin-bottom: 8px; }
+.npc-editor .tick-row { border-bottom: 0; }
+/* the form is narrow: the description goes under the name, the tick stays at the right as on every page */
+.npc-editor .tick-row label { grid-template-columns: minmax(0, 1fr) 19px; gap: 2px 12px; }
+.npc-editor .tick-row label span { grid-column: 1; }
+.npc-editor .tick-row input { grid-row: 1 / 3; }
+.npc-editor > .link { margin-bottom: 8px; }
+.npc-editor .sticky { border-top: 1px solid var(--line); margin-top: 0; }
+.npc-editor .sticky small { flex-basis: 100%; }
+/* whatever the keyboard or a "?" scrolls to stays clear of the sticky Save bar below and the page names above */
+.npc-editor :is(input, select, textarea, button, summary) { scroll-margin-block: 120px; }
+@media (max-width: 700px) {
+  .npc-editor .group summary span { flex-basis: 100%; margin-left: 20px; }
+  .npc-editor .sticky { bottom: 0; }
+  .npc-editor :is(input, select, textarea, button, summary) { scroll-margin-block: 190px 120px; }
+}
+.npc-editor .open-group { padding: 14px 20px 18px; }
+.npc-editor .open-group > .soft, .add-npc .mod-clip > .soft { margin: 4px 0 8px; }
+.npc-editor h4, .add-npc h4 { margin: 16px 0 6px; font-size: 16px; color: var(--text); }
+.mod-clip audio { display: block; width: 100%; max-width: 480px; margin: 6px 0; }
+.mod-clip, .their-voice { margin-bottom: 8px; }
+nav .btn.set-up { width: 100%; margin-bottom: 10px; white-space: normal; line-height: 1.25; }
+
+.mod-clip code { overflow-wrap: anywhere; }

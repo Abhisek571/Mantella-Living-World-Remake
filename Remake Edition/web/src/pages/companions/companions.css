@@ -1,0 +1,27 @@
+.party-member {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.party-member:last-child { border-bottom: 0; padding-bottom: 0; }
+.party-status, .party-links {
+  display: flex;
+  align-items: baseline;
+  gap: 6px 18px;
+  flex-wrap: wrap;
+}
+.party-status strong { color: var(--text); font-size: 17px; }
+.party-status strong a { color: inherit; text-decoration-color: var(--soft); }
+.party-links { margin-left: auto; }
+.party-facts, .party-orders { display: grid; grid-template-columns: minmax(110px, 180px) 1fr; gap: 6px 14px; margin: 8px 0 0; }
+.party-facts dt, .party-orders dt { font-weight: 600; }
+.party-facts dd, .party-orders dd { margin: 0; color: var(--soft); }
+.party-facts dd.soon { color: var(--lamp); }
+.party-orders { margin-bottom: 12px; }
+.module-note { margin: 6px 0 0; }
+@media (max-width: 700px) {
+  .party-links { margin-left: 0; width: 100%; }
+  .party-links a { padding: 5px 0; }
+  .party-facts, .party-orders { grid-template-columns: 1fr; gap: 2px; }
+  .party-facts dd, .party-orders dd { margin-bottom: 8px; }
+}

@@ -1,0 +1,20 @@
+{
+ "exe_sha256": "ee901eb75028f1150517b361875bc62deadb0e6a97ba2374425bbd7c4c25ade2",
+ "modules": {
+  "src.conversation.conversation": "2e0cf717af2190cb789df2592a850d34a54c18b1b6a2b3dae71a9c863652ac3e",
+  "src.game_manager": "28a5432c869b5b15bfab17d493fbb338ab24d424c8f764dd42317fe550987993",
+  "src.games.equipment": "70d959b0775da9cf2cb6475e128337b69f40f40f0baa10e5e6be2c755bbbe169",
+  "src.games.gameable": "aa6d6bc1b0e04375e6256a45f65b1cfef3faf56cc219632d96716050d4af78af",
+  "src.http.routes.mantella_route": "95de7b9d5a9a0102bf26d4dea43f79cdc994eb7fd1e43dbff1f2efd091fcbfd3",
+  "src.llm.client_base": "51e2333100aeca9aa1de4f41dfdb24066dbc41f7e807c99cd4a8db6c6faa4f5e",
+  "src.llm.key_file_resolver": "cd6ae8196a36450d3f8c6e2bcbc1d83d6b230d72ebaad097fcfc6d2d9095110f",
+  "src.llm.llm_services": "b302e6d874e7d5a9f0677865772548a30d19cfee5b272afbbb50f9e8bd314d55",
+  "src.llm.message_thread": "2c2c2339908bee6ba72fb99c79a4c285ab2173e227f7e56dfc39eec8d91285b1",
+  "src.llm.output.narration_parser": "11fb622e30f769a8280bb3e525226bcb92e2e3f20590f95708dc43755ceff43b",
+  "src.llm.service_provider": "500ed22f35d1fe4bc241a2b8ab215ee5a8595189e6ec4405bf7ebd09e9f30d04",
+  "src.output_manager": "3fa3d30872a26e800518681860423afc647cb9867b949b6993d6bbee3cb91f96",
+  "src.remember.summaries": "d4b6b64c1cb007bde41b190b28ecfd706a672fa43b6d9ce1c00f79fb001f7d6d",
+  "src.tts.ttsable": "f5795a753844405561af311909210f00dcfcc387ca2f91ea85d4dd2663233db3",
+  "src.ui.chat_keys_ui": "8ea4c8f750976d46fa02bd5f844109841cb026f2fbcb427209a29b144242d1b1"
+ }
+}
