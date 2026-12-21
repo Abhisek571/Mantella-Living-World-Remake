@@ -12,15 +12,15 @@ This is not the All in One for the original Mantella 0.14. Use one of the two.
 |---|---|---|
 | Integration Hub (always) | Memory, news, what each person knows of you, the page, the wheel | see Requirements |
 | World | Trading and loans by talking, bounties settled with a guard, services, safekeeping, people who walk up to you | Address Library for SKSE Plugins |
-| Relationships | Outings, how much people think of you, marriage, family ties | M.A.R.A.S for marriage, Relations Finder for family |
+| Relationships | Outings, how much people think of you, marriage, family ties | M.A.R.A.S for marriage, Relations Finder for family, Lover's Ledger for shared history |
 | Knowledge | What people know of their trade, their town and the world | nothing more |
-| Survival | People notice hunger, cold, wounds and vampirism, and help | Address Library; Survival Mode and Survival Mode Improved |
+| Survival | People notice hunger, cold, wounds and vampirism, and help | Address Library for SKSE Plugins; Survival Mode for hunger, Survival Mode Improved for cold and tiredness |
 | Quests | People use the game's own lines when you agree: quests, rooms, training, carriages | Address Library for SKSE Plugins |
 | Followers | Ask anyone along, guards too; party orders, fighting styles and plans | Nether's Follower Framework |
 | Missives | Job posters who know their own jobs | Missives |
 | Touch | People know when you pat, poke or hug them | Awwww - Interactive Touch or I'm Glad You're Here |
 | Arousal | How people feel about you, between adults only | OSL Aroused |
-| OStim Expansion | Scenes adults agree to in a talk. Never with a child in the talk | OStim Standalone |
+| OStim Expansion | Scenes adults agree to in a talk. Never with a child in the talk | OStim Standalone with at least one animation pack, OSL Aroused, Python 3 to build the scene flows |
 
 ## Requirements
 
@@ -36,7 +36,20 @@ This is not the All in One for the original Mantella 0.14. Use one of the two.
 3. Let it win over Mantella Remake: it brings Remake's own program with Living World built in.
 4. In the game, open the pause menu, Mod Configuration, Mantella, and set a key for the Conversation Wheel.
 
+With OStim Expansion, also build the scene flows (next section).
+
 At the first start Living World switches on Advanced Actions, private thoughts and reflections, and its own actions. Change them whenever you like, it does that only once.
+
+## OStim Expansion: build the scene flows
+
+The flows are made from your own animation packs, so you build them once on your PC. This needs Python 3 from python.org, with the py launcher ticked in its installer.
+
+1. Close the game.
+2. Run Build Flows.cmd. In Mod Organizer 2 it is in this mod's folder, under tools\Mantella Living World - OStim Expansion. In Vortex, deploy first, then look in the same place inside the game's Data folder.
+3. Mod Organizer 2: enable the new mod "Mantella Living World - OStim Expansion - Flows". Vortex: install Documents\Mantella Living World\Mantella Living World - OStim Expansion - Flows.zip with Install From File, enable it and deploy.
+4. Run it again whenever you add or remove animation packs.
+
+The game tells you at launch when the flows are not built.
 
 ## The page
 
@@ -70,6 +83,31 @@ Dual Input gives you one key to type and one to speak, in the same talk. It is o
 - English only.
 - After a talk its memories are saved first. A new talk started within those seconds waits for that.
 - With an always open microphone, people answer a touch or a command together with your next line.
+
+## Notes on the parts
+
+- Relationships: works with M.A.R.A.S 0.11.1 and 2.x. Each part runs only when its own mod is installed. For same-sex courtship, set M.A.R.A.S's MCM option Show start dialogue to genders to All.
+- Relationships: type set MRB_AfterSceneTalk to 0 in the console to turn off the talk after a scene, 1 to turn it back on.
+- Arousal: lists and numbers are in SKSE\Plugins\StorageUtilData\MantellaOSLA\settings.json.
+- OStim Expansion: settings are in OStim's MCM, page Living World. Turn off the Yes, No or Skip box there with Ask before a scene.
+- OStim Expansion: flows run only in your own two-person scenes with an opposite-sex partner. Pick a scene in OStim's menu and the flow steps back for that scene.
+
+## Credits
+
+- Mantella Remake by DreaminALife
+- Mantella by Art from the Machine and contributors
+- PapyrusUtil SE by exiledviper and meh321
+- Papyrus MessageBox - SKSE NG by mrowrpurr
+- MCM Helper by Parapets
+- powerofthree's Papyrus Extender by powerofthree
+- Address Library for SKSE Plugins by meh321
+- SkyUI by the SkyUI team, UIExtensions by Expired
+- M.A.R.A.S, Relations Finder and Lover's Ledger by TangyTweaks
+- Nether's Follower Framework by Nether
+- Missives by IronDusk33
+- Awwww - Interactive Touch by TheRobloxScript123
+- OSL Aroused by ozooma10
+- OStim Standalone by Kannonfodder and VersuchDrei, and the authors of the animation packs
 
 ## License
 

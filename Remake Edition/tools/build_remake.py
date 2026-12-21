@@ -4,6 +4,8 @@ in it), the modules compiled for Remake, the web page and the wheel, as one FOMO
 usage: py -3.11 build_remake.py --remake-exe <Remake's Mantella.exe> [--version 0.2.0] [--no-pack]
 """
 import argparse
+import glob
+import json
 import os
 import shutil
 import subprocess
@@ -43,7 +45,8 @@ MODULES = [
     ('missives', '16 Missives', 'Job posters who know their own jobs. Needs Missives.', 'Missives.esp'),
     ('touch', '17 Touch', "People know when you pat, poke or hug them. Needs Awwww - Interactive Touch or I'm Glad You're Here.", 'Awww.esp'),
     ('arousal', '18 Arousal', 'Adult. Moods from OSL Aroused, for grown-ups only. Needs OSL Aroused.', 'OSLAroused.esp'),
-    ('ostim', '19 OStim Expansion', 'Adult. Scenes people agree to in a talk and remember, for grown-ups only. Needs OStim Standalone.', 'OStim.esp'),
+    ('ostim', '19 OStim Expansion', 'Adult. Scenes people agree to in a talk and remember, for grown-ups only. Needs OStim '
+     'Standalone with an animation pack, OSL Aroused, and Python 3 once to build the scene flows (see the readme).', 'OStim.esp'),
 ]
 REQUIRED = {'hub', 'program'}
 
@@ -110,6 +113,23 @@ def write_installer(version):
 ''')
 
 
+def drop_part_readme(folder):
+    """The parts' own readmes describe the original Mantella 0.14 setup. The Edition's readme covers every part instead."""
+    for readme in glob.glob(os.path.join(glob.escape(folder), 'Docs', '*', 'Readme.txt')):
+        os.remove(readme)
+
+
+def clear_page_ids(folder):
+    """The old module pages belong to the original Mantella edition: with their ids the Hub would tell players to switch to
+    the All in One. Id 0 means no page to ask about."""
+    for path in glob.glob(os.path.join(glob.escape(folder), SOFTWARE, 'data', 'living_world', 'versions', '*.json')):
+        with open(path, encoding='utf-8') as f:
+            info = json.load(f)
+        info['nexus_id'] = 0
+        with open(path, 'w', encoding='utf-8') as f:
+            json.dump(info, f, indent=2)
+
+
 def write_readme(version):
     docs = os.path.join(STAGE, 'Docs Edition', 'Docs', NAME)
     os.makedirs(docs)
@@ -130,6 +150,8 @@ def main():
     for key, folder, *_ in MODULES:
         if key != 'program':
             hub.build(key, args.version, False, stage=os.path.join(STAGE, folder), first=[STUBS])
+            drop_part_readme(os.path.join(STAGE, folder))
+            clear_page_ids(os.path.join(STAGE, folder))
     write_readme(args.version)
     write_installer(args.version)
     if args.no_pack:
