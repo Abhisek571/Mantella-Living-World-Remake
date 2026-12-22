@@ -29,3 +29,7 @@ def register(api):
     so later replies read it from the cache); a list the history lacks is added to the newest message."""
     api.on('dialogue_events', _dialogue_events)
     api.on('extra_user_text', _extra_user_text)
+    try:
+        api.on('action_text', _extra_user_text)
+    except ValueError:  # an older Mantella: one model picks the actions and writes the line
+        pass

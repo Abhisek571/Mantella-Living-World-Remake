@@ -29,13 +29,13 @@ const needsOf = (part: Part): string | null => part.uses?.replace(NEEDS, "") || 
 const addsOf = (part: Part): string => ADDS[part.id] ?? part.about ?? "";
 
 /** How a part is, said so the player knows what to do: which mod it needs, and whether that mod was found. */
-export function stateOf(part: Part): { text: string; tone?: "ok" | "bad" } {
+export function stateOf(part: Part): { word: string; text: string; tone?: "ok" | "bad" } {
   const needs = needsOf(part);
-  if (part.state === "missing") return { text: needs ? `Not installed. It would need ${needs}.` : "Not installed. It needs no other mod." };
+  if (part.state === "missing") return { word: "Not installed", text: needs ? `Would need ${needs}.` : "Needs no other mod." };
   if (part.state === "off") {
-    return { text: `Off: it needs ${needs ?? "another mod"}, and that was not found. Install it with your mod manager, then start the game again.`, tone: "bad" };
+    return { word: "Off", text: `Needs ${needs ?? "another mod"}, and that was not found. Install it with your mod manager, then start the game again.`, tone: "bad" };
   }
-  return { text: needs ? `Works. It needs ${needs}, which was found.` : "Works. It needs no other mod.", tone: "ok" };
+  return { word: "Works", text: needs ? `Needs ${needs}, which was found.` : "Needs no other mod.", tone: "ok" };
 }
 
 const isInstalled = (part: Part): boolean => part.state !== "missing";
@@ -50,20 +50,24 @@ export function Parts() {
           const installed = parts.filter(isInstalled).sort(brokenFirst);
           const notInstalled = parts.filter((part) => !isInstalled(part));
           const working = installed.filter((part) => part.state === "on").length;
-          return <>
-            <Box name="Parts you have" about={installed.length ? `${working} of ${installed.length} work. A part that is off stops only itself; the others keep working.` : undefined}>
-              {installed.length === 0
-                ? <Empty>No part of Living World was found. Install Living World with your mod manager, start Skyrim from it and load a save. Then this list fills in.</Empty>
-                : installed.map((part) => <PartRow key={part.id} part={part} />)}
-            </Box>
-            {notInstalled.length > 0 && (
-              <Box name="Parts you could add" about="Not installed now. Each one works only with the mod it names.">
-                {notInstalled.map((part) => <PartRow key={part.id} part={part} />)}
+          return <div className="cols">
+            <div>
+              <Box name="Parts you have" about={installed.length ? `${working} of ${installed.length} work. A part that is off stops only itself; the others keep working.` : undefined}>
+                {installed.length === 0
+                  ? <Empty>No part of Living World was found. Install Living World with your mod manager, start Skyrim from it and load a save. Then this list fills in.</Empty>
+                  : installed.map((part) => <PartRow key={part.id} part={part} />)}
               </Box>
-            )}
-            <Annoyances />
-            {version && <p className="soft small">Living World version {version}</p>}
-          </>;
+            </div>
+            <div>
+              <Annoyances />
+              {notInstalled.length > 0 && (
+                <Box name="Parts you could add" about="Not installed now. Each one works only with the mod it names.">
+                  {notInstalled.map((part) => <PartRow key={part.id} part={part} />)}
+                </Box>
+              )}
+              {version && <p className="soft small">Living World version {version}</p>}
+            </div>
+          </div>;
         }}
       </Loaded>
     </Page>
@@ -71,8 +75,8 @@ export function Parts() {
 }
 
 function PartRow({ part }: { part: Part }) {
-  const { text, tone } = stateOf(part);
-  return <Row name={part.name}>{addsOf(part)} <span className={tone}>{text}</span></Row>;
+  const { word, text, tone } = stateOf(part);
+  return <Row name={part.name} act={<span className={tone ?? "soft"}>{word}</span>}>{addsOf(part)} <span className={tone === "bad" ? tone : undefined}>{text}</span></Row>;
 }
 
 /**

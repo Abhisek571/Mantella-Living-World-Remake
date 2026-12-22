@@ -11,7 +11,7 @@ import { FEW } from "../../shared/PagedRows";
 import { PickOrType } from "../../shared/PickOrType";
 import { ModNpcList, SearchMods, useModNpcs } from "./ModNpcList";
 import { RACES } from "./ownFields";
-import { tabPath } from "./tabs";
+import { viewPath } from "./views";
 import { OwnVoiceNote, VoiceField } from "./VoiceField";
 
 const NOBODY: Required<NewPerson> = { name: "", race: "", bio: "", voice: "", base_id: "" };
@@ -41,7 +41,7 @@ export function AddPerson() {
     const run = async () => { id = (await provider.create<PersonSummary>({ resource: "people", variables: base_id ? form : typed })).data.id; };
     if (!(await save({ what: form.name, done: `${form.name}: added`, run }))) return;
     if (!next) {
-      void navigate(id ? tabPath(id, "yours") : "/people");
+      void navigate(id ? viewPath(id, "yours") : "/people");
       return;
     }
     setAdded(form.name);
@@ -59,7 +59,7 @@ export function AddPerson() {
       {added && <p className="ok" role="status">{added} is set up. Pick or type the next one below.</p>}
       <Box name="1. Find them in your mods" about="Every NPC your mods add, such as a custom follower. Pick one and their name and race are filled in below. An override is the bio you write for an NPC: use the lists to see who still needs one. Not listed? Type the name below instead.">
         <SearchMods {...found} />
-        <ModNpcList found={found} picked={picked?.key ?? ""} onPick={pick} onOpen={(id) => void navigate(tabPath(id, "yours"))} />
+        <ModNpcList found={found} picked={picked?.key ?? ""} onPick={pick} onOpen={(id) => void navigate(viewPath(id, "yours"))} />
       </Box>
       <Box name="2. Who they are" about="What you write here stays for every playthrough.">
         {picked ? (
@@ -79,7 +79,7 @@ export function AddPerson() {
         )}
         <Field
           name="Bio" lines={4} hint="A sellsword from Riften. Grumpy, loyal, hates mages." required value={form.bio} onChange={(bio) => change({ bio })}
-          note="Who they are, in a few sentences: job, past and how they talk. Short on ideas? Write one line, press Add and open them, and let the AI write the rest there."
+          note="Who they are, in a few sentences: job, past and how they talk. Short on ideas? Write one line, press Add and open them, and let the model write the rest there."
         />
       </Box>
       <Box name="3. Voice" about="How they sound. Leave it and they keep the voice the game gives them, or pick a ready-made one.">
@@ -102,7 +102,7 @@ function KnownAlready({ name }: { name: string }) {
   if (!known) return null;
   return (
     <p className="flag" role="status">
-      The game already knows {known.name}. <Link to={tabPath(known.id, "yours")}>Open the page of {known.name}</Link> and write the bio there, under Override.
+      The game already knows {known.name}. <Link to={viewPath(known.id, "yours")}>Open the page of {known.name}</Link> and write the bio there, under Override.
     </p>
   );
 }

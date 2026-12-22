@@ -1,3 +1,4 @@
+import { PromptDrafts } from "./settings/PromptDrafts";
 import { Refine } from "@refinedev/core";
 import routerProvider from "@refinedev/react-router";
 import { HashRouter, Route, Routes } from "react-router";
@@ -33,7 +34,7 @@ export function App() {
         <ModeProvider>
           <SaveProvider>
             <PanelProvider>
-              <WorldProvider><Pages /></WorldProvider>
+              <WorldProvider><PromptDrafts><Pages /></PromptDrafts></WorldProvider>
             </PanelProvider>
           </SaveProvider>
         </ModeProvider>

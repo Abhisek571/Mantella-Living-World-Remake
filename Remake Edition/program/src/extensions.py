@@ -10,6 +10,9 @@ Hooks:
                                              '__breakpoints_after__' names the cache points (Claude (Anthropic));
                                              other services get the parts joined in that order
     extra_user_text(ctx) -> str              text added to the newest message, after the cache point
+    action_text(ctx) -> str                  the same for the separate model that only picks actions (Separate Model for
+                                             Advanced Actions), which gets the talk but no other prompt; ctx['can_act'] of
+                                             extra_user_text is then False: that request writes the line and picks nothing
     server_actions(tools, ctx) -> calls      action calls (OpenAI tool-call form) the extension builds itself for this
                                              reply; sent to the game before the model speaks, and the model calls none
                                              of its own on that reply; only actions in tools (all Mantella generated)
@@ -47,7 +50,7 @@ from src.logs.topic_logger import get_topic_logger
 logger = get_topic_logger(LogTopic.STARTUP)
 
 EXTENSIONS_DIR = 'extensions'
-HOOKS = ('filter_tools', 'system_parts', 'extra_user_text', 'server_actions', 'summarize', 'memory_text', 'dialogue_events', 'conversation_limit', 'check_actions', 'http_routes')
+HOOKS = ('filter_tools', 'system_parts', 'extra_user_text', 'action_text', 'server_actions', 'summarize', 'memory_text', 'dialogue_events', 'conversation_limit', 'check_actions', 'http_routes')
 USAGE_LOG_SIZE = 200
 
 

@@ -31,6 +31,14 @@ check('more events per line than we need are kept', 'max_count_events' not in on
 check('an action switched off later stays off', first_setup.new_actions(config(5), ['mantella_mlww_trade']) == [])
 later = on_group(config(5, group=[], radiant=[]), first=False)
 check('a module added later gets its actions, and nothing else is touched', later == {'actions_group': ['Trade']})
+with_fun = Fake(all_actions=[Fake(identifier=i, name=n) for i, n in (('mantella_npc_emote', 'Emote'), ('mantella_npc_brawl', 'Brawl'), ('mantella_npc_leadto', 'LeadTo'))],
+                definitions=config(5, one_on_one=[], group=['Emote'], shout=[], radiant=[], npc_event=[], director=[]).definitions)
+fun = first_setup.values_for(with_fun, first_setup.new_actions(with_fun, ['mantella_mlww_trade']), ['one_on_one', 'group', 'shout', 'radiant', 'npc_event', 'director'],
+                             lambda action, kind: True, first=False)
+check("Mantella's own fun actions are switched on where the player takes part", fun == {'actions_one_on_one': ['Emote', 'Brawl'], 'actions_group': ['Emote', 'Brawl'],
+                                                                                       'actions_shout': ['Emote', 'Brawl']})
+check('...not the one whose NPC keeps running back there', 'mantella_npc_leadto' not in first_setup.FUN_ACTIONS)
+check('...and one switched off afterwards stays off', first_setup.new_actions(with_fun, ['mantella_npc_emote', 'mantella_npc_brawl']) == [])
 for name in ('mantella_osla_arouse', 'mantella_mae_scene_pace', 'mantella_npc_undress'):
     check(f'{name} is ours', name.startswith(first_setup.OWN_ACTIONS))
 sys.exit(bool(failures))

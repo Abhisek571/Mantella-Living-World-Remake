@@ -18,7 +18,7 @@ export function WheelTry() {
   const turnTo = (next: RingId | null) => { setRing(next); setPointed(null); };
   const press = (spot: Spot) => (spot.opens ? turnTo(spot.opens) : setPointed(spot));
   return (
-    <Box name="Action wheel" about={`In the game, look at an NPC and hold the wheel key. Try it here first: pick who you look at, then point at an option to read what it does. Nothing here reaches your game. A dim option does not fit right now.${advanced ? " Green ones come from Living World." : ""}`}>
+    <Box name="Action wheel" about={`In the game, look at an NPC and hold the wheel key. Try it here first: pick who you look at, then point at an option to read what it does. Nothing here reaches your game. A dim option does not fit right now.${advanced ? " Blue ones come from Living World." : ""}`}>
       <div className="pick" role="group" aria-label="Who you look at">
         {EXAMPLES.map((one) => <button key={one.name} type="button" aria-pressed={one === person} onClick={() => { setPerson(one); turnTo(null); }}>{one.name}</button>)}
       </div>
@@ -27,12 +27,14 @@ export function WheelTry() {
         <button type="button" aria-pressed={!inTalk} onClick={() => { setInTalk(false); turnTo(null); }}>Not in a talk</button>
         <HelpButton id="wheel" />
       </div>
-      <Wheel
-        head={ring ?? person.name} sub={ring ? "Back" : inTalk ? "In a talk" : "Not in a talk"}
-        spots={spotsFor(person, inTalk, ring)} pointed={pointed} onPoint={setPointed} onPress={press} onBack={ring ? () => turnTo(null) : undefined}
-      />
-      <div className="log" role="status">
-        {pointed ? <About spot={pointed} /> : <span className="soft">Pick an option to see what it does.</span>}
+      <div className="try">
+        <Wheel
+          head={ring ?? person.name} sub={ring ? "Back" : inTalk ? "In a talk" : "Not in a talk"}
+          spots={spotsFor(person, inTalk, ring)} pointed={pointed} onPoint={setPointed} onPress={press} onBack={ring ? () => turnTo(null) : undefined}
+        />
+        <div className="log" role="status">
+          {pointed ? <About spot={pointed} /> : <span className="soft">Pick an option to see what it does.</span>}
+      </div>
       </div>
     </Box>
   );

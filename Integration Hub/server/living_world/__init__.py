@@ -6,7 +6,7 @@ import time
 from collections import Counter
 from contextlib import contextmanager
 
-from . import action_filter, asked_before, basic_bio, battle, embed, game_names, layout, lw_state, memory, nearby, preview, prompt_rules, server_status, settings, stage_timing, ui_overrides, ui_tab, update_check, world_note
+from . import action_filter, asked_before, basic_bio, battle, embed, game_names, layout, lw_state, memory, nearby, paying, preview, prompt_rules, server_status, setting_out, settings, stage_timing, ui_overrides, ui_tab, update_check, world_note
 from . import bio_evolve, bio_optimise, events as custom_events
 from . import annoyances, command, deals
 from . import console
@@ -236,11 +236,23 @@ def _intimacy(ctx) -> str:
 
 
 def _server_actions(tools, ctx):
-    """Actions the server builds itself for this reply (Direct AI Connect's server_actions hook): the Console action on
-    a wish's turn, from one helper call with the summary model."""
+    """Actions the server builds itself for this reply (the server_actions hook): the Console action on a wish's turn,
+    from one helper call with the summary model; else what the player's own words already settled (_settled)."""
     summaries = _last_store.get('summaries')
     ask = (lambda prompt, text: summaries.summarize_conversation(text, prompt)) if summaries is not None else None
-    return console.server_actions(tools, ctx, _last_store['store'], ask)
+    return console.server_actions(tools, ctx, _last_store['store'], ask) or _settled(tools, (ctx or {}).get('messages'))
+
+
+def _settled(tools, messages) -> list[dict]:
+    """Gold the player just handed over, or a walk they just agreed to: done, not only talked about."""
+    offered = {_tool_name(t) for t in tools or []}
+    speakers, found = _action_speakers(), None
+    if not _english_talk():  # the player's words are only understood in English
+        return []
+    with _logged("what the player just agreed to could not be turned into an action"):
+        found = paying.payment(messages, speakers, offered) or \
+            setting_out.departure(messages, speakers, lw_state.load_player_name() or 'the player', offered)
+    return [found] if found else []
 
 
 GREETING_WAIT = 1.0  # seconds a talk's first request waits for the game to write a new NPC's minor flag, at most
@@ -450,6 +462,49 @@ def _logged_gate(line: str) -> str:
     return line
 
 
+def _paying_note(messages, can_act: bool) -> str:
+    if 'World' not in _installed() or not _english_talk():
+        return ''
+    return paying.note(messages, lw_state.load_conversation(), lw_state.load_player_name(), _offered['names'], can_act)
+
+
+def _setting_out_note(messages, can_act: bool) -> str:
+    if not _english_talk():
+        return ''
+    return setting_out.note(messages, lw_state.load_conversation(), lw_state.load_player_name(), _offered['names'],
+                            talk=npc_block._talk['gen'], can_act=can_act)
+
+
+def _joined(producers) -> str:
+    """Each on its own: one failing must not take the others out of the reply."""
+    lines = []
+    for produce in producers:
+        with _logged("a newest-message line failed", "; the others are kept"):
+            lines.append(produce())
+    return '\n'.join(line for line in lines if line)
+
+
+def _action_text(ctx):
+    """Lines for the language model that only picks actions (Mantella Remake's Separate Model for Advanced Actions). It gets the
+    talk and the actions but no other prompt, so everything that decides who may do what, and how, is told here."""
+    messages = ctx.get('messages') or []
+    trades = 'World' in _installed()
+    return _joined([
+        lambda: child_line(lw_state.load_conversation()),
+        lambda: children_near_line(lw_state.load_children_near(), lw_state.load_conversation())
+        if 'OStim Expansion' in _installed() else '',
+        lambda: _speaker_note(ctx),
+        lambda: _intimacy(ctx),
+        lambda: _carry_text(messages),
+        lambda: trade.gate_text(_action_speakers(), messages, lw_state.load_player_name(), 'Survival' in _installed()) if trades else '',
+        lambda: _commands(newest=True),
+        lambda: pointing.note(trade.player_line(messages), pointing.read()),
+        lambda: _paying_note(messages, can_act=True),
+        lambda: _setting_out_note(messages, can_act=True),
+        lambda: silent_requests.note(lw_state.load_player_name()),
+    ])
+
+
 def _extra_text(ctx):
     """Lines for the newest message: who may do what (groups), why an ambient talk started, what was just said nearby,
     topics the player asked this NPC about in an earlier talk, and the scene (time, place, weather; taken out of the
@@ -459,7 +514,7 @@ def _extra_text(ctx):
     messages = ctx.get('messages') or []
     custom_events.fix_request(messages, store)  # custom events edited or taken back during this talk
     system = messages[0].get('content') if messages and messages[0].get('role') == 'system' else ''
-    producers = [  # each on its own: one failing must not take the scene (or the others) out of the reply
+    return _joined([
         lambda: (lambda scene: f"(The scene now. {scene})" if scene else '')(layout.scene_text(system) if isinstance(system, str) else ''),
         lambda: child_line(lw_state.load_conversation()),
         lambda: _logged_now_facts(now_facts_line(lw_state.load_conversation(), lw_state.load_today(), _installed()))
@@ -490,13 +545,10 @@ def _extra_text(ctx):
         lambda: _between_us(messages),  # one kept thing, a moment or their side of an adventure
         lambda: news.fresh_text([n for n, _ in _last_store['people']]),  # a killing they saw a short while ago
         lambda: npc_block.marriage_text(messages, lw_state.load_conversation()),  # Relationships' note, on marriage talk only
+        lambda: _paying_note(messages, can_act=ctx.get('can_act', True)),  # gold the player holds out is not paid yet
+        lambda: _setting_out_note(messages, can_act=ctx.get('can_act', True)),  # who wants to lead the player away
         lambda: silent_requests.note(lw_state.load_player_name()),  # a rating asked for: a note for the actions, not an event
-    ]
-    lines = []
-    for produce in producers:
-        with _logged("a newest-message line failed", "; the others are kept"):
-            lines.append(produce())
-    return '\n'.join(line for line in lines if line)
+    ])
 
 
 _between_talk = {'id': None, 'talk': None, 'turn': None, 'text': ''}
@@ -1387,6 +1439,10 @@ def register(api):
         api.on('server_actions', _server_actions)
         console.use_server()  # the Console action is built by the server, never chosen by the NPC model
     except ValueError:  # an older Direct AI Connect: the Console action is offered to the model on its turn, as before
+        pass
+    try:
+        api.on('action_text', _action_text)
+    except ValueError:  # an older Mantella: one model picks the actions and writes the line, and gets _extra_text
         pass
     try:
         api.on('check_actions', _check_actions)

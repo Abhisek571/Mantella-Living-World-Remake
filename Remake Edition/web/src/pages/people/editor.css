@@ -1,44 +1,36 @@
-.npc-editor .group summary {
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-  padding-block: 14px;
-}
-.npc-editor .group summary span {
-  margin-left: auto;
-  font-size: .9em;
-  overflow-wrap: anywhere;
-}
-.npc-editor .group summary:hover h3 { color: var(--lamp); }
+.npc-editor { max-width: 70rem; }
+.npc-editor .group { container: box / inline-size; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 0 1rem; margin: 0 0 .5rem; }
+.npc-editor .group[open] { padding-bottom: 1rem; }
+.npc-editor .group summary { align-items: center; flex-wrap: wrap; gap: .2rem .7rem; }
+.npc-editor .group summary span { margin-left: auto; font-size: .93rem; overflow-wrap: anywhere; }
 .npc-editor .field, .npc-editor .fields, .npc-editor .levels { max-width: none; }
-.npc-editor .field:has(textarea) { margin-bottom: 4px; }
-.npc-editor .group summary + .field, .npc-editor .group .field + .field, .npc-editor .group > .link + .field, .npc-editor .group > .sure + .field { margin-top: 12px; }
+.npc-editor .field:has(textarea) { margin-bottom: .3rem; }
+.npc-editor .group summary + .field, .npc-editor .group .field + .field, .npc-editor .group > .link + .field, .npc-editor .group > .sure + .field { margin-top: .8rem; }
 .npc-editor .group .fields .field { margin-top: 0; }
-.npc-editor .group { background: var(--panel); border: 0; border-radius: 6px; padding: 0 20px; margin: 0 0 12px; }
-.npc-editor .group[open] { padding-bottom: 18px; }
-.npc-editor .group h3 { color: var(--text); font-size: 19px; }
-.npc-editor .group .btn:not(.main) { background: var(--lifted); }
-.npc-editor .box .presets { margin-bottom: 8px; }
+.npc-editor .box .presets { margin-bottom: .5rem; }
+.npc-editor .box-head > span { margin-left: auto; color: var(--soft); }
+.npc-editor .presets select { flex: 1 1 15rem; min-width: 0; max-width: 100%; }
+.npc-editor .fields select { width: 100%; max-width: none; }
+.npc-editor .group .fields { grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
 .npc-editor .tick-row { border-bottom: 0; }
 /* the form is narrow: the description goes under the name, the tick stays at the right as on every page */
-.npc-editor .tick-row label { grid-template-columns: minmax(0, 1fr) 19px; gap: 2px 12px; }
+.npc-editor .tick-row label { grid-template-columns: minmax(0, 1fr) 1.2rem; gap: .1rem .8rem; }
 .npc-editor .tick-row label span { grid-column: 1; }
 .npc-editor .tick-row input { grid-row: 1 / 3; }
-.npc-editor > .link { margin-bottom: 8px; }
+.npc-editor > .link { margin-bottom: .5rem; }
 .npc-editor .sticky { border-top: 1px solid var(--line); margin-top: 0; }
 .npc-editor .sticky small { flex-basis: 100%; }
-/* whatever the keyboard or a "?" scrolls to stays clear of the sticky Save bar below and the page names above */
+/* whatever the keyboard or a "?" scrolls to stays clear of the sticky Save bar below */
 .npc-editor :is(input, select, textarea, button, summary) { scroll-margin-block: 120px; }
+.npc-editor .open-group { padding: .8rem 1rem 1rem; }
+.npc-editor .open-group > .soft, .add-npc .mod-clip > .soft { margin: .2rem 0 .5rem; }
+.npc-editor h4, .add-npc h4 { margin: 1rem 0 .3rem; }
+.mod-clip audio { display: block; width: 100%; max-width: 480px; margin: .4rem 0; }
+.mod-clip, .their-voice { margin-bottom: .5rem; }
+.mod-clip code { overflow-wrap: anywhere; }
+nav .btn.set-up { width: 100%; margin-bottom: .5rem; }
 @media (max-width: 700px) {
-  .npc-editor .group summary span { flex-basis: 100%; margin-left: 20px; }
+  .npc-editor .group summary span { flex-basis: 100%; margin-left: 1.2rem; }
   .npc-editor .sticky { bottom: 0; }
   .npc-editor :is(input, select, textarea, button, summary) { scroll-margin-block: 190px 120px; }
 }
-.npc-editor .open-group { padding: 14px 20px 18px; }
-.npc-editor .open-group > .soft, .add-npc .mod-clip > .soft { margin: 4px 0 8px; }
-.npc-editor h4, .add-npc h4 { margin: 16px 0 6px; font-size: 16px; color: var(--text); }
-.mod-clip audio { display: block; width: 100%; max-width: 480px; margin: 6px 0; }
-.mod-clip, .their-voice { margin-bottom: 8px; }
-nav .btn.set-up { width: 100%; margin-bottom: 10px; white-space: normal; line-height: 1.25; }
-
-.mod-clip code { overflow-wrap: anywhere; }

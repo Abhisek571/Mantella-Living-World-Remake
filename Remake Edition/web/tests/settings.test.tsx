@@ -20,13 +20,13 @@ const part = (state: Part["state"], uses: string | null = "Needs Missives"): Par
 
 describe("a Living World part", () => {
   it("says which mod it needs and whether that mod was found", () => {
-    expect(stateOf(part("on"))).toEqual({ text: "Works. It needs Missives, which was found.", tone: "ok" });
-    expect(stateOf(part("on", null)).text).toBe("Works. It needs no other mod.");
-    expect(stateOf(part("off"))).toEqual({ text: expect.stringMatching(/^Off: it needs Missives, and that was not found\. Install it/), tone: "bad" });
+    expect(stateOf(part("on"))).toEqual({ word: "Works", text: "Needs Missives, which was found.", tone: "ok" });
+    expect(stateOf(part("on", null)).text).toBe("Needs no other mod.");
+    expect(stateOf(part("off"))).toEqual({ word: "Off", text: expect.stringMatching(/^Needs Missives, and that was not found\. Install it/), tone: "bad" });
   });
 
   it("is not red when it is only not installed, since that is the player's choice", () => {
-    expect(stateOf(part("missing"))).toEqual({ text: "Not installed. It would need Missives." });
+    expect(stateOf(part("missing"))).toEqual({ word: "Not installed", text: "Would need Missives." });
   });
 });
 
@@ -36,7 +36,7 @@ describe("Living World parts", () => {
     await screen.findByRole("heading", { level: 3, name: "Parts you have" });
     const have = findSection("Parts you have")!;
     expect(have.querySelector(".row b")?.textContent).toBe("Touch");
-    expect(box("Parts you have").getByText(/^Off: it needs Awwww - Interactive Touch/).className).toBe("bad");
+    expect(box("Parts you have").getByText(/^Needs Awwww - Interactive Touch.*was not found/).className).toBe("bad");
     expect(box("Parts you could add").getByText("Missives")).toBeTruthy();
     expect(box("Parts you have").queryByText("Missives")).toBeNull();
   });
@@ -72,7 +72,7 @@ describe("Events and groups", () => {
     localStorage.setItem("lw.mode", "advanced");
     open("/events");
     await screen.findByRole("heading", { level: 1, name: "Events and groups" });
-    await screen.findByRole("heading", { level: 2, name: "Mantella settings" });
+    await screen.findByRole("heading", { level: 3, name: "Mantella settings" });
     expect(screen.queryByText(/NPCs walk up to you/)).toBeNull();
     localStorage.removeItem("lw.mode");
   });

@@ -1,0 +1,5 @@
+.character-details { margin-bottom: .8rem; }
+.character-details > summary { color: var(--accent); }
+.character-details[open] { padding-bottom: .8rem; }
+.character-details .fields { grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
+.character-details .fields select { width: 100%; max-width: none; }

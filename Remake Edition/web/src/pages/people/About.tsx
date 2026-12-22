@@ -5,7 +5,7 @@ import { useMode } from "../../layout/mode";
 import { Box } from "../../shared/Box";
 import { capital } from "../../shared/Lines";
 import { Row } from "../../shared/Row";
-import type { TabProps } from "./PersonView";
+import type { ViewProps } from "./PersonView";
 import { RightNow } from "./RightNow";
 
 type Known = { name: string; of: (person: Person) => string | null };
@@ -22,7 +22,7 @@ const ABILITIES: Known[] = [
 const linesOf = (rows: Known[], person: Person) =>
   rows.flatMap(({ name, of }) => { const text = of(person); return text ? [<Row key={name} name={name}>{capital(text)}</Row>] : []; });
 
-export function About({ person, path, openTab }: TabProps) {
+export function About({ person, path }: ViewProps) {
   const { advanced } = useMode();
   const own = useAsk<Own>(`${path}/own`);
   const bio = own.data?.bio || own.data?.original?.bio;
@@ -30,11 +30,8 @@ export function About({ person, path, openTab }: TabProps) {
   const abilities = linesOf(ABILITIES, person);
   return (
     <>
-      <Box
-        name="Bio" about={`Who ${person.name} is in every playthrough. The AI reads this before ${person.name} answers you.`}
-        act={<button type="button" className="btn" aria-label="Change the bio in the override" onClick={() => openTab("yours")}>Open the override</button>}
-      >
-        <p className="bio">{bio ?? (own.loading ? "" : `No bio yet. Press Open the override to write one for ${person.name}.`)}</p>
+      <Box name="Bio">
+        <p className="bio">{bio ?? (own.loading ? "" : `No bio yet. Choose Edit NPC to write one for ${person.name}.`)}</p>
       </Box>
       <Box name="Your relationship">
         {withYou.length > 0 ? withYou : <p className="soft">Nothing yet. Talk with {person.name} a few times in the game, and you can see here what they think of you.</p>}

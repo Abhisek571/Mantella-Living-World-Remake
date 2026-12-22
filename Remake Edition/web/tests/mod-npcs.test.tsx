@@ -85,7 +85,7 @@ describe("setting up an NPC from the mods", () => {
     expect(server.changes()).toContainEqual({ method: "POST", path: "people", body: { name: "Lydia", race: "Nord", base_id: "08000802", bio: "A copy from Better Housecarls.", voice: "" } });
   });
 
-  it("opens the Override tab of someone who already has one", async () => {
+  it("opens the override of someone who already has one", async () => {
     const { user } = await found();
     await user.type(screen.getByRole("searchbox", { name: "Find an NPC from your mods" }), "inigo");
     await user.click(screen.getByRole("button", { name: /^Inigo/ }));

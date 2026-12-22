@@ -8,54 +8,55 @@ import { toPerson } from "../../shared/Lines";
 import { Empty, Loaded } from "../../shared/Loaded";
 import { PagedRows } from "../../shared/PagedRows";
 import { Row } from "../../shared/Row";
-import { tabPath } from "../people/tabs";
+import { viewPath } from "../people/views";
 import { ModuleNote, useModuleOn } from "./modules";
+import { stateWords, troublesOf } from "./words";
 import "./companions.css";
 
 type Assignment = CompanionsData["plan"][number] & { id?: string };
-
-const STATE_WORDS: Record<string, string> = {
-  "With you": "Travels with you",
-  "Waiting for you": "Waiting where you left them",
-};
 
 export function Companions() {
   const companions = useAsk<CompanionsData>("companions");
   const survival = useModuleOn("survival");
   return (
-    <Page name="Followers" about="Who travels with you, how each one is doing, and the orders you gave them. This page only shows it: you give orders by talking to them in Skyrim.">
-      <Loaded of={companions}>
-        {(party) => <>
-          <Box name="Your followers" about="A follower is an NPC who travels with you, vanilla followers such as Lydia too. Click a name to see who they are and what they remember.">
-            {party.items.length === 0 && <Empty>Nobody travels with you right now. Ask an NPC in Skyrim to follow you, as in the normal game, and they show up here.</Empty>}
-            <PagedRows items={party.items}>
-              {(member) => <Follower key={member.id || member.name} member={member} survival={survival} />}
-            </PagedRows>
-          </Box>
-          <BattlePlan party={party} />
-        </>}
-      </Loaded>
-      <GiveOrders />
-      <Switches page="companions" head="Party behaviour" />
+    <Page name="Followers" about="Check party conditions and battle orders. Give new orders in conversation in Skyrim.">
+      <div className="cols">
+        <div>
+          <Loaded of={companions}>
+            {(party) => (
+              <Box name="Your followers" about="Choose a name to view their profile and memories.">
+                {party.items.length === 0 && <Empty>Nobody travels with you right now. Ask an NPC in Skyrim to follow you, as in the normal game, and they show up here.</Empty>}
+                <PagedRows items={party.items}>
+                  {(member) => <Follower key={member.id || member.name} member={member} survival={survival} />}
+                </PagedRows>
+              </Box>
+            )}
+          </Loaded>
+          <Switches page="companions" head="Party behaviour" />
+        </div>
+        <div>
+          {companions.data && <BattlePlan party={companions.data} />}
+          <GiveOrders />
+        </div>
+      </div>
     </Page>
   );
 }
 
 /** One follower: where they are, how they are, what they were told. Only lines the game has data for are shown. */
 function Follower({ member, survival }: { member: Companion; survival: boolean }) {
-  const { id, name, state, needs, note, bad, orders, fights } = member;
+  const { id, name, state, note, bad, orders, fights } = member;
   const profile = toPerson(id);
-  // Older servers send only `note`; there a hungry or hurt follower is marked `bad`. Newer ones copy the first need into `note`.
-  const troubles = needs ?? (bad && note ? [note] : []);
+  const troubles = troublesOf(member); // newer servers copy the first one into `note`
   const story = note && !bad && !troubles.includes(note) ? note : null;
   return (
     <article className="party-member" aria-label={name}>
       <div className="party-status">
         <strong>{profile ? <Link to={profile}>{name}</Link> : name}</strong>
-        <span className={state === "Dead" ? "bad" : "soft"}>{STATE_WORDS[state] ?? state}</span>
+        <span className={state === "Dead" ? "bad" : "soft"}>{stateWords(state)}</span>
         {profile && <div className="party-links">
-          <Link to={tabPath(id, "remembers")} aria-label={`Read ${name}’s memories`}>Read memories</Link>
-          <Link to={tabPath(id, "yours")} aria-label={`Open ${name}’s override: bio and voice`}>Override: bio and voice</Link>
+          <Link to={viewPath(id, "remembers")} aria-label={`Read ${name}’s memories`}>Read memories</Link>
+          <Link to={viewPath(id, "yours")} aria-label={`Open ${name}’s override: bio and voice`}>Edit NPC</Link>
         </div>}
       </div>
       <dl className="party-facts">

@@ -2,7 +2,7 @@
 export type HelpText = { name: string; does: string; example: string; off: string; who: string };
 
 export const HELP = {
-  ai: { name: "AI model (LLM)", does: "Writes what NPCs say. A faster model answers sooner and costs less; a stronger one writes richer answers.", example: "Ask Lydia about the dragon and this model makes up her answer.", off: "Nobody answers.", who: "Everyone" },
+  ai: { name: "Language model (LLM)", does: "Writes what NPCs say. A faster model answers sooner and costs less; a stronger one writes richer answers.", example: "Ask Lydia about the dragon and this model makes up her answer.", off: "Nobody answers.", who: "Everyone" },
   length: { name: "Sentences per answer", does: "The most sentences in one answer. Mantella calls it Max sentences per response.", example: "At 4, Lydia keeps it short.", off: "The model decides.", who: "Players who find answers too long" },
   voice: { name: "Voice service (TTS)", does: "Speaks the answers aloud. Every choice is free and runs on a PC, not on the internet.", example: "Lydia sounds like Lydia, copied from the game's own lines.", off: "You only get subtitles.", who: "Everyone who wants sound" },
   mic: { name: "Microphone (STT)", does: "Writes down what you say, and sends it as your line.", example: "Hold the talk key and say \"follow me\".", off: "You type instead.", who: "Anyone who prefers talking" },

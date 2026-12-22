@@ -105,6 +105,19 @@ check('...nor as the word a line starts with', [a.name for a in hooks.offered_ac
 check('an action is checked for the one who does it', hooks.allowed_actions([{'identifier': 'x'}], 'Child') == [])
 check('an own action only when it was offered', asyncio.run(hooks.own_actions([tool('Wish')], request, False)) == [tool('Wish')])
 
+# a separate model picks the actions: it gets notes of its own, and the one writing the line knows it picks nothing
+seen = []
+use(action_text=lambda ctx: 'The ale is 5 gold.', extra_user_text=lambda ctx: seen.append(ctx['can_act']) or '')
+talk_so_far = [{'role': 'system', 'content': 'Pick.'}, {'role': 'user', 'content': 'An ale!'}]
+check('the model that picks actions is told what it needs', hooks.action_request(talk_so_far, 'm')[-1]['content'] == 'An ale!\nThe ale is 5 gold.')
+check('...for this reply only, so the talk stays cached', hooks.action_request(talk_so_far, 'm', keep_parts=True)[-1]['content'][-1]
+      == {'type': 'text', 'text': 'The ale is 5 gold.', extensions.ONLY_NOW: True})
+hooks.finished_request(talk_so_far, 'm', False)
+hooks.finished_request(talk_so_far, 'm', False, can_act=False)
+check('the model that writes the line knows whether it picks actions', seen == [True, False])
+barter, bow = {'identifier': 'mantella_npc_barter'}, {'identifier': 'mantella_npc_emote'}
+check('a shop menu waits until the line is said, a bow does not', hooks.without_menus([barter, bow]) == ([bow], [barter]))
+
 check('a request marked by the game side is an answer turn', hooks.asks_for_answer({'mantella_extra_actions': ['mantella_event_turn']})
       and not hooks.asks_for_answer({'mantella_extra_actions': None}) and not hooks.asks_for_answer({}))
 

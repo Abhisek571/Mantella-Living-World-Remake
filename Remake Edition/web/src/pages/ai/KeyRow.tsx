@@ -8,14 +8,14 @@ import { keyPageOf, siteOf } from "./services";
 
 type Props = { service: string; state: KeyState; name?: string; missing?: ReactNode; more?: ReactNode };
 
-/** Takes a key and sends it to Mantella. The page never gets a saved key back. */
+/** Takes a key and sends it to Mantella. missing: what to say instead when it also works without the key, so it is no problem. The page never gets a saved key back. */
 export function KeyRow({ service, state, name = "Key", missing, more }: Props) {
   const [open, setOpen] = useState(false);
   if (state === "not needed") return <Row name={name} tone="ok">Not needed</Row>;
   const word = state === "saved" ? "Change" : "Add";
   return (
     <>
-      <Row name={name} tone={state === "saved" ? "ok" : "bad"} act={<>
+      <Row name={name} tone={state === "saved" ? "ok" : missing ? undefined : "bad"} act={<>
         <button type="button" className="btn" aria-expanded={open} aria-label={`${open ? "Close" : word}: ${name}`} onClick={() => setOpen(!open)}>{open ? "Close" : word}</button>
         {more}
       </>}>{state === "saved" ? "Saved" : (missing ?? <MissingKey service={service} />)}</Row>

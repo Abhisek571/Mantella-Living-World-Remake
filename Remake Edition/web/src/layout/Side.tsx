@@ -1,35 +1,36 @@
-import { useEffect, useRef, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
-import { useWorldState } from "../api/hooks";
 import { PAGES } from "../pages";
 import { SEARCH_PATH, SECTIONS } from "../pages/page";
-import { Icon } from "../shared/Icon";
 import { ModeSwitch, useMode } from "./mode";
 import { WorldPick } from "./WorldPick";
 
+/** The side menu: the search, every page under the head of its section, and at the bottom which character and how much to show.
+ * In Basic no page of Advanced. In a narrow window the pages open with a button. */
 export function Side() {
   const { advanced } = useMode();
   const { pathname } = useLocation();
-  const worlds = useWorldState().data?.worlds.length; // the box for the character takes room from the list
-  const open = pageAt(pathname)?.section;
-  const here = useRef<HTMLElement>(null);
-  // the list can be longer than the screen, and is one long line on a phone: keep the open page in view
-  useEffect(() => {
-    here.current?.querySelector("[aria-current=page]")?.scrollIntoView?.({ block: "nearest", inline: "center" });
-  }, [pathname, advanced, worlds]);
-
+  const [open, setOpen] = useState(false);
+  const here = pageAt(pathname);
+  useEffect(() => setOpen(false), [pathname]);
   return (
     <div className="side">
-      <div className="side-inner">
-        <div className="brand">Living World</div>
+      <div className="brand">Living World</div>
+      <button type="button" className="btn menu" aria-expanded={open} onClick={() => setOpen(!open)}>Menu</button>
+      <SearchBox />
+      <nav aria-label="Pages" className={open ? "open" : undefined}>
+        {SECTIONS.map(({ id, name }) => (
+          <div key={id} role="group" aria-label={name}>
+            {id !== "home" && <span className="nav-head" aria-hidden="true">{name}</span>}
+            {PAGES.filter((page) => page.section === id && (advanced || page.group !== "advanced")).map((page) => (
+              <Link key={page.path} to={page.path} aria-current={page === here ? "page" : undefined}>{page.name}</Link>
+            ))}
+          </div>
+        ))}
+      </nav>
+      <div className="side-end">
         <WorldPick />
         <ModeSwitch />
-        <SearchBox />
-        <nav ref={here} aria-label="Pages">
-          {SECTIONS.map(({ id, name, icon }) => (
-            <Link key={id} to={PAGES.find((page) => page.section === id)!.path} aria-current={id === open ? "page" : undefined}><Icon name={icon} />{name}</Link>
-          ))}
-        </nav>
       </div>
     </div>
   );
@@ -38,29 +39,14 @@ export function Side() {
 /** The page an address belongs to: "/people/lydia" is part of "/people". */
 export const pageAt = (pathname: string) => PAGES.find((page) => page.path === `/${pathname.split("/")[1] ?? ""}`);
 
-/** The pages of the open section, above the page. Nothing for a section with one page. In Basic no page of Advanced,
- * also not the one open by a link: that tab would only lead to the button that switches to Advanced. */
-export function SectionTabs() {
-  const { advanced } = useMode();
-  const { pathname } = useLocation();
-  const open = pageAt(pathname);
-  const pages = PAGES.filter((page) => page.section === open?.section && (advanced || page.group !== "advanced"));
-  if (!open || pages.length < 2) return null;
-  return (
-    <nav className="section-tabs" aria-label={SECTIONS.find(({ id }) => id === open.section)?.name}>
-      {pages.map((page) => <Link key={page.path} to={page.path} aria-current={page === open ? "page" : undefined}>{page.name}</Link>)}
-    </nav>
-  );
-}
-
 function SearchBox() {
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const [params] = useSearchParams();
   const box = useRef<HTMLInputElement>(null);
   const before = useRef("/");
   const searching = pathname === SEARCH_PATH;
-  if (!searching) before.current = pathname;
+  if (!searching) before.current = pathname + search;
 
   useEffect(() => {
     const onKey = (event: globalThis.KeyboardEvent) => {

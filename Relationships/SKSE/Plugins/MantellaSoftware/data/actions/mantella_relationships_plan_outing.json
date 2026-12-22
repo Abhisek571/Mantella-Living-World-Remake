@@ -1,7 +1,7 @@
 {
     "identifier": "mantella_relationships_plan_outing",
     "name": "PlanOuting",
-    "description": "Go out with the player: a walk, a meal or a trip you clearly agree to.",
+    "description": "Walk off together with the player, now or this evening: to another room, for a walk, a meal or a trip you clearly agree to.",
     "note": "Needs Mantella Living World - Relationships and Mantella's Advanced Actions. Asks the player Yes/No first. Up to three people; they walk with you until one of you ends it, you part, or twelve hours are over. With a child along it is never a date.",
     "key": "PlanOuting",
     "enabled": true,

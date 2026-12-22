@@ -1,3 +1,4 @@
+import { useSearchPage } from "../../shared/useSearchPage";
 import { useState } from "react";
 import { useDataProvider } from "@refinedev/core";
 import { usePages } from "../../api/hooks";
@@ -11,40 +12,45 @@ import { Pager } from "../../shared/Pager";
 import { Sure } from "../../shared/Sure";
 import { AddText } from "./AddText";
 import { shorten } from "./KnowsNow";
-import type { TabProps } from "./PersonView";
+import type { ViewProps } from "./PersonView";
 import { TextForm } from "./TextForm";
 
-export function Remembers({ person, path }: TabProps) {
-  const [page, setPage] = useState(1);
-  const memories = usePages<Memory>(`${path}/memories`, page, FEW);
+export function Remembers({ person, path }: ViewProps) {
+  const { page, setPage, query, setQuery, filters } = useSearchPage();
+  const memories = usePages<Memory>(`${path}/memories`, page, FEW, filters);
+  return (
+    <Box name="Memories of you" about={`What ${person.name} remembers from your talks. You can restore forgotten memories.`}>
+    <input type="search" aria-label="Search this NPC’s memories" placeholder="Search these memories" value={query} onChange={e => setQuery(e.target.value)} />
+    <Loaded of={memories} lines={FEW}>
+      {(items) => <>
+        {items.length === 0 && (query ? <Empty>No matching memories.</Empty> : <Empty>Nothing yet. Talk with {person.name} in the game, and the first memory shows up here when the talk ends.</Empty>)}
+        {items.map((memory) => <MemoryLine key={memory.id} memory={memory} name={person.name} resource={`${path}/memories`} />)}
+        <Pager page={page} size={FEW} total={memories.total} onPage={setPage} back="Newer" next="Older" />
+      </>}
+    </Loaded>
+    <AddText
+      resource={`${path}/memories`} what="Memory" button="Add a memory" name={`What ${person.name} remembers`}
+      hint="Dova gave me a silver ring to keep safe." onAdded={() => setPage(1)}
+    />
+    <Meter what="Sent with each answer" used={memories.extra.used} room={memories.extra.room} full={`${person.name}'s memory is nearly full. The oldest and weakest memories are left out first.`} />
+    </Box>
+  );
+}
+
+/** Forgets every talk with the player at once. */
+export function StartOver({ person, path }: ViewProps) {
+  const memories = usePages<Memory>(`${path}/memories`, 1, FEW);
   const provider = useDataProvider()();
   const save = useSave();
   const wipe = () => void save({
     what: person.name, done: `${person.name} forgot you. The old file is in the folder living_world_memory_removed.`,
     run: () => provider.custom!({ url: `${path}/memories`, method: "delete" }),
   });
+  if (memories.total === 0) return null;
   return (
-    <>
-      <Box name="Memories of you" about={`After each talk, ${person.name} writes down what happened, as they saw it. They think back to these the next time you talk. Forget hides a memory, and you can bring it back.`}>
-      <Loaded of={memories} lines={FEW}>
-        {(items) => <>
-          {items.length === 0 && <Empty>Nothing yet. Talk with {person.name} in the game, and the first memory shows up here when the talk ends.</Empty>}
-          {items.map((memory) => <MemoryLine key={memory.id} memory={memory} name={person.name} resource={`${path}/memories`} />)}
-          <Pager page={page} size={FEW} total={memories.total} onPage={setPage} back="Newer" next="Older" />
-        </>}
-      </Loaded>
-      <AddText
-        resource={`${path}/memories`} what="Memory" button="Add a memory" name={`What ${person.name} remembers`}
-        hint="Dova gave me a silver ring to keep safe." onAdded={() => setPage(1)}
-      />
-      <Meter what="Sent with each answer" used={memories.extra.used} room={memories.extra.room} full={`${person.name}'s memory is nearly full. The oldest and weakest memories are left out first.`} />
-      </Box>
-      {memories.total > 0 && (
-        <Box name="Start over" about={`${person.name} forgets every talk you had, as if you just met.`}>
-          <Sure ask="Make them forget everything" yes="Yes, forget everything" onYes={wipe}>Forget all {memories.total}? A copy is kept in a backup folder, but this page cannot bring them back.</Sure>
-        </Box>
-      )}
-    </>
+    <Box name="Start over" about={`${person.name} forgets every talk you had, as if you just met.`}>
+      <Sure ask="Make them forget everything" yes="Yes, forget everything" onYes={wipe}>Forget all {memories.total}? A copy is kept in a backup folder, but this page cannot bring them back.</Sure>
+    </Box>
   );
 }
 

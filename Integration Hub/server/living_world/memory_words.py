@@ -151,9 +151,14 @@ def for_minor(text: str) -> str:
     return clean
 
 
+# what Mantella Remake writes above the events; a player who says "Just now: ..." has no bracket after it
+_EVENTS_HEADING = re.compile(r"\b(?:Just now|Meanwhile, nearby):\s*(?=\()")
+
+
 def spoken_words(text: str) -> str:
-    """A player message without the bracketed event lines Mantella puts before the words ("(Sigrid's ties: ...)")."""
-    text = str(text or '')
+    """A player message without the bracketed event lines Mantella puts before the words ("(Sigrid's ties: ...)") and
+    without their heading."""
+    text = _EVENTS_HEADING.sub('', str(text or ''))
     for _ in range(3):  # nested brackets: "((Player handed Faendal 600 gold; it was handed over.))"
         text = re.sub(r"\([^()]*\)", ' ', text)
     return ' '.join(text.split())

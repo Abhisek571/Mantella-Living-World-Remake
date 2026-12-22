@@ -10,9 +10,9 @@ import { LineInput } from "../../shared/inputs";
 import { Loaded } from "../../shared/Loaded";
 import { Row } from "../../shared/Row";
 import { SiteLink } from "../../shared/SiteLink";
-import { TestRow } from "../../shared/TestRow";
+import { TestRow, useTest } from "../../shared/TestRow";
 import { KeyRow } from "../ai/KeyRow";
-import { voiceServiceName, voiceServiceNote, voiceTestHelp } from "./notes";
+import { voiceServiceNote, voiceTestHelp } from "./notes";
 
 const COPY_SERVICE = "Hugging Face";
 
@@ -22,36 +22,41 @@ export function VoicePage() {
   const settings = useSettings();
   const { data: state } = useWorldState();
   const copies = state?.voice.copies;
+  const test = useTest("voice", true);
   const find = (id: string) => settings.data?.items.find((one) => one.id === id);
   const [service, address, folder] = [find("tts_service"), find("xtts_url"), find("xtts_server_folder")];
   const xtts = isXtts(service);
   const here = isHere(String(address?.value ?? ""));
   return (
-    <Page name="Voices (TTS)" about="Voices, or TTS (text to speech), read NPC answers aloud. Every choice here is free and runs on a PC of yours, not on the internet. Without a voice you still get subtitles.">
-      <Loaded of={settings}>
-        {() => <>
-          <Box name="Voice service" about="The program that speaks. Pick one, then press Test below.">
-            {service && <SettingPick setting={service} name="Voice service" labelOf={voiceServiceName} more={<HelpButton id="voice" name="Voice service" />}>{voiceServiceNote(String(service.value))}</SettingPick>}
-            {/* XTTS never copies the game's voices: it gets them one by one on the NPC page */}
-            {copies && copies !== "not needed" && !xtts && (
-              <KeyRow
-                name="Copy the game's voices" service={COPY_SERVICE} state={copies === "yes" ? "saved" : "missing"}
-                missing={<>Off: NPCs get a voice of the same kind. Turn it on with a free sign-in at <SiteLink site="huggingface.co" />, once: paste a key from there</>} more={<HelpButton id="ownvoice" />}
-              />
-            )}
+    <Page name="Voices (TTS)" about="Choose how NPC dialogue sounds. You can still read subtitles if speech is unavailable.">
+      <div className="cols">
+        <div>
+          <Loaded of={settings}>
+            {() => <>
+              <Box name="Voice service" about="Selecting a service saves it immediately. Test a sample line to verify playback.">
+                {service && <SettingPick setting={service} name="Voice service" more={<HelpButton id="voice" name="Voice service" />}>{voiceServiceNote(String(service.value))}</SettingPick>}
+                {/* XTTS never copies the game's voices: it gets them one by one on the NPC page */}
+                {copies && copies !== "not needed" && !xtts && (
+                  <KeyRow
+                    name="Copy the game's voices" service={COPY_SERVICE} state={copies === "yes" ? "saved" : "missing"}
+                    missing={<>Off: NPCs get a voice of the same kind. Turn it on with a free sign-in at <SiteLink site="huggingface.co" />, once: paste a key from there</>} more={<HelpButton id="ownvoice" />}
+                  />
+                )}
+              </Box>
+              {xtts && (address || folder) && (
+                <Box name="Where XTTS runs" about="XTTS is a program of its own. It can run on this PC, or on another PC with a strong graphics card.">
+                  {address && <XttsRows setting={address} />}
+                  {folder && <XttsFolder setting={folder} />}
+                </Box>
+              )}
+            </>}
+          </Loaded>
+          <Box name="Test" about="Plays one sample line through your default speakers. Test again after changing services.">
+            <TestRow test={test} name="Sample line" before="Not tried yet" failed={voiceTestHelp(String(service?.value ?? ""), here)} />
           </Box>
-          {xtts && (address || folder) && (
-            <Box name="Where XTTS runs" about="XTTS is a program of its own. It can run on this PC, or on another PC with a strong graphics card.">
-              {address && <XttsRows setting={address} />}
-              {folder && <XttsFolder setting={folder} />}
-            </Box>
-          )}
-        </>}
-      </Loaded>
-      <Box name="Test" about="Speaks one line on this PC's speakers and shows how long it took. If it fails, the red text says why and what to do.">
-        <TestRow what="voice" name="Sample line" before="Not tried yet" failed={voiceTestHelp(String(service?.value ?? ""), here)} />
-      </Box>
-      <NoSound />
+        </div>
+        <div><NoSound /></div>
+      </div>
       <AllSettings page="voice" />
     </Page>
   );

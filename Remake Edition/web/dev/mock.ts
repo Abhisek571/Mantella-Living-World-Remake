@@ -18,6 +18,11 @@ export class Sound {
   constructor(bytes: Uint8Array) { this.bytes = bytes; }
 }
 
+function matches(query: URLSearchParams, ...fields: (string | null)[]) {
+  const haystack = fields.join(" ").toLowerCase();
+  return (query.get("q") ?? "").toLowerCase().split(/\s+/).every(word => haystack.includes(word));
+}
+
 function paged<T>(items: T[], query: URLSearchParams) {
   const [page, size] = [Number(query.get("page") ?? 1), Number(query.get("size") ?? 20)];
   return { items: items.slice((page - 1) * size, page * size), total: items.length };
@@ -99,7 +104,7 @@ export function createMock() {
     ["PATCH", /^people\/([^/]+)\/facts\/([^/]+)$/, ({ body }, id, fact) => Object.assign(findIn<Fact>(saved(id).facts, fact, "fact"), body)],
     ["GET", /^people\/([^/]+)\/memories$/, ({ query }, id) => {
       const { memories } = saved(id);
-      return { ...paged(memories, query), used: Math.min(limits.close, memories.length * TOKENS_PER_MEMORY), room: limits.close };
+      return { ...paged(memories.filter(m => matches(query, m.text, m.source)), query), used: Math.min(limits.close, memories.length * TOKENS_PER_MEMORY), room: limits.close };
     }],
     ["POST", /^people\/([^/]+)\/memories$/, ({ body }, id) => {
       const added: Memory = { id: `m${nextId++}`, day: 43, text: String(body.text), source: "Written by you", hidden: false };
@@ -140,10 +145,10 @@ export function createMock() {
     ["GET", /^companions$/, () => data.companions],
     ["GET", /^love$/, () => data.love],
     ["GET", /^deals$/, () => data.deals],
-    ["GET", /^news$/, ({ query }) => paged(news, query)],
+    ["GET", /^news$/, ({ query }) => paged(news.filter(n => matches(query, n.name, n.text)), query)],
     ["GET", /^news\/([^/]+)\/who$/, (_, id) => ({ items: data.knowers.map((one) => ({ ...one, ...pickKnown(people.find(({ summary }) => summary.id === one.person_id)?.news.find((news) => news.id === id)) })) })],
     ["POST", /^news\/([^/]+)\/retract$/, (_, id) => { news = news.filter((one) => one.id !== id); return {}; }],
-    ["GET", /^lore$/, ({ query }) => paged(lore, query)],
+    ["GET", /^lore$/, ({ query }) => paged(lore.filter(l => matches(query, l.text, l.who)), query)],
     ["POST", /^lore$/, ({ body }) => { const added = { id: `l${nextId++}`, ...body } as Lore; lore.push(added); return added; }],
     ["PATCH", /^lore\/([^/]+)$/, ({ body }, id) => Object.assign(findIn(lore, id, "fact"), body)],
     ["DELETE", /^lore\/([^/]+)$/, (_, id) => { lore.splice(lore.indexOf(findIn(lore, id, "fact")), 1); return {}; }],

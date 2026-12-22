@@ -137,14 +137,30 @@ async def own_actions(tools: list[dict], messages, is_multi_npc: bool) -> ToolCa
     return ToolCalls(call for call in calls if isinstance(call, dict) and call.get('function', {}).get('name') in names)
 
 
-def finished_request(openai_messages: list[dict], model: str, is_multi_npc: bool, keep_parts: bool = False) -> list[dict]:
+def finished_request(openai_messages: list[dict], model: str, is_multi_npc: bool, keep_parts: bool = False, can_act: bool = True) -> list[dict]:
     """The request as it is sent: the system prompt in the extensions' order, their extra text on the newest line.
-    keep_parts: both stay in parts, marked with what can be cached (for Anthropic)."""
-    registry = extensions.registry()
-    ctx = {'model': model, 'is_multi_npc': is_multi_npc, 'messages': openai_messages}
-    extra_texts = registry.collect('extra_user_text', ctx)
-    with_extra = _with_marked_extra_text if keep_parts else _with_extra_text
-    return _with_system_parts(with_extra(openai_messages, extra_texts), ctx, keep_parts)
+    keep_parts: both stay in parts, marked with what can be cached (for Anthropic). can_act: actions go with it."""
+    ctx = {'model': model, 'is_multi_npc': is_multi_npc, 'messages': openai_messages, 'can_act': can_act}
+    return _with_system_parts(_with_texts_of('extra_user_text', openai_messages, ctx, keep_parts), ctx, keep_parts)
+
+
+def action_request(openai_messages: list[dict], model: str, keep_parts: bool = False) -> list[dict]:
+    """The request to the separate model that only picks actions, with what the extensions tell it on the newest line."""
+    return _with_texts_of('action_text', openai_messages, {'model': model, 'messages': openai_messages}, keep_parts)
+
+
+def _with_texts_of(hook: str, openai_messages: list[dict], ctx: dict, keep_parts: bool) -> list[dict]:
+    texts = extensions.registry().collect(hook, ctx)
+    return (_with_marked_extra_text if keep_parts else _with_extra_text)(openai_messages, texts)
+
+
+MENU_ACTIONS = ('mantella_npc_barter',)  # they open a menu, which stops the game and with it the line being said
+
+
+def without_menus(actions: list[dict]) -> tuple[list[dict], list[dict]]:
+    """(the actions done at once, those that wait until the line is over)."""
+    later = [action for action in actions if action.get('identifier') in MENU_ACTIONS]
+    return [action for action in actions if action not in later], later
 
 
 def _newest_line(openai_messages: list[dict]) -> int | None:

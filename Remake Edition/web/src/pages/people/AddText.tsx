@@ -5,7 +5,7 @@ import { TextForm } from "./TextForm";
 
 type Props = { resource: string; what: string; button: string; name: string; hint: string; onAdded?: () => void };
 
-/** A link that opens a text to add to a list of this person: a memory or a fact. */
+/** A button that opens a text to add to a list of this person: a memory or a fact. */
 export function AddText({ resource, what, button, name, hint, onAdded }: Props) {
   const provider = useDataProvider()();
   const save = useSave();
@@ -15,6 +15,6 @@ export function AddText({ resource, what, button, name, hint, onAdded }: Props) 
     setOpen(false);
     onAdded?.();
   };
-  if (!open) return <button type="button" className="link" onClick={() => setOpen(true)}>{button}</button>;
+  if (!open) return <div className="act left"><button type="button" className="btn" onClick={() => setOpen(true)}>{button}</button></div>;
   return <TextForm name={name} hint={hint} onSave={(text) => void add(text)} onCancel={() => setOpen(false)} />;
 }

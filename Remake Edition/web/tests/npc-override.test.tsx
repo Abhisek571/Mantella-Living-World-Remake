@@ -21,7 +21,7 @@ describe("a tick in the NPC form", () => {
     const css = readFileSync("src/pages/people/editor.css", "utf8");
     const columns = [...css.matchAll(/\.npc-editor \.tick-row label \{ grid-template-columns: ([^;]+);/g)].map((found) => found[1]);
     expect(columns.length).toBeGreaterThan(0);
-    for (const value of columns) expect(value).toMatch(/^minmax\(0, 1fr\) \d+px$/);
+    for (const value of columns) expect(value).toMatch(/^minmax\(0, 1fr\) [\d.]+(px|rem)$/);
   });
 });
 
@@ -40,15 +40,15 @@ describe("the name of a playthrough", () => {
 });
 
 describe("an NPC's override", () => {
-  it("is the tab where the bio is written, and says what an override is", async () => {
+  it("is where the bio is written, and says what an override is", async () => {
     const { user } = open("/people/lydia");
-    await user.click(await screen.findByRole("button", { name: "Change the bio in the override" }));
-    expect(await screen.findByText(/Your override is who Lydia is in every playthrough/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Override", pressed: true })).toBeTruthy();
+    await user.click(await screen.findByRole("button", { name: "Edit NPC" }));
+    expect(await screen.findByText(/Changes to Lydia apply across playthroughs/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Back to profile" })).toBeTruthy();
     expect(screen.queryByRole("textbox", { name: /^How they are doing now/ })).toBeNull();
   });
 
-  it("leaves what is true now to the playthrough, on Profile, saved with the override unchanged", async () => {
+  it("leaves what is true now to the playthrough, on their page, saved with the override unchanged", async () => {
     const { server, user } = open("/people/lydia");
     const box = within((await screen.findByRole("heading", { level: 3, name: "Right now in Dova's playthrough" })).closest("section")!);
     await user.type(box.getByRole("textbox", { name: /^How they are doing now/ }), "Sore feet.");
@@ -76,6 +76,6 @@ describe("Annoyances on Living World parts", () => {
 
   it("shows Touch working with the sample mods", async () => {
     open("/parts");
-    expect(await screen.findByText(/Works. It needs Awwww - Interactive Touch/)).toBeTruthy();
+    expect(await screen.findByText(/Needs Awwww - Interactive Touch.*was found/)).toBeTruthy();
   });
 });

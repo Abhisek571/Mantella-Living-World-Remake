@@ -2,7 +2,7 @@ import { noteFor } from "../ai/services";
 
 /** What each voice service is like, by the start of the name Mantella gives it. A service not named here gets no note. */
 const SERVICES: [RegExp, string][] = [
-  [/^pocket/i, "Pocket TTS runs on this PC and is Mantella's usual pick. With the free sign-in below, NPCs sound like they do in the game. A good first pick."],
+  [/^pocket/i, "Pocket TTS runs on this PC and is Mantella's usual pick. With a free sign-in it can copy NPCs' own voices, including custom followers."],
   [/^xtts/i, "XTTS sounds the most natural. Install XTTS for Mantella first. It can use only an NVIDIA graphics card; without one it runs on the processor, which is slower: then run it on another PC, or pick Pocket TTS."],
   [/^piper/i, "Piper is the fastest and lightest, good for a weaker PC. It sounds flatter, and NPCs of one voice type share one voice."],
 ];

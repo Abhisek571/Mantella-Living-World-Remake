@@ -15,8 +15,7 @@ function open(path = "/", when: Parameters<ReturnType<typeof startServer>["when"
   return { server, user: userEvent.setup() };
 }
 const heading = (name: string | RegExp) => screen.findByRole("heading", { level: 1, name });
-const tabs = (section: string) => within(screen.getByRole("navigation", { name: section })).getAllByRole("link").map((link) => link.textContent);
-const links = () => within(screen.getByRole("navigation", { name: "Pages" })).getAllByRole("link").map((link) => link.textContent);
+const menu = (section: string) => within(within(screen.getByRole("navigation", { name: "Pages" })).getByRole("group", { name: section })).getAllByRole("link").map((link) => link.textContent);
 
 describe("the tutorial beside each page", () => {
   // every step names a section that is on the page, so clicking it always leads somewhere
@@ -46,23 +45,24 @@ describe("the NPC list", () => {
 describe("Basic and Advanced", () => {
   it("shows the extra pages and all settings only in Advanced, and remembers it", async () => {
     const { user } = open("/ai");
-    await heading("AI model (LLM)");
-    expect(links()).toEqual(["Home", "Player", "NPCs", "Followers", "World", "AI and voice", "Settings"]);
-    expect(tabs("AI and voice")).toEqual(["AI model (LLM)", "Voices (TTS)", "Microphone (STT)"]);
+    await heading("Language model (LLM)");
+    expect(menu("Characters")).toEqual(["NPCs", "Followers", "Player"]);
+    expect(menu("World")).toEqual(["Relationships", "Deals", "Rumors and lore", "Memories"]);
+    expect(menu("Model and voice")).toEqual(["Language model (LLM)", "Voices (TTS)", "Microphone (STT)", "Model per task", "Prompt context", "Language"]);
     expect(screen.queryByText("All Mantella settings for this page")).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "Advanced" }));
-    expect(links()).toHaveLength(7);
-    expect(tabs("AI and voice")).toContain("Model per task");
+    expect(menu("Model and voice")).toContain("Model per task");
+    expect(menu("Settings")).toContain("Events and groups");
     await user.click(await screen.findByText("Summaries", { selector: "h3" }));
     expect(await screen.findByText("Summary Model")).toBeTruthy();
     expect(localStorage.getItem("lw.mode")).toBe("advanced");
   });
 
-  it("shows no tab of Advanced in Basic, also not on a page of Advanced opened by a link", async () => {
+  it("shows no page of Advanced in the menu in Basic, also not one opened by a link", async () => {
     open("/other");
     await screen.findByRole("button", { name: "Switch to Advanced" });
-    expect(tabs("Settings")).toEqual(["Game and hotkeys", "Living World parts"]);
+    expect(menu("Settings")).toEqual(["Game and hotkeys", "Living World parts", "Events and groups", "Actions"]);
   });
 
   it("explains a page of Advanced to someone in Basic", async () => {
@@ -114,7 +114,7 @@ describe("saving", () => {
     const { server, user } = open("/ai");
     await user.click(await screen.findByRole("button", { name: "Change: Model" }));
     await user.click(await screen.findByRole("button", { name: /claude-haiku-5-5/ }));
-    await screen.findByText("AI model: saved");
+    await screen.findByText("Language model: saved");
     expect(server.changes()).toEqual([{
       method: "PATCH", path: "settings",
       body: { values: { llm_api: "Claude (Anthropic)", model: "claude-haiku-5-5", multi_npc_llm_api: "Claude (Anthropic)", multi_npc_model: "claude-haiku-5-5" } },
@@ -123,16 +123,15 @@ describe("saving", () => {
 });
 
 describe("one person", () => {
-  it("has four tabs, also in Basic", async () => {
+  it("has everything about them on one page, also in Basic", async () => {
     const { user } = open("/people/lydia");
     expect(await screen.findByText("Trusts you. Travels with you for 12 days")).toBeTruthy();
-    const tabs = screen.getByRole("group", { name: "About Lydia" });
-    expect(within(tabs).getAllByRole("button").map((tab) => tab.textContent)).toEqual(["Profile", "What they know", "Memories", "Override"]);
+    const boxes = [...document.querySelectorAll(".sheet section.box")].map((box) => box.getAttribute("data-row"));
+    expect(boxes).toEqual(expect.arrayContaining(["Bio", "Your relationship", "Memories of you", "Facts from your game", "News"]));
 
-    await user.click(within(tabs).getByRole("button", { name: "What they know" }));
     await user.click(await screen.findByRole("checkbox", { name: "You keep a silver ring for Dova." }));
     await screen.findByText(/silver ring for Dova.: saved/);
-    expect(screen.queryByText("What the AI (LLM) reads about them")).toBeNull();
+    expect(screen.queryByText("What the model (LLM) reads about them")).toBeNull();
   });
 
   it("keeps the place in the list when you pick someone further down", async () => {
@@ -145,7 +144,6 @@ describe("one person", () => {
 
   it("shows five memories at a time, and hides one", async () => {
     const { server, user } = open("/people/lydia");
-    await user.click(await screen.findByRole("button", { name: "Memories" }));
     expect(await screen.findAllByRole("button", { name: /^Forget:/ })).toHaveLength(5);
     expect(screen.getAllByText("Page 1 of 2")).toHaveLength(2); // the list of people and the memories
 
@@ -156,10 +154,10 @@ describe("one person", () => {
 
   it("puts a changed memory back, although its id is new", async () => {
     const { server, user } = open("/people/belethor");
-    await user.click(await screen.findByRole("button", { name: "Memories" }));
     await user.click(await screen.findByRole("button", { name: /^Edit: Dova borrowed/ }));
-    await user.type(screen.getByRole("textbox", { name: "Memory" }), " He paid.");
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    const memory = screen.getByRole("textbox", { name: "Memory" });
+    await user.type(memory, " He paid.");
+    await user.click(within(memory.closest("section")!).getByRole("button", { name: "Save" }));
     await screen.findByText("Dova borrowed 250 gold for a horse. He paid.");
     await user.click(await screen.findByRole("button", { name: "Undo" }));
     await screen.findByText("Memory: put back");
@@ -168,10 +166,10 @@ describe("one person", () => {
 
   it("keeps what was typed until it is saved, then goes back to the original", async () => {
     const { server, user } = open("/people/lydia");
-    await user.click(await screen.findByRole("button", { name: "Override" }));
+    await user.click(await screen.findByRole("button", { name: "Edit NPC" }));
     await user.type(await screen.findByRole("textbox", { name: /^Bio/ }), "Hates boats.");
-    await user.click(screen.getByRole("button", { name: "Profile" }));
-    await user.click(screen.getByRole("button", { name: "Override" }));
+    await user.click(screen.getByRole("button", { name: "Back to profile" }));
+    await user.click(screen.getByRole("button", { name: "Edit NPC" }));
     expect(((await screen.findByRole("textbox", { name: /^Bio/ })) as HTMLTextAreaElement).value).toBe("Hates boats.");
 
     await user.click(screen.getByRole("button", { name: "Save" }));
@@ -184,7 +182,7 @@ describe("one person", () => {
 
   it("keeps the typed text when saving fails", async () => {
     const { server, user } = open("/people/lydia");
-    await user.click(await screen.findByRole("button", { name: "Override" }));
+    await user.click(await screen.findByRole("button", { name: "Edit NPC" }));
     const bio = await screen.findByRole("textbox", { name: /^Bio/ });
     await user.type(bio, "Hates boats.");
     server.when(({ method }) => (method === "PUT" ? "closed" : undefined));
@@ -259,9 +257,9 @@ describe("editing an NPC", () => {
     await screen.findByText("Lydia: saved");
     await user.click(await screen.findByRole("button", { name: "Save as version" }));
     await user.type(await screen.findByRole("textbox", { name: "Save as version: name" }), "Pirate{Enter}");
-    expect((await screen.findByRole("button", { name: "Pirate" })).getAttribute("aria-pressed")).toBe("true");
+    expect((await screen.findByRole<HTMLOptionElement>("option", { name: "Pirate" })).selected).toBe(true);
     expect(server.people[0]!.own.bio).toBe("Lydia the pirate.");
-    await user.click(screen.getByRole("button", { name: "Original" }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Override preset" }), "Original bio");
     expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: /^Bio/ }).value).toBe("");
     expect(server.people[0]!.own.bio).toBe("Lydia the pirate.");
   });
@@ -280,9 +278,9 @@ describe("editing an NPC", () => {
   it("fills the form from notes, and keeps what was always true", async () => {
     const { server, user } = open("/people/lydia?tab=yours");
     await user.type(await screen.findByRole("textbox", { name: /^Always true/ }), "Hates boats");
-    await user.click(screen.getByRole("button", { name: "Let the AI fill this in" }));
+    await user.click(screen.getByRole("button", { name: "Let the model fill this in" }));
     await user.click(await screen.findByRole("button", { name: "Write it" }));
-    expect(await screen.findByText(/the AI guessed: the age/)).toBeTruthy();
+    expect(await screen.findByText(/the model guessed: the age/)).toBeTruthy();
     expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: /^Always true/ }).value).toBe("Hates boats\nCan swim");
     expect(server.people[0]!.own.bio).toBeUndefined();
   });
@@ -336,7 +334,7 @@ describe("NPCs you have not met", () => {
 });
 
 describe("an NPC's voice", () => {
-  it("is in the Override tab, with a ready-made voice and a test line, and no voice taken from mods", async () => {
+  it("is in the override, with a ready-made voice and a test line, and no voice taken from mods", async () => {
     const { server, user } = open("/people/lydia?tab=yours");
     expect(await screen.findByText(/put a voice file of your own in XTTS's speakers folder/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Search my mods|Give this voice to XTTS|Use this voice/ })).toBeNull();
@@ -408,9 +406,10 @@ describe("the search bar", () => {
 });
 
 describe("links to a person", () => {
-  it("opens the tab that the address names", async () => {
+  it("scrolls to the box that the address names", async () => {
     open("/people/lydia?tab=remembers");
-    expect(await screen.findByText("Dova and I fought a frost troll on the steps to High Hrothgar.")).toBeTruthy();
+    await waitFor(() => expect(findSection("Memories of you")?.classList.contains("flash")).toBe(true));
+    expect(findSection("Facts from your game")?.classList.contains("flash")).toBe(false);
   });
 
   it("lead from a memory found by the search to what the person remembers", async () => {
@@ -499,7 +498,6 @@ describe("which save is shown", () => {
 
     expect(screen.queryByDisplayValue("Only for Dova")).toBeNull();
     await waitFor(() => expect(window.location.hash).toBe("#/people"));
-    await user.click(screen.getByRole("link", { name: "World" }));
     await user.click(screen.getByRole("link", { name: "Deals" }));
     await screen.findByText("You owe Belethor 250 gold");
     expect(new Set(worldsOf(server, after))).toEqual(new Set(["nyri"]));
@@ -588,13 +586,13 @@ describe("when something is not there", () => {
     const server = startServer();
     Object.assign(server.state.ai, { service: "Claude (Anthropic)", key: "missing" });
     render(<App />);
-    await heading("AI model (LLM)");
+    await heading("Language model (LLM)");
     const user = userEvent.setup();
     expect((await screen.findByRole("link", { name: "platform.claude.com" })).getAttribute("href")).toBe("https://platform.claude.com");
     await user.click(screen.getByRole("button", { name: "Add: API key" }));
     expect(screen.getByRole("link", { name: "platform.claude.com/settings/keys" }).getAttribute("href")).toBe("https://platform.claude.com/settings/keys");
     await user.click(screen.getByRole("button", { name: "Close: API key" }));
-    expect(screen.queryByRole("combobox", { name: "AI service" })).toBeNull(); // Claude is the only service: nothing to pick
+    expect(screen.queryByRole("combobox", { name: "Model service" })).toBeNull(); // Claude is the only service: nothing to pick
     await user.click(screen.getByRole("button", { name: "Add: API key" }));
     await user.type(screen.getByLabelText("Key for Claude (Anthropic)"), "test-key");
     await user.click(screen.getByRole("button", { name: "Save" }));

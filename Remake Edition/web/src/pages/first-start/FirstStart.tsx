@@ -4,7 +4,6 @@ import { useWorldState } from "../../api/hooks";
 import type { State } from "../../api/types";
 import { Page } from "../../layout/Page";
 import { resultText, useTest } from "../../shared/TestRow";
-import { SiteLink } from "../../shared/SiteLink";
 import { KeyForm } from "../ai/KeyRow";
 import { CLAUDE } from "../ai/services";
 import { setStarted } from "./started";
@@ -16,7 +15,7 @@ type Step = { name: string; text: ReactNode; done: string; View: (props: StepPro
 const STEPS: Step[] = [
   {
     name: "Add your Claude API key",
-    text: <>Claude, an AI model from Anthropic, writes what NPCs say. It needs an API key: a code that links this page to your Anthropic account, which pays a small amount for each answer. Make a key at <SiteLink site="platform.claude.com" />, copy it and paste it into the box below. Saved one before? Press Check. You can pick another Claude model later, on the <Link to="/ai">AI model (LLM)</Link> page.</>,
+    text: <>Claude, a language model from Anthropic, writes what NPCs say. It needs an API key: a code that links this page to your Anthropic account, which pays a small amount for each answer. You can pick another Claude model later, on the <Link to="/ai">Language model (LLM)</Link> page.</>,
     done: "Claude answers.", View: GiveKey,
   },
   {
@@ -64,6 +63,16 @@ export function FirstStart() {
           </li>
         ))}
       </ol>
+      {over && <section className="steps">
+        <h2>Personalize your game (optional)</h2>
+        <p>Keep your current settings or review a preset. Longer replies and more context can increase costs.</p>
+        <div className="act left">
+          <Link className="btn" to="/actions" onClick={setStarted}>NPC actions</Link>
+          <Link className="btn" to="/events" onClick={setStarted}>Conversation events</Link>
+          <Link className="btn" to="/told" onClick={setStarted}>Memory budget</Link>
+          <Link className="btn" to="/ai" onClick={setStarted}>Reply length</Link>
+        </div>
+      </section>}
       <div className="act left">
         {at > 0 && !over && <button type="button" className="btn" onClick={() => setAt(at - 1)}>One step back</button>}
         <button type="button" className={over ? "btn main" : "link"} onClick={leave}>{over ? "Go to Home" : "Skip the setup for now"}</button>
@@ -77,9 +86,12 @@ function GiveKey({ state, next }: StepProps) {
   const needsKey = state?.ai.key === "missing" || changing;
   if (needsKey) return <><KeyForm service={CLAUDE} onDone={() => setChanging(false)} /><Skip next={next} /></>;
   return (
-    <Try what="ai" word="Check" failed="Check that you copied the whole key, or press Use another key." next={next}>
-      <button type="button" className="btn" onClick={() => setChanging(true)}>Use another key</button>
-    </Try>
+    <>
+      <p className="soft">A key is saved already. Check sends one short request to Claude and may incur a charge.</p>
+      <Try what="ai" word="Check" failed="Check that you copied the whole key, or press Use another key." next={next}>
+        <button type="button" className="btn" onClick={() => setChanging(true)}>Use another key</button>
+      </Try>
+    </>
   );
 }
 
@@ -99,7 +111,7 @@ function Try({ what, word, failed, next, children }: { what: "ai" | "voice"; wor
           ? <button type="button" className="btn main" onClick={() => next(resultText(result))}>Next</button>
           : <button type="button" className="btn main" disabled={outcome.state === "busy"} onClick={() => void run()}>{outcome.state === "busy" ? "Testing" : result ? "Try again" : word}</button>}
         {children}
-        {!result?.ok && <button type="button" className="btn" onClick={() => next("Skipped. You can test it later on Home, under Ready to talk.")}>Skip</button>}
+        {!result?.ok && <button type="button" className="btn" onClick={() => next("Skipped. You can test it later on Home, under Conversation status.")}>Skip</button>}
       </div>
     </>
   );

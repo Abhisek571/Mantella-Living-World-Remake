@@ -26,19 +26,19 @@ This is not the All in One for the original Mantella 0.14. Use one of the two.
 
 - Mantella Remake 1.2, with a normal conversation working first
 - SKSE, PapyrusUtil, Papyrus MessageBox - SKSE NG, powerofthree's Papyrus Extender, MCM Helper, SkyUI, UIExtensions
-- An AI model that supports tool calling, for trading, orders and jobs
+- A language model that supports tool calling, for trading, orders and jobs
 - What the parts you pick need
 
 ## Install
 
-1. Turn off the Living World All in One, the original Mantella and Direct AI Connect if you have them.
+1. Turn off the Living World All in One, the original Mantella and its standalone direct connection add-on if you have them.
 2. Install this archive with your mod manager and pick your parts.
 3. Let it win over Mantella Remake: it brings Remake's own program with Living World built in.
 4. In the game, open the pause menu, Mod Configuration, Mantella, and set a key for the Conversation Wheel.
 
 With OStim Expansion, also build the scene flows (next section).
 
-At the first start Living World switches on Advanced Actions, private thoughts and reflections, and its own actions. Change them whenever you like, it does that only once.
+At the first start Living World switches on Advanced Actions, private thoughts and reflections, its own actions, and some of Remake's own for talks you take part in: gestures and dances, going to a place, a fist fight, casting a spell, picking herbs. Change them whenever you like, it does that only once.
 
 ## OStim Expansion: build the scene flows
 
@@ -53,9 +53,13 @@ The game tells you at launch when the flows are not built.
 
 ## The page
 
-Under Player you describe your character, from a preset or in your own words. Under NPCs, every NPC has an Edit tab with the bio, voice, background and knowledge, and you can keep several versions of someone.
+Under Player you describe your character, from a preset or in your own words. Under NPCs, one page shows how an NPC sees you, what they remember and what they know. Choose **Edit NPC** in Basic or Advanced to load an override preset or pick a personality, job and knowledge level. You can edit the suggested values, type a custom job and fine-tune the knowledge sliders. **Save** applies the changes across playthroughs. **Save as version** keeps a named version. Drafts last only in the current browser tab.
 
-It opens by itself when Mantella starts, in place of Mantella's own page (Auto Launch UI, under Advanced, Other). You can also open http://localhost:4999/living-world/ while Mantella runs. Basic shows what is going on in your game and a few choices. Advanced shows every Mantella setting, also the ones Mantella keeps off its own page under Show all. Mantella's own page stays at http://localhost:4999/ui.
+Home shows your character and the latest test status. Open **Checks and tests** for connection details, model and voice tests, and microphone settings. Choose a name under **Last talks** to go straight to their memories.
+
+Under **Game and hotkeys**, choose whether to open the page when Mantella starts. You can also open http://localhost:4999/living-world/ while Mantella runs. Basic includes actions, conversation limits, language, model assignments and memory presets. Select a conversation type before changing actions. Preview presets before applying them. Gameplay controls depend on the installed modules.
+
+In Advanced, **All settings** lets you filter by topic, changed values or individual options. Use **Show all** for inactive controls. Prompt drafts survive navigation in this tab until you save, cancel or reload. Mantella’s own page stays at http://localhost:4999/ui.
 
 ## Claude from Anthropic
 

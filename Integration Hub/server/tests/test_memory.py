@@ -696,6 +696,31 @@ with tempfile.TemporaryDirectory() as tmp:
         arcs.prompt_list = real_prompts
     check('any other error before the talk is written: kept for later too', failed == ['Mjoll'], failed)
 
+# two NPCs start a talk among themselves and the language model never answers: nobody spoke, so there is nothing to ask a summary
+# of and nothing to keep for later (it was tried again at every later talk, 10 seconds each time)
+for what, lines in (('no line at all', []), ('only blank lines', [' ', ''])):
+    with tempfile.TemporaryDirectory() as tmp:
+        store = memory.MemoryStore(str(Path(tmp) / 'conversations'), 'Player1')
+        failed, summaries = [], FakeSummaries({c.name: Params(lines, [mjoll, jenassa]) for c in (mjoll, jenassa)}, '')
+        handled = memory.summarize({'messages': [], 'npcs_to_summarize': [mjoll, jenassa], 'npcs_in_conversation': People(''),
+                                    'world_id': 'Player1', 'is_reload': False, 'end_timestamp': 5.5, 'is_radiant': True,
+                                    'summaries': summaries, 'failed': failed}, store)
+        check(f'a talk among NPCs with {what}: no summary asked, nothing kept for later, no memory',
+              handled is True and summaries.calls == [] and failed == [] and store.load('Mjoll', mjoll.ref_id)['recent'] == [],
+              (summaries.calls, failed))
+with tempfile.TemporaryDirectory() as tmp:
+    store = memory.MemoryStore(str(Path(tmp) / 'conversations'), 'Player1')
+    failed, summaries = [], FakeSummaries({'Mjoll': Params(['Cold tonight.', 'Aye.'], [mjoll])}, '')
+    memory.summarize({'messages': [], 'npcs_to_summarize': [mjoll], 'npcs_in_conversation': People(''), 'world_id': 'Player1',
+                      'is_reload': False, 'end_timestamp': 5.5, 'is_radiant': True, 'summaries': summaries, 'failed': failed}, store)
+    check('a talk among NPCs with words whose summary fails: still kept for later', failed == ['Mjoll'], failed)
+
+# Mantella Remake puts "Just now:" before the game's events: neither is what the player said
+check('the heading of the events is not the player\'s words',
+      memory.spoken_words('Just now:\n(The location is now The Bannered Mare.)\nIs the road safe?') == 'Is the road safe?',
+      memory.spoken_words('Just now:\n(The location is now The Bannered Mare.)\nIs the road safe?'))
+check('a player who says "Just now: ..." keeps it', memory.spoken_words('Just now: a dragon flew by.') == 'Just now: a dragon flew by.')
+
 # what an NPC knows follows the loaded save: the player's name, and the days their diary already had
 real_data_dir = lw_state.DATA_DIR
 try:

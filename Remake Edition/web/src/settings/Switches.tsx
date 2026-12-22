@@ -4,6 +4,7 @@ import type { Switch } from "../api/types";
 import { useMode } from "../layout/mode";
 import { useSaved } from "../save/useSaved";
 import { inPlainWords } from "../text/switches";
+import { Box } from "../shared/Box";
 import { Loaded } from "../shared/Loaded";
 import { MANY, PagedRows } from "../shared/PagedRows";
 import { TickRow } from "../shared/TickRow";
@@ -15,10 +16,9 @@ export function Switches({ page, head = "Settings" }: { page: string; head?: str
   const mine = switches.data?.items.filter((one) => one.page === page).map(inPlainWords).filter((one) => advanced || one.basic);
   if (mine?.length === 0) return null;
   return (
-    <section>
-      <h2>{head}</h2>
+    <Box name={head} about="Saves automatically. Changes take effect after the next loading screen.">
       <Loaded of={switches}>{() => mine && <PagedRows items={mine} size={MANY}>{(one) => <SwitchRow key={one.id} one={one} />}</PagedRows>}</Loaded>
-    </section>
+    </Box>
   );
 }
 

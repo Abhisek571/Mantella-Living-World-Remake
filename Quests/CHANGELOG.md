@@ -10,6 +10,8 @@ Every change to Mantella Living World - Quests. The Nexus page lists only the ma
 ### Fixed
 - Two people of one kind in a talk (two guards), or of different mods whose ids end in the same digits, each keep their own dialogue lines.
 - When an NPC picks a line that is not in the list, they can still use the right one in the same reply. Before, it was refused as a second line.
+- The price in one of the game's own lines is fixed: NPCs no longer haggle over it and then take the full price.
+- Mantella Remake with a separate model for actions: that model gets an NPC's list of lines again when the talk no longer holds it.
 
 ## 1.0.1 (2026-12-04)
 

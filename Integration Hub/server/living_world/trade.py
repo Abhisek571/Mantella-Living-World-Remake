@@ -122,6 +122,15 @@ def _written(npc: dict):
     return lw_state._file_time(os.path.join('npc', base.upper() + '.json')) if base else None
 
 
+def _wares_of(npc: dict):
+    return npc.get('wares')
+
+
+def names_ware(npc: dict, said: str) -> bool:
+    """True when these words name a ware of this merchant's shop."""
+    return _int(npc.get('merchant')) == 1 and bool(asked_text(_wares_of(npc), said))
+
+
 def carry_line(npc: dict, messages=None) -> str:
     """'(Lydia carries 230 gold and Steel Sword, 2 Potion of Healing.)'; '' when World wrote nothing for them. When a
     hand-over involving them came after World wrote the numbers, a line without numbers instead."""
@@ -142,7 +151,7 @@ def carry_line(npc: dict, messages=None) -> str:
         # Seen: an ale picked up dropped her gold count too, and Lydia with 100 gold said she might not have twenty;
         # a hand-over of goods only keeps the gold, with the goods added
         line = f"({name} carries {have}" + (f", plus what {name} picked up or was handed in this talk" if changed else '')
-    wares = npc.get('wares')
+    wares = _wares_of(npc)
     stock = wares_text(wares) or _text(npc.get('stock'))
     if _int(npc.get('merchant')) == 1 and stock:
         # Seen: "I'd like to buy the Candlelight spell tome" always went to stock Barter (the barter menu); a

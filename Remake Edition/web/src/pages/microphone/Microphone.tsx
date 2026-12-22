@@ -18,19 +18,23 @@ export function Microphone() {
   const state = useWorldState();
   const settings = useSettings();
   return (
-    <Page name="Microphone (STT)" about="With the microphone, or STT (speech to text), you speak to NPCs instead of typing. What you say is written down and sent as your line. The services offered here run on this PC and cost nothing.">
-      <Box name="On or off" about={`You switch the microphone in the game, not here: ${IN_GAME}.`}>
-        <Loaded of={state} lines={1}>
-          {({ mic }) => (
-            <Row name="Microphone" tone={mic.on ? "ok" : undefined} act={<HelpButton id="mic" />}>
-              {mic.on === null ? "Shown once you talk to someone in the game" : mic.on ? "On: you speak" : "Off: you type"}
-            </Row>
-          )}
-        </Loaded>
-        <Row name="Type or speak">With Dual Input on, you pick with every line: one key types, another speaks. Also in the game, in the same menu</Row>
-      </Box>
-      <Loaded of={settings}>{({ items }) => <Choices settings={items} />}</Loaded>
-      <NotHeard />
+    <Page name="Microphone (STT)" about="Choose input mode in Skyrim. Set up push-to-talk and speech recognition here.">
+      <div className="cols">
+        <div>
+          <Box name="On or off" about={`Change in Skyrim under ${IN_GAME}.`}>
+            <Loaded of={state} lines={1}>
+              {({ mic }) => (
+                <Row name="Microphone" tone={mic.on ? "ok" : undefined} act={<HelpButton id="mic" />}>
+                  {mic.on === null ? "Shown once you talk to someone in the game" : mic.on ? "On: you speak" : "Off: you type"}
+                </Row>
+              )}
+            </Loaded>
+            <Row name="Type or speak">With Dual Input on, you pick with every line: one key types, another speaks. Also in the game, in the same menu</Row>
+          </Box>
+          <Loaded of={settings}>{({ items }) => <Choices settings={items} />}</Loaded>
+        </div>
+        <div><NotHeard /></div>
+      </div>
       <AllSettings page="microphone" />
     </Page>
   );
@@ -42,13 +46,13 @@ function Choices({ settings }: { settings: Setting[] }) {
   return (
     <>
       {hold && (
-        <Box name="Push-to-talk" about="Ticked: it only listens while you hold a key, so other sounds in your room never count as a line. Not ticked: it listens all the time during a talk.">
+        <Box name="Push-to-talk" about="Saves automatically. Leave unchecked for continuous listening during a conversation.">
           <SettingTick setting={hold} name="Push-to-talk">Hold a key while you speak</SettingTick>
           {key && hold.value === true && <KeyName setting={key} />}
         </Box>
       )}
       {service && (
-        <Box name="Speech recognition" about="The program that writes down what you say.">
+        <Box name="Speech recognition" about="Selecting a service saves it immediately.">
           <SettingPick setting={service} name="Speech recognition service">{speechServiceNote(String(service.value))}</SettingPick>
         </Box>
       )}

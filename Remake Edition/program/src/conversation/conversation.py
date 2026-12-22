@@ -565,7 +565,12 @@ class Conversation:
             next_sentence.content.actions = [a for a in next_sentence.actions if a.get('identifier') != LISTEN]
             self.listen_longer()
         if next_sentence and not next_sentence.text.strip() and next_sentence.actions:
-            # Actions without a line, e.g. the ones the AI model picked (Advanced Actions): sent to the game right away
+            # Actions without a line, e.g. the ones the language model picked (Advanced Actions): sent to the game right away, unless they open
+            # a menu. That stops the game, and with it the line still being said
+            if extension_hooks.without_menus(next_sentence.actions)[1]:
+                interruption = self.__wait_for_last_line()
+                if interruption:
+                    return interruption
             FunctionManager.record_shares(next_sentence.actions, self.__context.npcs_in_conversation) # Not before: an interrupted reply shares nothing
             if FunctionManager.any_action_requires_response(next_sentence.actions):
                 self.__awaiting_action_answer = True # The game answers with its next request, then the NPC goes on (resume_after_action)
@@ -577,21 +582,10 @@ class Conversation:
             if has_action(next_sentence.actions, comm_consts.ACTION_REMOVECHARACTER):
                 self.__context.remove_character(next_sentence.speaker)
             #if there is a next sentence and it actually has content, return it as something for an NPC to say
-            if self.last_sentence_audio_length > 0:
-                log.debug(f'Waiting {round(self.last_sentence_audio_length, 1)} seconds for last voiceline to play')
             # before immediately sending the next voiceline, give the player the chance to interrupt
-            while time.time() - self.last_sentence_start_time < self.last_sentence_audio_length:
-                if self.__is_stopping:
-                    return comm_consts.KEY_REPLYTYPE_ENDCONVERSATION, None
-                if self.__stt and self.__stt.has_player_spoken:
-                    self.__cancel_game_master_turn()
-                    self.__stop_generation()
-                    self.__sentences.clear()
-                    self.__is_player_interrupting = True
-                    return comm_consts.KEY_REQUESTTYPE_TTS, None
-                if self.__interrupt_for_player():
-                    return comm_consts.KEY_REPLYTYPE_PLAYERTALK, None
-                time.sleep(0.01)
+            interruption = self.__wait_for_last_line()
+            if interruption:
+                return interruption
             # The hotkey may have been pressed while waiting for this sentence to be generated
             if self.__interrupt_for_player():
                 return comm_consts.KEY_REPLYTYPE_PLAYERTALK, None
@@ -633,6 +627,24 @@ class Conversation:
                     return comm_consts.KEY_REPLYTYPE_NPCTALK, None
                 else:
                     return comm_consts.KEY_REPLYTYPE_PLAYERTALK, None
+
+    def __wait_for_last_line(self) -> tuple[str, Sentence | None] | None:
+        """Waits until the last voice line is over. When something ends the wait before that: the reply to give the game instead"""
+        if self.last_sentence_audio_length > 0:
+            log.debug(f'Waiting {round(self.last_sentence_audio_length, 1)} seconds for last voiceline to play')
+        while time.time() - self.last_sentence_start_time < self.last_sentence_audio_length:
+            if self.__is_stopping:
+                return comm_consts.KEY_REPLYTYPE_ENDCONVERSATION, None
+            if self.__stt and self.__stt.has_player_spoken:
+                self.__cancel_game_master_turn()
+                self.__stop_generation()
+                self.__sentences.clear()
+                self.__is_player_interrupting = True
+                return comm_consts.KEY_REQUESTTYPE_TTS, None
+            if self.__interrupt_for_player():
+                return comm_consts.KEY_REPLYTYPE_PLAYERTALK, None
+            time.sleep(0.01)
+        return None
 
     def __continue_npc_event(self) -> tuple[str, Sentence | None]:
         """NPC Events: what happens once the NPCs' turn is over. Without the player, the scene goes on until its line limit.

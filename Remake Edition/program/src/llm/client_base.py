@@ -413,7 +413,8 @@ class ClientBase(AIClient):
                     self._raise_if_first_token_late(deadline)
                 
                 from src import extension_hooks # Here: it needs this module
-                openai_messages = extension_hooks.finished_request(openai_messages, self.model_name, is_multi_npc, keep_parts=self.uses_anthropic)
+                openai_messages = extension_hooks.finished_request(openai_messages, self.model_name, is_multi_npc, keep_parts=self.uses_anthropic,
+                                                                    can_act=bool(tools))
                 # Apply Sonnet cache breakpoint AFTER all message transformations (including vision)
                 if self._sonnet_cache_connector and self._sonnet_cache_connector.is_applicable(self._base_url, self._model_name):
                     try:
@@ -543,7 +544,9 @@ class ClientBase(AIClient):
         topic_log = topic_log or log
         with self._generation_lock:
             sync_client = self.generate_sync_client()
-            openai_messages = self._for_this_model(messages.get_openai_messages())
+            from src import extension_hooks # Here: it needs this module
+            openai_messages = extension_hooks.action_request(messages.get_openai_messages(), self.model_name, keep_parts=self.uses_anthropic)
+            openai_messages = self._for_this_model(openai_messages)
             request_params = self._completion_request_params(self._request_params)
             request_params["tools"] = tools
             self.__log_request(topic_log, messages, openai_messages, request_params)

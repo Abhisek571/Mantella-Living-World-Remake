@@ -3,7 +3,8 @@ import { Link, useLocation } from "react-router";
 import type { Guide, Step } from "../text/guide";
 import { HELP, type HelpId } from "../text/help";
 
-/** The column at the right: the guide of the page, or the answer to a "?". On a small screen it opens from below. */
+const PLACE = "lw.guide"; // whether the guide is open, kept in this browser
+const SMALL = 1080; // up to this width it covers the page, as in styles.css
 
 type Shown = { name: string; body: ReactNode } | null;
 type Panel = { shown: Shown; open: boolean; show: (name: string, body: ReactNode) => void; openGuide: () => void; close: () => void };
@@ -17,16 +18,22 @@ export function usePanel(): Panel {
 
 export function PanelProvider({ children }: { children: ReactNode }) {
   const [shown, setShown] = useState<Shown>(null);
-  const [open, setOpen] = useState(false);
+  const [guide, setGuide] = useState(() => localStorage.getItem(PLACE) === "open");
   const { pathname } = useLocation();
-  const close = useCallback(() => { setShown(null); setOpen(false); }, []);
-  useEffect(close, [pathname, close]);
+  const turnGuide = useCallback((next: boolean) => {
+    localStorage.setItem(PLACE, next ? "open" : "closed");
+    setShown(null);
+    setGuide(next);
+  }, []);
+  // another page has another guide, and the answer to a "?" belongs to the page you left
+  useEffect(() => { setShown(null); if (window.innerWidth <= SMALL) setGuide(false); }, [pathname]);
 
   const panel = useMemo<Panel>(() => ({
-    shown, open, close,
-    show: (name, body) => { setShown({ name, body }); setOpen(true); },
-    openGuide: () => { setShown(null); setOpen(true); },
-  }), [shown, open, close]);
+    shown, open: guide || shown !== null,
+    close: () => turnGuide(false),
+    show: (name, body) => setShown({ name, body }),
+    openGuide: () => turnGuide(true),
+  }), [shown, guide, turnGuide]);
   return <PanelContext.Provider value={panel}>{children}</PanelContext.Provider>;
 }
 
@@ -51,21 +58,23 @@ export function HelpButton({ id, name }: { id: HelpId; name?: string }) {
   );
 }
 
+/** The guide of the page, or the answer to a "?". It opens beside the page, on a small screen from below, and stays until you close it. */
 export function HelpPanel({ guide }: { guide: Guide | undefined }) {
-  const { shown, open, close } = usePanel();
+  const { shown, open, close, openGuide } = usePanel();
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") close(); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open, close]);
+  // the empty panel stays on the page: a screen reader only reads out what appears in a part it already knows
   return (
-    <aside className={open ? "help open" : "help"} aria-label="Guide">
-      <button type="button" className="close only-small" aria-label="Close the guide" onClick={close}>×</button>
+    <aside className={open ? "help" : "hidden"} aria-label="Guide">
+      {open && <button type="button" className="close" aria-label="Close the guide" onClick={close}>×</button>}
       <div aria-live="polite">
-        {shown
-          ? <><h2>{shown.name}</h2>{shown.body}<button type="button" className="link only-wide" onClick={close}>Back to the guide</button></>
-          : guide && <GuideSteps guide={guide} />}
+        {open && (shown
+          ? <><h2>{shown.name}</h2>{shown.body}{guide && <button type="button" className="link" onClick={openGuide}>How this page works</button>}</>
+          : guide && <GuideSteps guide={guide} />)}
       </div>
     </aside>
   );
@@ -81,7 +90,7 @@ function GuideSteps({ guide }: { guide: Guide }) {
           <li key={stepKey(step)}>
             {"to" in step
               ? <Link className="step-link" to={step.to}>{step.text}</Link>
-              : <button type="button" className="step-link" onClick={() => { close(); pointAt(step.section); }}><b>{step.section}</b>: {step.text}</button>}
+              : <button type="button" className="step-link" onClick={() => { if (window.innerWidth <= SMALL) close(); pointAt(step.section); }}><b>{step.section}</b>: {step.text}</button>}
           </li>
         ))}
       </ol>

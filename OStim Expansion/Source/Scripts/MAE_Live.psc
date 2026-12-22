@@ -623,7 +623,8 @@ bool Function PollOnlookers()
 				EndForChild()
 				Return true
 			ElseIf noticed && IsNewOnlooker(someone)
-				onlookersSeen[onlookersSeen.Find(None)] = someone
+				int free = onlookersSeen.Find(None)  ; on its own line: the compiler stores None when this is the index below
+				onlookersSeen[free] = someone
 				SendLine(someone.GetDisplayName() + " has walked in and can see " + WithPlayer(scenePartners) + ".", MAE_TalkGap.GetValue())
 			EndIf
 		EndIf

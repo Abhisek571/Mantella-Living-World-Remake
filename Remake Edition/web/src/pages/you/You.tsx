@@ -13,11 +13,17 @@ export function You() {
   const you = useAsk<YouData>("you");
   return (
     <Page name="Player" about="How NPCs see your character. You write how your character looks and behaves. The game adds what you have done.">
-      <Loaded of={player} lines={5}>{(data) => <Describe player={data} />}</Loaded>
-      <Box name="What NPCs see" about="The game fills this in from your save while you play. You cannot change it here: it changes with what you do in Skyrim.">
-        <Loaded of={you}>{(data) => <Seen you={data} />}</Loaded>
-      </Box>
-      <Switches page="you" head="How NPCs react to you" />
+      <div className="cols">
+        <div>
+          <Loaded of={player} lines={5}>{(data) => <Describe player={data} />}</Loaded>
+        </div>
+        <div>
+          <Box name="What NPCs see" about="The game fills this in from your save while you play. You cannot change it here: it changes with what you do in Skyrim.">
+            <Loaded of={you}>{(data) => <Seen you={data} />}</Loaded>
+          </Box>
+          <Switches page="you" head="How NPCs react to you" />
+        </div>
+      </div>
     </Page>
   );
 }

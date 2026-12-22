@@ -10,9 +10,9 @@ import { Meter } from "../../shared/Meter";
 import { MANY, PagedRows } from "../../shared/PagedRows";
 import { AddText } from "./AddText";
 import { HeardNews } from "./HeardNews";
-import type { TabProps } from "./PersonView";
+import type { ViewProps } from "./PersonView";
 
-export function KnowsNow({ person, path }: TabProps) {
+export function KnowsNow({ person, path }: ViewProps) {
   const { advanced } = useMode();
   const facts = useAsk<Facts>(`${path}/facts`);
   return (
@@ -57,12 +57,12 @@ function FactLine({ fact, path }: { fact: Fact; path: string }) {
 const SHORT = 40;
 export const shorten = (text: string): string => (text.length > SHORT ? `${text.slice(0, SHORT).trimEnd()}...` : text);
 
-/** The text the AI gets about this person, as it is sent. */
+/** The text the model gets about this person, as it is sent. */
 function Sent({ path }: { path: string }) {
   const prompt = useAsk<PromptPart[]>(`${path}/prompt`);
   return (
     <div className="sent">
-      <b>What the AI (LLM) reads about them</b>
+      <b>What the model (LLM) reads about them</b>
       <Loaded of={prompt}>
         {(items) => <>
           {items.length === 0 && <Empty>Nothing yet.</Empty>}

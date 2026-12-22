@@ -20,7 +20,7 @@ from .memory_prompts import (
     SUMMARY_PROMPT)
 from .memory_reply import _ask_summary, _summary_data, parse_lasting, parse_meta, parse_moods, parse_story, parse_summary
 from .memory_store import MAX_ENTRY_CHARS, MemoryStore, clean_profile, file_name
-from .memory_thread import _player_lines, _talk_lines, _thread_texts, one_line, short_but_important, told_name
+from .memory_thread import _message_text, _player_lines, _talk_lines, _thread_texts, one_line, short_but_important, told_name
 from .memory_timeline import _peek, _settle_timeline, _stamp_pending
 from .memory_trades import mark_refused, records_text, refused_goods, trade_records, with_record
 from .memory_words import HOODED, MASK_WORDS, STRANGER, clip, day_hour, for_minor, mask_player, minor_unsafe, strip_relative
@@ -244,6 +244,8 @@ def _summary_of(talk: _TalkEnd, group: _Group) -> _GroupSummary:
     earlier = vanilla_dialogue(messages, talk.player, talk.store, talk.day, talk.ctx.get('chatter_filter', True),
                                compacted_sources(talk.store, taken))
     menu_names = menu_dialogue.pending_names(group.names) if with_player else []
+    if not earlier and not menu_names and not any(_message_text(line).strip() for line in group.lines):
+        return _GroupSummary('')  # nobody spoke (the language model never answered): a summary of nothing would count as failed
     in_passing = f"Talked with {group.who} in passing: " + ' '.join(earlier)
     if not talk.radiant and len(' '.join(earlier)) < COMPACT_CHARS:
         if len(group.lines) < 2 and not menu_names:

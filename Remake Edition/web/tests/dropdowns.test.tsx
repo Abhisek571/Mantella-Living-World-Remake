@@ -110,12 +110,12 @@ describe("Pocket TTS by name", () => {
     expect(voiceServiceName("XTTS (free)")).toBe("XTTS (free)");
   });
 
-  it("shows those words in the list and on Home, but saves Mantella's own value", async () => {
+  it("keeps the service selector short and saves the original value", async () => {
     const { server, user } = open("/voice");
     const list = await screen.findByRole("combobox", { name: "Voice service" });
-    expect(screen.getByRole("option", { name: "Pocket TTS (free, can copy NPCs' own voices, custom followers too)" })).toBeTruthy();
+    expect(screen.getByRole("option", { name: "Pocket TTS (free)" })).toBeTruthy();
     await user.selectOptions(list, "XTTS (free)");
-    await user.selectOptions(list, "Pocket TTS (free, can copy NPCs' own voices, custom followers too)");
+    await user.selectOptions(list, "Pocket TTS (free)");
     await waitFor(() => expect(server.changes().at(-1)?.body).toMatchObject({ value: "Pocket TTS (free)" }));
   });
 });

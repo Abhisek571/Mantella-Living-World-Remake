@@ -55,12 +55,17 @@ export const RELIGIONS: ChoiceGroup[] = [
 /** The two sides are the game's faction names the server reads (characters.WAR_FACTIONS). */
 export const WAR_SIDES: ChoiceGroup[] = [{ choices: named("Imperial Legion", "Stormcloaks", "Neither side") }];
 
-type TextField = "race" | "sex" | "role" | "religion" | "war_side" | "likes" | "dislikes";
+export const JOBS: ChoiceGroup[] = [
+  { name: "Travel and combat", choices: named("Guard", "Hunter", "Mercenary", "Scout", "Soldier") },
+  { name: "Trades", choices: named("Alchemist", "Blacksmith", "Farmer", "Innkeeper", "Merchant") },
+  { name: "Arts and learning", choices: named("Bard", "Healer", "Mage", "Priest", "Scholar") },
+];
+
+type TextField = "race" | "sex" | "religion" | "war_side" | "likes" | "dislikes";
 /** choices: a list to pick from, with a box for anything else a mod adds. Without them, a text box. */
 export const BACKGROUND: { id: TextField; name: string; hint: string; choices?: ChoiceGroup[] }[] = [
   { id: "race", name: "Race", hint: "Such as Snow Elf", choices: RACES },
   { id: "sex", name: "Sex", hint: "In your own words", choices: SEXES },
-  { id: "role", name: "Job", hint: "Empty: their job in the game" },
   { id: "religion", name: "Religion", hint: "Such as the Old Gods", choices: RELIGIONS },
   { id: "war_side", name: "Side in the civil war", hint: "Such as the Thalmor", choices: WAR_SIDES },
   { id: "likes", name: "Likes", hint: "Sweet rolls" },

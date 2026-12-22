@@ -24,7 +24,7 @@ export function ModuleNote({ id, name, does, needs, explain = false }: Props) {
   const state = useModuleState(id);
   if (!state) return null;
   return (
-    <p className={state === "on" ? "soft small module-note" : "soon small module-note"} data-module={id}>
+    <p className={`${state === "off" ? "soon" : "soft"} small module-note`} data-module={id}>
       {does} come from the Living World {name} module{explain ? ", a part of Living World you install in your mod manager" : ""}{needs ? `. It needs ${needs}` : ""}. {STATE_WORDS[state]}
     </p>
   );

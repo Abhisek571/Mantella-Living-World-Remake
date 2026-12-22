@@ -1,6 +1,7 @@
+import { Gameplay } from "../../settings/Gameplay";
 import { Link } from "react-router";
 import { useSettings, useSwitches, useWorldState } from "../../api/hooks";
-import { HelpButton } from "../../layout/HelpPanel";
+import { pointAt, HelpButton } from "../../layout/HelpPanel";
 import { Page } from "../../layout/Page";
 import { AllSettings } from "../../settings/AllSettings";
 import { SettingTick } from "../../settings/SettingTick";
@@ -29,25 +30,41 @@ const KEYS = [
 export function Game() {
   const state = useWorldState();
   const settings = useSettings();
+  const bindings = settings.data?.items.filter(s => ["mcm.MLW_Hotkey", "mcm.MLW_TalkKey", "mcm.MLW_CommandKey", "mcm.MLW_ConsoleKey"].includes(s.id) && s.shown && !s.hidden);
   const launch = settings.data?.items.find((one) => one.id === "auto_launch_ui");
   return (
-    <Page name="Game and hotkeys" about="Connect Skyrim to this page, learn the keys you talk with, and try the action wheel. Come back here when a key does nothing, or NPCs do something you do not want.">
-      <Box name="Game" about="This page shows your save once Skyrim runs with Mantella. Start Skyrim from your mod manager and load a save.">
-        <Loaded of={state} lines={1}>
-          {({ game }) => (
-            <Row name="Skyrim" tone={game.connected ? "ok" : undefined} act={<HelpButton id="game" />}>
-              {game.connected ? `Connected. ${whenAndWhere(game)}` : "Not connected yet. Start Skyrim from your mod manager and load a save"}
-            </Row>
-          )}
-        </Loaded>
-        {launch && <SettingTick setting={launch} name="Open this page with the game">Ticked: this page opens in your browser by itself when Mantella starts with Skyrim</SettingTick>}
-      </Box>
-      <Box name="Hotkeys" about={`You set the keys in the game, not here: ${IN_GAME}, under Controls. Most have no key until you pick one.`} act={<HelpButton id="wheel" name="Wheel key" />}>
-        {KEYS.map(({ name, about }) => <Row key={name} name={name}>{about}</Row>)}
-      </Box>
-      <KeyTrouble />
-      <StopIt />
-      <WheelTry />
+    <Page name="Game and hotkeys" about="Assign keys in Skyrim. Use this page to check your connection and try the wheel.">
+      <nav className="jump-links" aria-label="Game sections">
+        {["Hotkeys", "A key does nothing?", "Stop something NPCs do", "Action wheel"].map(name => (
+          <button key={name} type="button" className="link" onClick={() => pointAt(name)}>{name}</button>
+        ))}
+      </nav>
+      <div className="cols">
+        <div>
+          <Box name="Game" about="This page shows your save once Skyrim runs with Mantella. Start Skyrim from your mod manager and load a save.">
+            <Loaded of={state} lines={1}>
+              {({ game }) => (
+                <Row name="Skyrim" tone={game.connected ? "ok" : undefined} act={<HelpButton id="game" />}>
+                  {game.connected ? `Connected. ${whenAndWhere(game)}` : "Not connected yet. Start Skyrim from your mod manager and load a save"}
+                </Row>
+              )}
+            </Loaded>
+            {launch && <SettingTick setting={launch} name="Open this page with the game">Ticked: this page opens in your browser by itself when Mantella starts with Skyrim</SettingTick>}
+          </Box>
+          <Box name="Hotkeys" about={`You set the keys in the game, not here: ${IN_GAME}, under Controls. Most have no key until you pick one.`} act={<HelpButton id="wheel" name="Wheel key" />}>
+            {KEYS.map(({ name, about }) => <Row key={name} name={name}>{about}</Row>)}
+          </Box>
+          {!!bindings?.length && <Box name="Living World key assignments" about="These are the key codes reported by Living World. Rebind them in Skyrim’s Mod Configuration menu.">
+            {bindings.map(s => <Row key={s.id} name={s.name}>{Number(s.value) > 0 ? "Key code " + s.value : "Unassigned"}</Row>)}
+          </Box>}
+          <Gameplay group="In-game controls" />
+          <KeyTrouble />
+        </div>
+        <div>
+          <StopIt />
+          <WheelTry />
+        </div>
+      </div>
       <AllSettings page="game" />
     </Page>
   );
@@ -61,7 +78,7 @@ function KeyTrouble() {
       <Row name="Another mod uses the same key">Pick a key that nothing else uses</Row>
       <Row name="It stopped working mid-game">Pick the key again in the same menu: {IN_GAME}. Picking a key sets it up anew</Row>
       <Row name="Speak Your Line does nothing">Switch on Dual Input (Type or Speak) in the same menu, and set up speech recognition under <Link to="/microphone">Microphone (STT)</Link></Row>
-      <Row name="A talk starts, nobody answers">Look at Ready to talk on <Link to="/">Home</Link>: it tests the game, Claude and the voice</Row>
+      <Row name="A talk starts, nobody answers">Open Checks and tests on <Link to="/">Home</Link> to check the connection and test the model and voice.</Row>
     </Box>
   );
 }
@@ -76,7 +93,7 @@ function StopIt() {
       <Row name="Quiet for a while">In the game: open the wheel, pick More..., then Less chatter. Remarks and reminders stop until you pick it again</Row>
       <Row name="NPCs attack or follow you">In the game: {IN_GAME}, under NPC Actions. Untick Allow Aggro or Allow Follow (Experimental)</Row>
       <Row name="Something else">
-        Each page has its own switches at the bottom, such as <Link to="/companions">Followers</Link>, <Link to="/love">Relationships</Link>, <Link to="/deals">Deals</Link> and <Link to="/memories">Memories</Link>. In Advanced, <Link to="/actions">Actions</Link> lists everything NPCs may do in the game
+        Many pages have switches of their own, such as <Link to="/companions">Followers</Link>, <Link to="/love">Relationships</Link>, <Link to="/deals">Deals</Link> and <Link to="/memories">Memories</Link>. Choose allowed behavior in <Link to="/actions">Actions</Link> and adjust conversations in <Link to="/events">Events and groups</Link>.
       </Row>
     </Box>
   );

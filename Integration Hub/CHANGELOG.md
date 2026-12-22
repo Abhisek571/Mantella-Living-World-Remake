@@ -5,12 +5,17 @@ Every change to Mantella Living World - Integration Hub. The Nexus page lists on
 ## Unreleased
 
 ### New
+
+- Basic includes conversation and action presets, NPC and player editing, language and model choices. Advanced includes a searchable settings directory, prompt drafts and default comparisons.
+- Added journal, relationship, memory, rumor and lore filters, debt and bounty totals, and clearer navigation between profiles and settings.
+- Living World page: Edit NPC now puts saved overrides, editable personality presets, jobs and knowledge together in Basic and Advanced. Home keeps diagnostics under Checks and tests, distinguishes untested services and links recent talks directly to memories.
 - Talk box: one key (none by default, set it in the MCM) opens a box during a talk with everything you can do in it: interrupt, whisper, shout, look around, remember this moment, bring your companions, commands, end the talk. Hold the key to interrupt at once.
 - NPCs know what "this" and "that" mean: the thing or person under your crosshair.
 - A fight cuts a talk short: the NPC drops the line and reacts to the danger. Walking 12 m away ends a talk. Shouting a nearby NPC's name brings them in. Each has its own switch on the Annoyances page.
 - NPCs keep small things from your talks: a shared joke, a nickname, advice, a story about themselves, how you asked to be treated, a place they long to see. Each needs the real words behind it. Read and delete them on the NPCs page.
 - Moments you lived through together come up again when they fit: the same place, the same weather, a year later. Taking someone to the place they wished to see becomes a moment too.
 - Quarrels last for a week unless you make up.
+- Mantella Remake: its own fun actions are switched on once, for talks you take part in: gestures and dances, going to a place, a fist fight, casting a spell, picking herbs. Switch off what you don't like and it stays off. No fist fight or spell casting with a child in the talk.
 
 ### Fixed
 - After 1,000 noted events, news and deaths are no longer forgotten when you load an older save: the events written last stay.
@@ -18,6 +23,11 @@ Every change to Mantella Living World - Integration Hub. The Nexus page lists on
 - Two guards of one kind in one talk no longer share what the game says about them.
 - How many more scenes you had before the last three is now remembered as well.
 - A file another program holds open no longer counts as empty and is not written over.
+- A talk between two NPCs where nobody said anything no longer counts as a failed save. It was tried again after every later talk, and each time the game waited 10 seconds.
+- The memory of a short talk quotes only what you said, without the words "Just now:" in front.
+- Gold handed over in words really changes hands: the game asks you Yes or No. Before, a seller could thank you for coins that never left your purse.
+- When you tell someone to lead the way after they invited you, they set out with you. When nobody can set out, they no longer announce it again and again.
+- Mantella Remake with a separate model for actions: that model now also gets a shop's wares, the trade rules and what else it needs to pick the right action.
 - The two memory settings for facts (memory_facts_tokens) and for everything together (memory_hard_cap) are used.
 - When a step goes wrong and the talk goes on without it, Mantella's log says so once, with whom or what it was about.
 - The Console no longer gets anybody's reference id when the game cannot say who is a child.

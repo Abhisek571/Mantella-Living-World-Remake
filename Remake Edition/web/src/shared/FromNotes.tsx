@@ -28,7 +28,7 @@ export function FromNotes({ button, hint, note, optional, run }: Props) {
     }
     setBusy(false);
   };
-  if (!open) return <button type="button" className="link" data-row={button} onClick={() => setOpen(true)}>{button}</button>;
+  if (!open) return <div className="act left" data-row={button}><button type="button" className="btn" onClick={() => setOpen(true)}>{button}</button></div>;
   return (
     <div className="unfold" data-row={button}>
       <Field name={button} lines={4} hint={hint} value={notes} onChange={setNotes} note={note} />

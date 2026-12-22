@@ -1,3 +1,6 @@
+import { Actions } from "./actions/Actions";
+import { Events } from "./events/Events";
+import { Language } from "./mantella/Language";
 import { AiModel } from "./ai/AiModel";
 import { Companions } from "./companions/Companions";
 import { Deals } from "./deals/Deals";
@@ -17,28 +20,30 @@ import { Told } from "./told/Told";
 import { VoicePage } from "./voice/VoicePage";
 import { You } from "./you/You";
 
-/** Every page with the tutorial that stands beside it. Inside a section they are shown in this order. */
+/** Every page with the tutorial that stands beside it. The menu shows them in this order. */
 export const PAGES: PageInfo[] = [
   {
     id: "today", path: "/", name: "Home", group: "living", section: "home", View: Today,
     guide: {
       head: "What is going on in your save",
       steps: [
-        { section: "Ready to talk", text: "Game, AI model, voices and microphone, one line each. Green works; a red line says how to fix it. Press Test to try one." },
-        { section: "Journal", text: "Debts due, promises, news and wishes. Click a name for that NPC, the button for its page." },
+        { section: "Conversation status", text: "Open Checks and tests to see your connection and microphone, or test the model and voice. Results reflect the last tests in this tab." },
+        { section: "Journal", text: "Debts due, promises, news and wishes. Click a name for that NPC, the link at the end for the page with all of its kind." },
         { text: "New here? Walk through the first start.", to: FIRST_START_PATH },
       ],
     },
   },
   {
-    id: "people", path: "/people", name: "NPCs", group: "living", section: "npcs", View: People,
+    id: "people", path: "/people", name: "NPCs", group: "living", section: "characters", View: People,
     guide: {
-      head: "How this page works",
+      head: "Who NPCs are, and what they know of you",
       steps: [
         { section: "Set up an NPC", text: "For someone you have not met yet, such as Serana or a follower from your mods: type their name, write who they are and pick a voice. It counts in every playthrough." },
         { section: "Search NPCs", text: "Finds every NPC in Mantella's list of characters, also those you never talked to. A word from a memory works too." },
-        { section: "Bio", text: "Who this NPC is in every playthrough. Press Open the override to change it, or how they sound under Voice." },
+        { section: "Bio", text: "Who this NPC is in every playthrough. Choose Edit NPC to load a saved override, pick a personality, job or knowledge preset, and change the voice." },
         { section: "Your relationship", text: "What they think of you. It changes with what you do and say in the game." },
+        { section: "Memories of you", text: "What they wrote down after each talk. You can change, hide or add one." },
+        { section: "Facts from your game", text: "What they know because it is true in your save, such as a debt or a marriage." },
         { section: "For all NPCs", text: "Choices that count for every NPC, not only the one you picked." },
       ],
     },
@@ -93,7 +98,7 @@ export const PAGES: PageInfo[] = [
     },
   },
   {
-    id: "companions", path: "/companions", name: "Followers", group: "living", section: "followers", View: Companions,
+    id: "companions", path: "/companions", name: "Followers", group: "living", section: "characters", View: Companions,
     guide: {
       head: "Your party",
       steps: [
@@ -105,7 +110,7 @@ export const PAGES: PageInfo[] = [
     },
   },
   {
-    id: "you", path: "/you", name: "Player", group: "living", section: "player", View: You,
+    id: "you", path: "/you", name: "Player", group: "living", section: "characters", View: You,
     guide: {
       head: "Who you are to NPCs",
       steps: [
@@ -130,9 +135,9 @@ export const PAGES: PageInfo[] = [
     },
   },
   {
-    id: "ai", path: "/ai", name: "AI model (LLM)", group: "setup", section: "ai", View: AiModel,
+    id: "ai", path: "/ai", name: "Language model (LLM)", group: "setup", section: "ai", View: AiModel,
     guide: {
-      head: "Set up the AI that writes what NPCs say",
+      head: "Set up the model that writes what NPCs say",
       steps: [
         { section: "API key", text: "Press Add, make a key at platform.claude.com, paste it and press Save." },
         { section: "Model", text: "Sonnet suits most players. Haiku if answers are slow or cost too much." },
@@ -176,7 +181,7 @@ export const PAGES: PageInfo[] = [
     },
   },
   {
-    id: "jobs", path: "/jobs", name: "Model per task", group: "advanced", section: "ai", View: ModelsPerJob,
+    id: "jobs", path: "/jobs", name: "Model per task", group: "setup", section: "ai", View: ModelsPerJob,
     guide: {
       head: "A different Claude model per task",
       steps: [
@@ -186,51 +191,51 @@ export const PAGES: PageInfo[] = [
     },
   },
   {
-    id: "told", path: "/told", name: "Prompt context", group: "advanced", section: "ai", View: Told,
+    id: "told", path: "/told", name: "Prompt context", group: "setup", section: "ai", View: Told,
     guide: {
       head: "What goes into each prompt",
       steps: [
         { section: "Source priority", text: "When two sources disagree, the higher one wins." },
         { section: "Token budget", text: "How much context each NPC gets. More gives deeper answers, but is slower and costs more." },
-        { section: "Inner monologue and reflections", text: "Written by the AI model after talks. Each is an extra request." },
+        { section: "Inner monologue and reflections", text: "Written by the language model after talks. Each is an extra request." },
         { section: "Try the memory search", text: "See which memories a line would bring up." },
       ],
     },
   },
   {
-    id: "events", path: "/events", name: "Events and groups", group: "advanced", section: "settings",
-    View: mantellaPage("events", "Events and groups", "What happens without you starting it: NPCs who talk among themselves or come up to you, group talks, shouting so everyone nearby hears, Director Mode, and whether NPCs remember the game's normal dialogue. The switches for NPCs who walk up to you and for reminders are on Game and hotkeys.", false),
-    guide: { head: "What happens without you asking", steps: [{ section: "Mantella settings", text: "Open a group to see its settings. Press ? to read what one does." }] },
+    id: "events", path: "/events", name: "Events and groups", group: "setup", section: "settings",
+    View: Events,
+    guide: { head: "What happens without you asking", steps: [{ section: "Conversation limits", text: "Choose how long NPCs talk. Advanced shows detailed event controls." }] },
   },
   {
-    id: "actions", path: "/actions", name: "Actions", group: "advanced", section: "settings",
-    View: mantellaPage("actions", "Actions", "What NPCs may really do in the game during a talk, such as follow you, attack or trade. The AI model picks an action when it fits what was said. Untick one and no NPC does it any more."),
-    guide: { head: "What NPCs can do", steps: [{ section: "Mantella settings", text: "A ticked action is one the AI model may pick. Untick what you never want to happen." }] },
+    id: "actions", path: "/actions", name: "Actions", group: "setup", section: "settings",
+    View: Actions,
+    guide: { head: "What NPCs can do", steps: [{ section: "Allowed actions", text: "Choose what NPCs may do. Check the conversation type before applying a preset." }] },
   },
   {
     id: "vision", path: "/vision", name: "Vision", group: "advanced", section: "ai",
-    View: mantellaPage("vision", "Vision", "Vision lets NPCs see your game: a screenshot goes to the AI model with your line, so they can talk about what is in front of you. Each screenshot makes that answer slower and dearer."),
+    View: mantellaPage("vision", "Vision", "When Vision is on, each reply sends a screenshot to the selected model service. This can add cost and delay. Check what is visible on screen before enabling it."),
     guide: { head: "Screenshots", steps: [{ section: "Mantella settings", text: "Show sends one screenshot when you press it. Vision on sends one with every answer, which costs more." }] },
   },
   {
     id: "prompts", path: "/prompts", name: "Prompts", group: "advanced", section: "ai",
-    View: mantellaPage("prompts", "Prompts", "The prompts are the instructions the AI model gets before every answer, such as \"stay in character\". Change one only if you know what you want different: each can be put back."),
+    View: mantellaPage("prompts", "Prompts", "The prompts are the instructions the language model gets before every answer, such as \"stay in character\". Change one only if you know what you want different: each can be put back."),
     guide: { head: "Prompt texts", steps: [{ section: "Mantella settings", text: "Each one can be put back: press ? beside it." }] },
   },
   {
-    id: "language", path: "/language", name: "Language", group: "advanced", section: "ai",
-    View: mantellaPage("language", "Language", "The language NPCs answer in, and the one the microphone listens for."),
-    guide: { head: "Language", steps: [{ section: "Mantella settings", text: "Language of the answers and of the speech to text." }] },
+    id: "language", path: "/language", name: "Language", group: "setup", section: "ai",
+    View: Language,
+    guide: { head: "Language", steps: [{ section: "Spoken language", text: "Choose the language for dialogue. Advanced also includes custom responses." }] },
   },
   {
-    id: "other", path: "/other", name: "Other", group: "advanced", section: "settings",
-    View: mantellaPage("other", "Other", "Mantella's log files, how it starts, and every setting that fits nowhere else. Most players never need this page."),
-    guide: { head: "Everything else", steps: [{ section: "Mantella settings", text: "Logs, start options and rarely needed settings." }] },
+    id: "other", path: "/other", name: "All settings", group: "advanced", section: "settings",
+    View: mantellaPage("other", "All settings", "Browse Mantella and Living World by topic. Search includes individual options and inactive settings."),
+    guide: { head: "Settings directory", steps: [{ section: "Mantella settings", text: "Find a setting by name or keyword. Filter by topic or show only changes from defaults." }] },
   },
 ];
 
 /** The guides of the two pages that are not in the list at the left. */
 export const OTHER_GUIDES: Record<string, Guide> = {
-  [SEARCH_PATH]: { head: "What it finds", steps: [{ section: "NPCs", text: "A name, or a word from a memory: troll." }, { section: "Settings", text: "A setting or a tab: grudges, voice. Press Esc to go back." }] },
+  [SEARCH_PATH]: { head: "What it finds", steps: [{ section: "NPCs", text: "A name, or a word from a memory: troll." }, { section: "Settings", text: "A setting or a page: grudges, voice. Press Esc to go back." }] },
   [FIRST_START_PATH]: { head: "What you need", steps: [{ text: "About five minutes, an Anthropic API key from platform.claude.com, and Skyrim started from your mod manager.", to: "/ai" }] },
 };

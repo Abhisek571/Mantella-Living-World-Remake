@@ -2,6 +2,7 @@ import { useState } from "react";
 import { pathOf } from "../../api/client";
 import { usePages } from "../../api/hooks";
 import type { Memory, PersonSummary } from "../../api/types";
+import { Box } from "../../shared/Box";
 import { LineInput, Pick } from "../../shared/inputs";
 import { Empty, Loaded } from "../../shared/Loaded";
 import { FEW, MANY } from "../../shared/PagedRows";
@@ -14,8 +15,7 @@ export function TrySearch() {
   const [line, setLine] = useState("");
   const person = picked ?? people.data?.[0]?.id;
   return (
-    <section>
-      <h2>Try the memory search</h2>
+    <Box name="Try the memory search" about="Type a line you might say, and see which memories it would bring back.">
       <Loaded of={people} lines={2}>
         {(items) => items.length === 0
           ? <Empty>Talk to someone first. Then you can see what they remember.</Empty>
@@ -25,7 +25,7 @@ export function TrySearch() {
           </>}
       </Loaded>
       {line && person && <Found person={person} line={line} />}
-    </section>
+    </Box>
   );
 }
 

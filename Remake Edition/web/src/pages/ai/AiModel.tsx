@@ -1,16 +1,17 @@
+import { PresetPreview } from "./PresetPreview";
 import { useState } from "react";
 import { useSettings, useWorldState } from "../../api/hooks";
 import type { Setting } from "../../api/types";
 import { HelpButton } from "../../layout/HelpPanel";
 import { Page } from "../../layout/Page";
 import { AllSettings } from "../../settings/AllSettings";
-import { useManySettings, useSettingSaver } from "../../settings/useSettingSaver";
+import { useManySettings, useSettingSaver, type Values } from "../../settings/useSettingSaver";
 import { Box } from "../../shared/Box";
 import { Pick } from "../../shared/inputs";
 import { Loaded } from "../../shared/Loaded";
 import { ModelFinder } from "../../shared/ModelFinder";
 import { Row } from "../../shared/Row";
-import { TestRow } from "../../shared/TestRow";
+import { TestRow, useTest } from "../../shared/TestRow";
 import { byId, choiceOf, exists, JOBS, MAIN, mainModel, valuesForMain, valuesNow, type ById } from "../jobs/jobs";
 import { KeyRow } from "./KeyRow";
 import { modelNote } from "./services";
@@ -18,7 +19,7 @@ import { modelNote } from "./services";
 export function AiModel() {
   const settings = useSettings();
   return (
-    <Page name="AI model (LLM)" about="The AI model, or LLM (large language model), writes everything NPCs say. Living World uses Claude, made by Anthropic. It runs on Anthropic's computers, so it needs a key of your own, and Anthropic charges your account a little for every answer.">
+    <Page name="Language model (LLM)" about="Choose how NPCs answer. Your provider may charge for every reply and test.">
       <Loaded of={settings} lines={5}>{({ items }) => <Choices all={byId(items)} />}</Loaded>
       <AllSettings page="ai" />
     </Page>
@@ -30,22 +31,28 @@ const LENGTH = "max_response_sentences_single";
 function Choices({ all }: { all: ById }) {
   const { data: state } = useWorldState();
   const length = all.get(LENGTH);
+  const test = useTest("ai", true);
   return (
-    <>
-      <Box name="API key" about="A key works like a password: it lets Living World use your Claude account. Make one on Anthropic's website, put some credit on that account, then paste the key here. You do this once.">
-        {state && <KeyRow name="API key" service={state.ai.service} state={state.ai.key} />}
-      </Box>
-      <MainModel all={all} />
-      {length && (
-        <Box name="Answer length" about="The most sentences an NPC says in one answer. Shorter answers cost less, and NPCs finish talking sooner. 3 or 4 suits most talks; pick more if you like long stories.">
-          <LengthRow setting={length} />
+    <div className="cols">
+      <div>
+        <Box name="API key" about="A key works like a password: it lets Living World use your Claude account. Make one on Anthropic's website, put some credit on that account, then paste the key here. You do this once.">
+          {state && <KeyRow name="API key" service={state.ai.service} state={state.ai.key} />}
         </Box>
-      )}
-      <Box name="Test" about="Sends one short line to Claude and shows the answer and how long it took. Up to about 3 seconds feels like a normal talk. If it fails, the red text says what to do.">
-        <TestRow what="ai" name="Answer" before="Not tried yet" />
-      </Box>
-      <SpeedAndCost all={all} />
-    </>
+        <MainModel all={all} />
+        {length && (
+          <Box name="Answer length" about="Preview limits for conversations or adjust the single NPC limit directly. Direct edits save immediately.">
+            <ReplyPresets all={all} />
+            <LengthRow setting={length} />
+          </Box>
+        )}
+      </div>
+      <div>
+        <Box name="Test" about="Test sends one short request to the selected model. Your provider may charge for it.">
+          <TestRow test={test} name="Answer" before="Not tried yet" />
+        </Box>
+        <SpeedAndCost all={all} />
+      </div>
+    </div>
   );
 }
 
@@ -61,7 +68,7 @@ function MainModel({ all }: { all: ById }) {
 
   const pick = async (model: string) => {
     const next = valuesForMain(all, shown, model);
-    if (!(await write("AI model", next, valuesNow(all, next)))) return;
+    if (!(await write("Language model", next, valuesNow(all, next)))) return;
     setOpen(false);
     setService(null);
   };
@@ -70,16 +77,16 @@ function MainModel({ all }: { all: ById }) {
     setOpen(next !== now.service);
   };
   return (
-    <Box name="Model" about="Which Claude model writes the answers. Every one of them plays NPCs well; they differ in speed and price. Haiku is the fastest and cheapest, Sonnet the usual pick, Opus writes best but is the slowest and dearest.">
+    <Box name="Model" about="Choosing a model saves it immediately. Tasks that use the main model follow your selection.">
       {services.length > 1 && (
-        <Row name="AI service" act={<Pick name="AI service" value={shown} options={services} onChange={changeService} />}>
+        <Row name="Model service" act={<Pick name="Model service" value={shown} options={services} onChange={changeService} />}>
           {service ? "Now pick one of its models" : "Living World is made for Claude. Pick it here to use your Claude key"}
         </Row>
       )}
       <Row name="Model in use" tone="num" act={<>
         <button type="button" className="btn" aria-expanded={open} aria-label={open ? "Close" : "Change: Model"} onClick={() => { setOpen(!open); setService(null); }}>{open ? "Close" : "Change"}</button>
         <HelpButton id="ai" name="Model" />
-      </>}>{service ? "" : <>{now.model} <small className="soft">{modelNote(now.model)}</small></>}</Row>
+      </>}>{service ? "" : <>{now.model}<br /><small className="soft">{modelNote(now.model)}</small></>}</Row>
       {open && <ModelFinder key={shown} service={shown} current={now.model} onPick={(model) => void pick(model)} />}
     </Box>
   );
@@ -89,7 +96,7 @@ function MainModel({ all }: { all: ById }) {
 function SpeedAndCost({ all }: { all: ById }) {
   const others = JOBS.filter((job) => exists(job, all) && choiceOf(job, all) === "own").length;
   return (
-    <Box name="Speed and cost" about="Answers too slow, or too dear? The model and the answer length above matter most. These pages of Advanced change it too. Living World already uses Anthropic's prompt cache, so the part of each request that repeats costs much less.">
+    <Box name="Speed and cost" about="Review background tasks, memory and screenshots before increasing usage.">
       <Row name="Model per task" to="/jobs">
         Summaries and other work in the background can use a cheaper model.{others > 0 && (others === 1 ? " Now 1 task uses a model of its own." : ` Now ${others} tasks use models of their own.`)}
       </Row>
@@ -108,6 +115,31 @@ function LengthRow({ setting }: { setting: Setting }) {
     <Row name="Sentences per answer" act={<>
       <Pick name="Sentences per answer" value={String(shown)} options={[...LENGTHS, { value: NO_LIMIT, label: "No limit" }]} onChange={(value) => void change(Number(value))} />
       <HelpButton id="length" />
-    </>}>At most</Row>
+    </>} />
   );
+}
+
+const GROUP_LENGTH = "max_response_sentences_multi";
+const REPLIES = [
+  { label: "Brief", single: 2, group: 4 },
+  { label: "Balanced", single: 4, group: 12 },
+  { label: "Detailed", single: 8, group: 16 },
+];
+
+function ReplyPresets({ all }: { all: ById }) {
+  const write = useManySettings();
+  const plans = REPLIES.map(({ label, single, group }) => {
+    const next: Values = {};
+    const changes: string[] = [];
+    for (const [id, value, name] of [[LENGTH, single, "One NPC"], [GROUP_LENGTH, group, "Group"]] as const) {
+      const current = all.get(id);
+      if (!current || current.value === value) continue;
+      next[id] = value;
+      changes.push(`${name} · ${current.value} → ${value} sentences maximum`);
+    }
+    return { label, next, changes };
+  });
+  return <PresetPreview name="Reply preset" plans={plans}
+    note="Longer replies can take more time and cost more. Your model stays the same."
+    apply={next => write("Reply preset", next, valuesNow(all, next))} />;
 }

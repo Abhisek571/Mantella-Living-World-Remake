@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { CharacterDetails } from "../people/CharacterDetails";
 import { useDataProvider } from "@refinedev/core";
 import { pathOf, TEST_WITHIN_MS } from "../../api/client";
 import type { Player, PlayerPreset } from "../../api/types";
@@ -14,6 +16,16 @@ export function Describe({ player }: { player: Player }) {
   const save = useSave();
   const { draft, change, clear } = useDraft<{ description: string }>("player");
   const text = draft.description ?? player.description;
+  const [previous, setPrevious] = useState<string>();
+  const replaceText = (description: string) => {
+    if (description === text) return;
+    setPrevious(text);
+    change({ description });
+  };
+  const discard = () => {
+    setPrevious(undefined);
+    clear();
+  };
   const changed = text !== player.description;
   const picked = player.presets.find((one) => sameText(one.text, text));
   const standard = player.presets.find((one) => one.default);
@@ -22,7 +34,7 @@ export function Describe({ player }: { player: Player }) {
   const put = (description: string) => provider.custom!({ url: "player", method: "put", payload: { description } });
   const keep = (name: string, words: string) => provider.custom!({ url: "player/presets", method: "post", payload: { name, text: words } });
   const store = async (description: string, done?: string) => {
-    if (await save({ what: "Player", done, run: () => put(description), undo: () => put(player.description) })) clear();
+    if (await save({ what: "Player", done, run: () => put(description), undo: () => put(player.description) })) discard();
   };
   const remove = (one: PlayerPreset) => void save({
     what: one.name, done: `${one.name}: preset deleted`,
@@ -30,17 +42,19 @@ export function Describe({ player }: { player: Player }) {
   });
   const write = async (notes: string) => {
     const { data } = await provider.custom!<{ text: string }>({ url: "player/write", method: "post", payload: { notes }, meta: { within: TEST_WITHIN_MS } });
-    change({ description: data.text });
+    replaceText(data.text);
     return "Done. The new description is in the box above. Change what you like, then press Save.";
   };
 
   return (
     <Box name="Your character" about="You write this part: how your character looks, talks and behaves. Every NPC reads it, from your next talk on.">
       <p className="soft">In use now: <b className="used">{inUse(player)}</b></p>
-      <Presets name="Presets" items={player.presets} picked={picked?.id ?? null} inUse={saved?.id ?? null} onPick={(one) => change({ description: one.text })} />
+      <Presets name="Presets" items={player.presets} picked={picked?.id ?? null} inUse={saved?.id ?? null} onPick={(one) => replaceText(one.text)} />
       <p className="soft small">
-        Pick a preset to start from. It only puts its words in the box below until you press Save. A full outline marks the preset in use, a dashed one a preset you picked but did not save yet.
+        Pick a starting point or build your own. Save applies the description to future talks. Save as preset keeps a separate copy.
       </p>
+      <CharacterDetails field="description" text={text} onAdd={replaceText} />
+      {previous !== undefined && <button type="button" className="link" onClick={() => { change({ description: previous }); setPrevious(undefined); }}>Restore previous text</button>}
       <form onSubmit={(event) => { event.preventDefault(); void store(text); }}>
         <Field
           name="Description" lines={5} hint="A sellsword in battered armour. Says little, pays on time." value={text} onChange={(description) => change({ description })}
@@ -52,7 +66,7 @@ export function Describe({ player }: { player: Player }) {
             button="Save as preset" hint="Name of the preset" confirm="Save preset" disabled={!text.trim()}
             onSave={(name) => save({ what: name, done: presetSaved(name, changed), run: () => keep(name, text) })}
           />
-          {changed && <><button type="button" className="btn" onClick={clear}>Drop my changes</button><span className="soft">Not saved yet</span></>}
+          {changed && <><button type="button" className="btn" onClick={discard}>Discard changes</button><span className="soft">Unsaved changes</span></>}
           {!changed && standard && !sameText(standard.text, text) && (
             <button type="button" className="btn" onClick={() => void store(standard.text, `Player: back to ${standard.name}`)}>Go back to {standard.name}</button>
           )}
@@ -60,7 +74,7 @@ export function Describe({ player }: { player: Player }) {
         </div>
         <FromNotes
           button="Write it from my notes" hint="Breton, 30, ex-soldier, jokes when nervous, scar on the left cheek" run={write}
-          note="Claude, the AI that speaks for your NPCs, turns a few notes into a full description and puts it in the box above for you to read. That is one short request on your Anthropic account. Nothing is saved until you press Save."
+          note="Claude, the model that speaks for your NPCs, turns a few notes into a full description and puts it in the box above for you to read. That is one short request on your Anthropic account. Nothing is saved until you press Save."
         />
       </form>
     </Box>

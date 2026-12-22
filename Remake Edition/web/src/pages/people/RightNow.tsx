@@ -17,7 +17,7 @@ type Props = { name: string; path: string; own: Own };
 export function RightNow({ name, path, own }: Props) {
   const playthrough = usePlaythrough();
   return (
-    <Box name={`Right now in ${playthrough}`} about={`Only for ${playthrough}. It changes by itself as you play, and your other playthroughs have their own. The override does not change it.`}>
+    <Box name={`Right now in ${playthrough}`} about={`Updates as you play. Your edits here affect only this playthrough.`}>
       {own.met
         ? <NowForm name={name} path={path} own={own} />
         : <p className="soft">Talk to {name} once in the game first. Then you can see and write here how they are doing, and what others say about them.</p>}

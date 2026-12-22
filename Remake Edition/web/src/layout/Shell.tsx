@@ -4,10 +4,10 @@ import { isClosed, useWorldState } from "../api/hooks";
 import { OTHER_GUIDES } from "../pages";
 import { FIRST_START_PATH, SEARCH_PATH } from "../pages/page";
 import { Broken } from "./Broken";
-import { HelpPanel } from "./HelpPanel";
 import { Loaded } from "../shared/Loaded";
+import { HelpPanel } from "./HelpPanel";
 import { Page } from "./Page";
-import { pageAt, SectionTabs, Side } from "./Side";
+import { pageAt, Side } from "./Side";
 import { useWorld } from "./world";
 
 export function Shell() {
@@ -31,7 +31,6 @@ export function Shell() {
       <Side />
       <main id="main" ref={main} tabIndex={-1}>
         <Connection lives={page?.group === "living"} />
-        <SectionTabs />
         <Broken key={ofSave ? `${top} ${turn}` : top}>
           {!ofSave || known ? <Outlet /> : <Page name={page?.name ?? "Living World"}><Loaded of={{ ...state, data: undefined }}>{() => null}</Loaded></Page>}
         </Broken>

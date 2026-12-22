@@ -900,9 +900,16 @@ class ChatManager:
         for doer, action in picks:
             actions_log.info(f"Action: {describe_action(action)} ({doer.name})")
             actions_by_doer.setdefault(doer.name, (doer, []))[1].append(action)
+        awaits_answer = FunctionManager.any_action_requires_response([action for _, action in picks])
         for doer, actions in actions_by_doer.values():
-            blocking_queue.put(Sentence(SentenceContent(doer, "", SentenceTypeEnum.SPEECH, True, actions), "", 0))
-        return picks, FunctionManager.any_action_requires_response([action for _, action in picks])
+            later: list[dict] = []
+            if not awaits_answer: # Otherwise the line only comes after the game's answer
+                actions, later = extension_hooks.without_menus(actions)
+            if actions:
+                blocking_queue.put(Sentence(SentenceContent(doer, "", SentenceTypeEnum.SPEECH, True, actions), "", 0))
+            if later:
+                self.__after_the_line.append(Sentence(SentenceContent(doer, "", SentenceTypeEnum.SPEECH, True, later), "", 0))
+        return picks, awaits_answer
 
     @staticmethod
     def __repeats_last_reply(doer: Character, action: dict, characters: Characters) -> bool:
@@ -1075,6 +1082,7 @@ class ChatManager:
         looking = False
         self.__look_requested = False
         self.__looker = active_character
+        self.__after_the_line: list[Sentence] = [] # Actions that open a menu, sent once the reply's last line is queued
         # Only one person speaks, and the model began with someone else's line before writing any of theirs: asked again once, told whose line it is
         asked_again_for_speaker = False
         own_calls = await extension_hooks.own_actions(tools, messages, is_multi_npc)
@@ -1418,6 +1426,8 @@ class ChatManager:
                 self._queue_parsed_sentence(pending_sentence, drop_buffer, blocking_queue)
             for remaining_sentence in ([] if stopped else drop_buffer.flush()):
                 blocking_queue.put(self.generate_sentence(remaining_sentence))
+            for menu_action in ([] if stopped else self.__after_the_line):
+                blocking_queue.put(menu_action)
             raw_reply_text = None # Logged after the reply's last line, see Conversation.retrieve_sentence_from_queue
             if raw_reply_log.isEnabledFor(logging.INFO):
                 try:

@@ -11,7 +11,7 @@ const KEY_PAGES: Record<string, string> = {
   "Hugging Face": "huggingface.co/settings/tokens",
 };
 export const keyPageOf = (service: string): string | undefined => KEY_PAGES[service];
-/** The one AI service Living World offers: direct, with Anthropic's prompt cache. */
+/** The one model service Living World offers: direct, with Anthropic's prompt cache. */
 export const CLAUDE = "Claude (Anthropic)";
 export const siteOf = (service: string): string | undefined => SITES[service];
 

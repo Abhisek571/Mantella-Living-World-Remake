@@ -21,7 +21,7 @@
 usage: py -3 check_realism.py [--hub <Integration Hub>] [--ostim <OStim Standalone mod folder>]
 Exit code 1 on any failure.
 """
-import argparse, importlib.util, json, os, re, sys
+import argparse, glob, importlib.util, json, os, re, sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPTS = os.path.join(REPO, 'Source', 'Scripts')
@@ -278,6 +278,12 @@ def onlookers(hub):
     check('SendLine' not in function(src, 'EndForChild'), 'no line about the child')
     end = function(src, 'EndForChild')
     check('Debug.Notification(' in end and end.find('StopThread(thread)') < end.find('Debug.Notification('), 'the player sees a HUD note after the stop (the stop is unchanged)')
+    # The Creation Kit's compiler puts None and the value in one slot here, so None was stored and everybody who watched
+    # counted as new every 10 seconds (seen: "Embry has walked in" told again and again)
+    for file in sorted(glob.glob(os.path.join(os.path.dirname(REPO), '*', 'Source', 'Scripts*', '*.psc'))):
+        stored = re.findall(r'^\s*\w+\[[^\]\n]*\bNone\b[^\]\n]*\]\s*=(?!=)', read(file), re.M)
+        if stored or file.endswith('MAE_Live.psc'):
+            check(not stored, f'{os.path.basename(file)}: None is not searched for in the index of the array it is stored in {stored}')
     new = function(src, 'IsNewOnlooker')
     for need in ('onlookersSeen.Find(akActor) >= 0', 'GetSleepState() < 3', 'MAE_Talk.InTalk(akActor)', 'CanNoticePlayer(akActor)', 'OActor.IsInOStim(akActor)'):
         check(need in new, f'an onlooker is new, awake, outside the talk and the scene, and sees the player: {need}')

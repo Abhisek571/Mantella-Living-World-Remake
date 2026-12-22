@@ -1,3 +1,4 @@
+import { actionName } from "../actions/choices";
 import type { Setting, Switch } from "../../api/types";
 import type { PageInfo } from "../page";
 
@@ -29,12 +30,25 @@ function best<T>(items: T[], words: string[], text: (item: T) => [name: string, 
     .map(({ item }) => item);
 }
 
+/** Match what people see in a dropdown or action list as well as internal names. */
+function optionText(one: Setting): string {
+  return (one.options ?? []).map(id => [
+    id, one.option_names?.[id], one.page === "actions" ? actionName(id) : "",
+  ].join(" ")).join(" ");
+}
+
 export const findSettings = (settings: Setting[], words: string[]): Setting[] =>
-  best(settings, words, (one) => [one.name, `${one.group} ${one.help} ${one.id.replaceAll("_", " ")}`]);
+  best(settings, words, (one) => [one.name, `${one.group} ${one.help} ${one.id} ${one.id.replaceAll("_", " ")} ${optionText(one)}`]);
 
 export const findSwitches = (switches: Switch[], words: string[]): Switch[] => best(switches, words, (one) => [one.name, one.help]);
 
 const guideText = ({ guide }: PageInfo): string => [guide.head, ...guide.steps.map((step) => ("section" in step ? `${step.section} ${step.text}` : step.text))].join(" ");
 
-export const findPages = (pages: PageInfo[], words: string[]): PageInfo[] => best(pages, words, (page) => [page.name, guideText(page)]);
+const aliases: Record<string, string> = {
+  companions: "stop complaining hungry tired wounds orders", people: "change voice edit NPC presets personality overrides",
+  events: "talk less more often idle chattiness banter", actions: "follow lead dance brawl trade gestures",
+  told: "memory budget limits", jobs: "different models tasks", deals: "borrow gold pay back loan",
+};
+
+export const findPages = (pages: PageInfo[], words: string[]): PageInfo[] => best(pages, words, (page) => [page.name, guideText(page) + " " + (aliases[page.id] ?? "")]);
 

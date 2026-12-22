@@ -51,6 +51,7 @@ GATE_OPEN = {
 }
 
 ADULT_GATES = {'close', 'intimate', 'adult'}
+ADULTS_ONLY = ('Brawl', 'CastSpell')  # Mantella's own actions no child does or is near, whatever the settings say
 # What a value the npc file does not have yet means (a first meeting: the game writes the rest of the file 9 to 11 s
 # after the greeting). Every gate key, its meaning when missing and why:
 #   minor          not known to be an adult: nothing close, intimate or adult (fail closed; the greeting waits up to 1 s)
@@ -87,10 +88,13 @@ _cache: dict = {'dir': None, 'stamp': None, 'gates': {}, 'names': {}}
 
 
 def with_settings(gates: dict[str, str], extra) -> dict[str, str]:
-    """The action files' gates with the settings' action_gates on top (settings win); a non-text entry is ignored."""
+    """The action files' gates with the settings' action_gates on top (settings win); a non-text entry is ignored.
+    ADULTS_ONLY comes on top of both."""
     merged = dict(gates)
     if isinstance(extra, dict):
         merged.update({k: v for k, v in extra.items() if isinstance(k, str) and isinstance(v, str) and k and v})
+    for name in ADULTS_ONLY:
+        merged[name] = f'{merged[name]}+adult' if name in merged else 'adult'
     return merged
 
 
@@ -132,6 +136,12 @@ def action_names(actions_dir: str = 'data/actions') -> dict[str, str]:
 
 def _name(tool: dict) -> str:
     return (tool.get('function') or tool).get('name', '')
+
+
+def call(name: str, **arguments) -> dict:
+    """An action the server picks itself, in the form a model's own pick has (the server_actions hook)."""
+    return {'id': f'toolu_mlw{name.lower()}', 'type': 'function',
+            'function': {'name': name, 'arguments': json.dumps(arguments, ensure_ascii=False)}}
 
 
 _warned_gates: set = set()

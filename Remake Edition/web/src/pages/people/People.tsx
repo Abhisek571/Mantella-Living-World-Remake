@@ -5,7 +5,6 @@ import type { PersonSummary } from "../../api/types";
 import { Page } from "../../layout/Page";
 import { usePlaythrough } from "../../layout/playthrough";
 import { Switches } from "../../settings/Switches";
-import { Icon, roleIcon } from "../../shared/Icon";
 import { personPath } from "../../shared/Lines";
 import { Empty, Loaded } from "../../shared/Loaded";
 import { MANY } from "../../shared/PagedRows";
@@ -17,7 +16,7 @@ import { PersonView } from "./PersonView";
 const NEW = "new";
 const npcs = (count: number): string => `${count} ${count === 1 ? "NPC" : "NPCs"}`;
 
-/** The list at the left, one person at the right. On a phone: first the list, then the person. */
+/** The list at the left, one person at the right. In a narrow window: first the list, then the person. */
 export function People({ adding = false }: { adding?: boolean }) {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -31,10 +30,10 @@ export function People({ adding = false }: { adding?: boolean }) {
   const playthrough = usePlaythrough();
 
   return (
-    <Page name="NPCs" about={`Everyone you have talked to in ${playthrough}, newest on top. Your other playthroughs have their own list. Pick someone to see what they remember, or to change who they are and how they sound.`}>
+    <Page name="NPCs" about={`Everyone you have talked to in ${playthrough}, most recent first.`}>
       <div className={id || adding ? "two picked" : "two"}>
         <nav aria-label="NPCs">
-          <button type="button" className="btn main set-up" data-row="Set up an NPC" aria-pressed={adding} onClick={() => void navigate(`/people/${NEW}`)}>Set up an NPC</button>
+          <button type="button" className="btn set-up" data-row="Set up an NPC" aria-pressed={adding} onClick={() => void navigate(`/people/${NEW}`)}>Set up an NPC</button>
           <div data-row="Search NPCs">
             <input type="search" className="find" placeholder="Name or memory" aria-label="Search NPCs by name, memory or fact"
               value={wanted} onChange={(event) => look(event.target.value)} />
@@ -42,8 +41,7 @@ export function People({ adding = false }: { adding?: boolean }) {
           <Loaded of={people} lines={6}>
             {(items) => items.map((one) => (
               <NavLink key={one.id} to={personPath(one.id)} className={one.id === open ? "here" : undefined}>
-                <Icon name={roleIcon(one.who)} />
-                <span>{one.name}<small>{[one.companion && "Follower", one.who].filter(Boolean).join(". ") || "You talked once"}</small></span>
+                {one.name}<small>{[one.companion && "Follower", one.who].filter(Boolean).join(". ") || "You talked once"}</small>
               </NavLink>
             ))}
           </Loaded>
@@ -53,7 +51,7 @@ export function People({ adding = false }: { adding?: boolean }) {
             : people.total > 0 && <p className="soft small">{npcs(people.total)} so far. Your latest talk is on top.</p>}
         </nav>
         <div className="person">
-          {(id || adding) && <button type="button" className="link only-phone" onClick={() => void navigate("/people")}>All NPCs</button>}
+          {(id || adding) && <button type="button" className="link only-narrow" onClick={() => void navigate("/people")}>All NPCs</button>}
           {adding && <AddPerson />}
           {open && <PersonView key={open} id={open} />}
           {!open && !adding && people.data && <Empty>{query ? "Nobody found. Try a part of the name, or a word from a memory, such as troll." : `You have not talked to anyone in ${playthrough} yet. In the game, look at an NPC, hold the wheel key and pick Talk, and they show up here. To write who someone is before you meet them, such as Serana or a follower from your mods, press Set up an NPC.`}</Empty>}

@@ -13,7 +13,7 @@ function lastResult(what: string): Outcome {
   return kept ? { state: "over", result: JSON.parse(kept) as TestResult } : { state: "idle" };
 }
 
-/** Asks the server to try the AI model or the voice. remember: start from the last result of this browser tab. */
+/** Asks the server to try the language model or the voice. remember: start from the last result of this browser tab. */
 export function useTest(what: "ai" | "voice", remember = false) {
   const provider = useDataProvider()();
   const [outcome, setOutcome] = useState<Outcome>(() => (remember ? lastResult(what) : { state: "idle" }));
@@ -34,16 +34,16 @@ export function resultText({ ok, text, seconds }: TestResult): string {
 }
 
 type Props = {
-  what: "ai" | "voice"; name: string; before: ReactNode; tone?: RowTone; word?: string; more?: ReactNode;
+  test: ReturnType<typeof useTest>; name: string; before: ReactNode; tone?: RowTone; word?: string; more?: ReactNode;
   /** before is a name worth keeping, such as the model: the result goes after it instead of in its place */
   keep?: boolean;
   /** What to do when the test failed, after the reason the server gave */
   failed?: ReactNode;
 };
 
-/** A row with a Test button. It shows the last result of this browser tab, in the place of the state. */
-export function TestRow({ what, name, before, tone, word = "Test", more, keep, failed }: Props) {
-  const { outcome, run } = useTest(what, true);
+/** A row with a Test button. It shows the last result, in the place of the state. */
+export function TestRow({ test, name, before, tone, word = "Test", more, keep, failed }: Props) {
+  const { outcome, run } = test;
   const over = outcome.state === "over" ? outcome.result : null;
   return (
     <Row

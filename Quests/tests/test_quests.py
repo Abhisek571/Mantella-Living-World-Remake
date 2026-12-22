@@ -132,7 +132,7 @@ class FakeApi:
 
 api = FakeApi()
 lw_quests.register(api)
-check('register: both hooks', set(api.hooks) == {'dialogue_events', 'extra_user_text'}, api.hooks)
+check('register: the lists reach both language models', set(api.hooks) == {'dialogue_events', 'extra_user_text', 'action_text'}, api.hooks)
 
 # --- rooms, training and carriages: the game carries it out only after a Yes (the script, run) -------------------------
 sys.path.insert(0, str(SERVER.parents[1] / 'Integration Hub' / 'server' / 'tests'))

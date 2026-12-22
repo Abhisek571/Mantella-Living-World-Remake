@@ -46,7 +46,11 @@ check('speaker note sees no adult action with a child',
 # T-4: settings gate stock actions that carry no lw_gate
 check('settings default gates Inventory and Attack', settings.DEFAULTS['action_gates'] == {'Inventory': 'follower', 'Attack': 'follower'})
 merged = action_filter.with_settings({'Sex': 'intimate'}, {'Inventory': 'follower', 'Bad': 3})
-check('settings gates merged over file gates, bad entries ignored', merged == {'Sex': 'intimate', 'Inventory': 'follower'}, merged)
+check('settings gates merged over file gates, bad entries ignored', merged == {'Sex': 'intimate', 'Inventory': 'follower', 'Brawl': 'adult', 'CastSpell': 'adult'}, merged)
+for chosen in ({}, {'Brawl': 'close'}, {'Brawl': 'follower'}):
+    check(f'no fist fight with a child near, whatever the settings say: {chosen}', names(action_filter.filter_actions(
+        [{'function': {'name': 'Brawl'}}], [dict(adult, follower=1), dict(child, follower=1)], action_filter.with_settings({}, chosen))) == [])
+check('two adults may have one', names(action_filter.filter_actions([{'function': {'name': 'Brawl'}}], [adult], action_filter.with_settings({}, {}))) == ['Brawl'])
 stock = [{'function': {'name': 'Inventory'}}, {'function': {'name': 'Attack'}}, {'function': {'name': 'Wave'}}]
 check('stranger gets no Inventory or Attack', names(action_filter.filter_actions(stock, [{'name': 'Guard'}], merged | {'Attack': 'follower'})) == ['Wave'])
 check('follower gets Inventory', 'Inventory' in names(action_filter.filter_actions(stock, [{'name': 'Lydia', 'follower': 1}], merged)))
